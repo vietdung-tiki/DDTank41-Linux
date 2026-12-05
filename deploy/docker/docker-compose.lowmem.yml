@@ -1,0 +1,29 @@
+# Small VPS (1 CPU, 2 GB RAM, a handful of players):
+#   docker compose -f docker-compose.yml -f docker-compose.lowmem.yml up -d
+services:
+  mariadb:
+    command:
+      - --lower-case-table-names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_uca1400_as_ci
+      - --max-allowed-packet=64M
+      - --port=16207
+      - --innodb-buffer-pool-size=32M
+      - --innodb-log-buffer-size=4M
+      - --performance-schema=OFF
+      - --max-connections=40
+      - --key-buffer-size=1M
+      - --tmp-table-size=8M
+      - --max-heap-table-size=8M
+      - --table-open-cache=400
+      - --thread-cache-size=4
+      - --skip-name-resolve
+  game:
+    image: ddtank-game:amd64
+    environment:
+      # Smaller gen0 budget: the GC runs more often but keeps less garbage around.
+      DOTNET_GCgen0size: "0x800000"
+      DOTNET_GCConserveMemory: "9"
+      DOTNET_TieredPGO: "0"
+    volumes:
+      - ./start.sh:/usr/local/bin/ddtank-start:ro
