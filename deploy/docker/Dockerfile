@@ -3,7 +3,7 @@
 # Multi-arch: build it on the target machine (x64 or arm64) with deploy/docker/docker-compose.yml.
 # Build context: the repository root (see /.dockerignore).
 
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 # amd64 or arm64, set by docker build: publish only that platform's native libraries (SkiaSharp...).
 ARG TARGETARCH
 WORKDIR /src

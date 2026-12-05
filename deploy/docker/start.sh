@@ -11,6 +11,8 @@
 # Ports inside the container (all 162xx): 16200 Tank.Web, 16201 GameAdmin.Web, 16202 game server,
 # 16203 center, 16204 fighting, 16205/16206 center WCF (net.tcp/http).
 #   DDTANK_RUFFLE_URL, DDTANK_RESOURCE_UPSTREAM
+#   DDTANK_SOCKET_HOST             game server address given to clients (default 127.0.0.1); set it to the
+#                                  public IP so native clients (the AIR app) can connect to 16202
 set -euo pipefail
 
 if [ "$(id -u)" = 0 ]; then
@@ -56,6 +58,8 @@ settings() {
     Tank.Web)
       add Web.Urls "http://0.0.0.0:$WEB"
       add Web.SocketPorts $GAME
+      # Host the client is told to open (Server_List.IP); the proxy still connects to 127.0.0.1.
+      [ -n "${DDTANK_SOCKET_HOST:-}" ] && add Web.SocketHost "$DDTANK_SOCKET_HOST"
       add CenterServiceAddress "$CENTER_ADDRESS"
       # The Rust Tank.Web calls Center over its SOAP/HTTP endpoint (same contract as net.tcp).
       add CenterServiceHttpAddress "http://127.0.0.1:$CENTER_HTTP/CenterService/"

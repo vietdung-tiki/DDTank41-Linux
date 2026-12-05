@@ -30,6 +30,6 @@ GRANT ALL PRIVILEGES ON \`Project_Player34\`.* TO 'ddtank'@'%';
 GRANT ALL PRIVILEGES ON \`Project_Game34\`.* TO 'ddtank'@'%';
 GRANT ALL PRIVILEGES ON \`Db_Membership\`.* TO 'ddtank'@'%';
 -- The game server runs next to Tank.Web's socket proxy, inside the game container.
-UPDATE Project_Player34.Server_List SET IP = '127.0.0.1', Port = 16202;
+UPDATE Project_Player34.Server_List SET IP = '${DDTANK_SOCKET_HOST:-127.0.0.1}', Port = 16202;
 SQL
 echo "ddtank: databases ready"
