@@ -473,6 +473,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-logic"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "ddt-core",
+ "tracing",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

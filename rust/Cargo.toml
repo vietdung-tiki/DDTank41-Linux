@@ -22,3 +22,7 @@ opt-level = 3
 lto = "thin"
 strip = true
 codegen-units = 4
+
+# C# integer arithmetic is unchecked: the battle engine relies on wrapping.
+[profile.dev.package.game-logic]
+overflow-checks = false

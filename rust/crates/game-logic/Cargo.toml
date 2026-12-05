@@ -1,0 +1,10 @@
+[package]
+name = "game-logic"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ddt-core = { path = "../ddt-core" }
+anyhow.workspace = true
+chrono.workspace = true
+tracing.workspace = true

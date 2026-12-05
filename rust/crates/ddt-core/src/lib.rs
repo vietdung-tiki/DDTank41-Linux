@@ -4,6 +4,7 @@
 pub mod config;
 pub mod db;
 pub mod lang;
+pub mod net;
 pub mod packet;
 pub mod netfmt;
 pub mod xml;
