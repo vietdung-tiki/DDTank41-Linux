@@ -50,6 +50,8 @@ services:
       DDTANK_RUFFLE_URL: "${DDTANK_RUFFLE_URL:-https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js}"
       DDTANK_RESOURCE_UPSTREAM: "${DDTANK_RESOURCE_UPSTREAM:-}"
       TZ: "${DDTANK_TZ:-Asia/Ho_Chi_Minh}"
+      # "rust" runs the Rust port of Tank.Web (rust/crates/tank-web) instead of the .NET one.
+      DDTANK_WEB_IMPL: "${DDTANK_WEB_IMPL:-dotnet}"
       # Compact the GC heap harder: the five .NET servers then hold less idle memory.
       DOTNET_GCConserveMemory: "5"
     ports:

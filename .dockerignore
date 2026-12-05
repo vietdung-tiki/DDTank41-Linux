@@ -11,3 +11,4 @@ deploy
 Database
 Source Flash/src
 **/__pycache__
+rust/target

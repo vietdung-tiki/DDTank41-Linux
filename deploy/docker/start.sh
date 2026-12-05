@@ -57,6 +57,8 @@ settings() {
       add Web.Urls "http://0.0.0.0:$WEB"
       add Web.SocketPorts $GAME
       add CenterServiceAddress "$CENTER_ADDRESS"
+      # The Rust Tank.Web calls Center over its SOAP/HTTP endpoint (same contract as net.tcp).
+      add CenterServiceHttpAddress "http://127.0.0.1:$CENTER_HTTP/CenterService/"
       add Web.PublicBaseUrl "$PUBLIC"
       add Web.RequestRoot "$SITE/Tank.Request"
       add Web.SiteRoot "$SITE/Tank.Flash"
@@ -108,10 +110,12 @@ stop_all() {
 }
 trap 'stop_all; exit 0' TERM INT
 
-start() { # name, folder, ready pattern
+start() { # name, folder, ready pattern [, command (default: dotnet <folder>.dll)]
   local name=$1 dir="/app/$2" ready=$3 log="$LOGS/$1.log"
+  shift 3
+  [ $# -gt 0 ] || set -- dotnet "$(basename "$dir").dll"
   : > "$log"
-  (cd "$dir" && exec dotnet "$2.dll" < /dev/null >> "$log" 2>&1) &
+  (cd "$dir" && exec "$@" < /dev/null >> "$log" 2>&1) &
   pids+=($!)
   echo "starting $name"
   for _ in $(seq 1 300); do
@@ -125,7 +129,12 @@ start() { # name, folder, ready pattern
 start center   Center.Service   "GameServer is now open for connections"
 start fighting Fighting.Service "GameServer is now open for connections"
 start road     Road.Service     "GameServer is now open for connections"
-start web      Tank.Web         "Tank.Web listening"
+if [ "${DDTANK_WEB_IMPL:-dotnet}" = rust ]; then
+  # Same settings files as the .NET Tank.Web; relative paths resolve against /app/Tank.Web.
+  start web    Tank.Web         "Tank.Web listening" /app/tank-web-rs/tank-web Tank.Web.dll.config appSettings.local.config
+else
+  start web    Tank.Web         "Tank.Web listening"
+fi
 start admin    GameAdmin.Web    "GameAdmin listening"
 echo "All services are running: $PUBLIC/index.htm (logs in $LOGS)"
 

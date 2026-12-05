@@ -22,7 +22,16 @@ net() {
   docker run --rm --network container:$C curlimages/curl:latest -s -i "$@" || true
   docker exec $C sh -c 'cd /srv/ddtank/Tank.Request && tar -xpf /tmp/req-xml.tar 2>/dev/null'
 }
-rs() { curl -s -i "$@"; }
+# RS_CT=1: the Rust instance runs inside the game container's network (container ddt-rs-web,
+# port 16310, same public URL as .NET), so Center-dependent handlers work too.
+if [ "${RS_CT:-}" = 1 ]; then
+  RS_PORT=16310; RS_REQ=${RS_REQ_CT:-$HOME/.cache/ddt-rs-test/req}
+  rs() { docker run --rm --network container:$C curlimages/curl:latest -s -i "$@" || true; }
+  rsurl() { docker run --rm --network container:$C curlimages/curl:latest -s "$@" || true; }
+else
+  rs() { curl -s -i "$@"; }
+  rsurl() { curl -s "$@"; }
+fi
 # Status line, then header names lower-cased and sorted (volatile ones dropped), then the body;
 # the Rust port is mapped to the .NET one (public URLs in config.xml / redirects).
 clean() { python3 -c '
@@ -58,7 +67,7 @@ case "$1" in
     docker cp "$C:$f" "$OUT/net.xml" 2>/dev/null || : > "$OUT/net.xml"
     docker exec $C sh -c "rm -f '$f'; cd /srv/ddtank/Tank.Request && tar -xpf /tmp/req-xml.tar 2>/dev/null"
     rm -f "$RS_REQ/$name.xml"
-    curl -s "http://127.0.0.1:$RS_PORT$url" > "$OUT/rs.msg" || true; echo >> "$OUT/rs.msg"
+    rsurl "http://127.0.0.1:$RS_PORT$url" > "$OUT/rs.msg"; echo >> "$OUT/rs.msg"
     cp "$RS_REQ/$name.xml" "$OUT/rs.xml" 2>/dev/null || : > "$OUT/rs.xml"
     rm -f "$RS_REQ/$name.xml"
     for s in net rs; do
