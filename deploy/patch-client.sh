@@ -29,6 +29,11 @@
 #   ddt.view.tips.GoodTip
 #                  the weapon tooltip shows the strengthen bonus on the damage again, e.g. "60(+216)" like
 #                  hats and clothes: the decompiled code overwrote it with an unset variable.
+#   com.pickgliss.loader.{LoaderManager,CompressTextLoader}, ddt.data.ConfigParaser (and the loader classes
+#                  in DDT_Loading.swf, see LOADING_CLASSES)
+#                  browser caching: files of the Flash site are loaded as ?h=<content hash> (the hashes come in
+#                  <ASSET_HASHES> of config.xml, see Tank.Web/AssetHashes.cs) and cached for good; text/XML
+#                  requests lose the per-session ?rnd= and are revalidated with the server's ETag (304).
 #
 # 1.png is the character creation module. It starts with a 37-byte "road7<md5>" header that Loading.swf
 # compares with md5.xml; the header is put back unchanged, so md5.xml needs no change. Its classes are
@@ -58,6 +63,16 @@ CLASSES=(
   game.view.GameView
   game.view.experience.ExpView
   ddt.view.tips.GoodTip
+  com.pickgliss.loader.LoaderManager
+  com.pickgliss.loader.CompressTextLoader
+  ddt.data.ConfigParaser
+)
+
+# DDT_Loading.swf (the loader that starts 2.png) and 1.png hold the com.pickgliss.loader classes the game really
+# uses: 2.png is loaded into a child ApplicationDomain, so the parent's copies win over its own.
+LOADING_CLASSES=(
+  com.pickgliss.loader.LoaderManager
+  com.pickgliss.loader.CompressTextLoader
 )
 
 REGISTER_CLASSES=(
@@ -75,8 +90,8 @@ patch_swf() {
   python3 - "$file" "$work/in.swf" "$head" <<'EOF'
 import sys, zlib
 d = open(sys.argv[1], "rb").read()[int(sys.argv[3]):]
-assert d[:3] == b"CWS", "expected a CWS file"
-open(sys.argv[2], "wb").write(b"FWS" + d[3:8] + zlib.decompress(d[8:]))
+assert d[:3] in (b"CWS", b"FWS"), "expected a CWS or FWS file"
+open(sys.argv[2], "wb").write(d if d[:3] == b"FWS" else b"FWS" + d[3:8] + zlib.decompress(d[8:]))
 EOF
 
   local cur="$work/in.swf" cls src out
@@ -88,17 +103,24 @@ EOF
     cur="$out"
   done
 
-  # FWS -> CWS, header length updated, the bytes before the SWF put back
+  # FWS -> CWS (FWS files stay FWS), header length updated, the bytes before the SWF put back
   python3 - "$cur" "$file" "$head" <<'EOF'
 import sys, zlib, struct
 d = open(sys.argv[1], "rb").read()
-head = open(sys.argv[2], "rb").read()[:int(sys.argv[3])]
+orig = open(sys.argv[2], "rb").read()
+head = orig[:int(sys.argv[3])]
 body = d[8:]
-out = head + b"CWS" + d[3:4] + struct.pack("<I", 8 + len(body)) + zlib.compress(body, 9)
+if orig[len(head):len(head) + 3] == b"FWS":
+    out = head + b"FWS" + d[3:4] + struct.pack("<I", 8 + len(body)) + body
+else:
+    out = head + b"CWS" + d[3:4] + struct.pack("<I", 8 + len(body)) + zlib.compress(body, 9)
 open(sys.argv[2], "wb").write(out)
 print(f"wrote {sys.argv[2]} ({len(out)} bytes)")
 EOF
 }
 
 patch_swf "Source Flash/FlashSV1/2.png" 0 "Source Flash/src" "${CLASSES[@]}"
+patch_swf "Source Flash/FlashSV1/DDT_Loading.swf" 0 "Source Flash/src" "${LOADING_CLASSES[@]}"
 patch_swf "Source Flash/FlashSV1/1.png" 37 "Source Flash/src-register" "${REGISTER_CLASSES[@]}"
+# 1.png is the parent of 2.png for a new account (character creation, then the game): same loader classes.
+patch_swf "Source Flash/FlashSV1/1.png" 37 "Source Flash/src" "${LOADING_CLASSES[@]}"

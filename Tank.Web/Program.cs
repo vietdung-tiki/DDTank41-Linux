@@ -75,6 +75,7 @@ namespace Tank.Web
             WebApplication app = builder.Build();
 
             app.Use(LogRequests);
+            app.Use(ContentETag.Middleware);
             app.UseWebSockets();
             app.UseSession();
             app.UseSystemWebAdapters();
@@ -87,7 +88,9 @@ namespace Tank.Web
             contentTypes.Mappings[".map"] = "application/octet-stream";
             // The client (1.png, 2.png...) is rebuilt by deploy/patch-client.sh: make browsers revalidate it on every
             // load (a cheap 304 when unchanged), or they keep running an old build from their cache.
+            // Requests with ?h=<current content hash> (listed in config.xml) are cached for good instead.
             ServeStatic(app, "/flash", settings.FlashRoot, contentTypes, revalidate: true);
+            // Game art never changes (bump <update><version to> in config.xml to make every client reload it).
             ServeStatic(app, "/resource", settings.ResourceRoot, contentTypes, serveUnknownFileTypes: true);
             if (!string.IsNullOrEmpty(settings.ResourceUpstream) && !string.IsNullOrEmpty(settings.ResourceCacheRoot))
             {
@@ -139,8 +142,11 @@ namespace Tank.Web
             Tank.Request.PlayerManager.Setup();
         }
 
+        private static AssetHashes assetHashes;
+
         private static void MapHandlers(WebApplication app, WebSettings settings)
         {
+            assetHashes = new AssetHashes(settings.FlashRoot);
             Assembly assembly = typeof(Program).Assembly;
             int count = 0;
             foreach (var (path, handler) in LegacyHandlerMap.Scan(settings.RequestRoot, "/Request/", assembly))
@@ -173,6 +179,13 @@ namespace Tank.Web
                 xml = xml.Replace("http://127.0.0.1/", settings.PublicBaseUrl + "/");
                 // SITE (all game art) pointed at the official Gunny CDN; serve it from our own /resource/.
                 xml = System.Text.RegularExpressions.Regex.Replace(xml, "<SITE value=\"[^\"]*\"", "<SITE value=\"" + settings.PublicBaseUrl + "/resource/\"");
+                // Content hashes of the /flash files: the client loads them as ?h=<hash> (see ServeStatic).
+                int end = xml.IndexOf("</config>", StringComparison.Ordinal);
+                if (end >= 0)
+                {
+                    xml = xml.Insert(end, assetHashes.ConfigElement());
+                }
+                context.Response.Headers.CacheControl = "no-cache";
                 context.Response.ContentType = "text/xml; charset=utf-8";
                 await context.Response.WriteAsync(xml, Encoding.UTF8);
             });
@@ -189,6 +202,8 @@ namespace Tank.Web
             }
         }
 
+        public const string ImmutableCache = "public, max-age=31536000, immutable";
+
         private static void ServeStatic(WebApplication app, string requestPath, string root, FileExtensionContentTypeProvider contentTypes, bool serveUnknownFileTypes = false, bool revalidate = false)
         {
             if (!Directory.Exists(root))
@@ -204,9 +219,18 @@ namespace Tank.Web
                 DefaultContentType = "application/octet-stream",
                 OnPrepareResponse = context =>
                 {
-                    if (revalidate)
+                    if (!revalidate)
                     {
-                        context.Context.Response.Headers.CacheControl = "no-cache";
+                        context.Context.Response.Headers.CacheControl = requestPath == "/resource" ? ImmutableCache : "no-cache";
+                    }
+                    else
+                    {
+                        // The client's loaders may repeat the query (?h=abc&h=abc, ?h=abch=abc): the hash is 12 hex digits.
+                        string hash = context.Context.Request.Query["h"].ToString();
+                        hash = hash.Length > 12 ? hash.Substring(0, 12) : hash;
+                        bool current = !string.IsNullOrEmpty(hash) && context.File.PhysicalPath != null
+                            && hash == assetHashes.Get(context.File.PhysicalPath);
+                        context.Context.Response.Headers.CacheControl = current ? ImmutableCache : "no-cache";
                     }
                 }
             });

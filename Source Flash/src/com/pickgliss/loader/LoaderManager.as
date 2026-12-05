@@ -256,6 +256,43 @@ package com.pickgliss.loader
          LoaderSavingManager.setup();
       }
       
+      private static var _assetBase:String;
+      
+      private static var _assetHashes:Object;
+      
+      /** Content hashes of the /flash files, from <ASSET_HASHES> in config.xml (see Tank.Web/AssetHashes.cs). */
+      public static function setAssetHashes(param1:String, param2:XMLList) : void
+      {
+         var _loc3_:XML = null;
+         _assetBase = param1 == null ? null : param1.toLowerCase();
+         _assetHashes = new Object();
+         for each(_loc3_ in param2)
+         {
+            _assetHashes[String(_loc3_.@p)] = String(_loc3_.@h);
+         }
+      }
+      
+      /** ?h=<content hash> for a file of the Flash site: the server lets browsers keep it for good. */
+      public static function assetHash(param1:String) : String
+      {
+         if(_assetHashes == null || !_assetBase || param1 == null)
+         {
+            return null;
+         }
+         var _loc2_:String = param1.toLowerCase();
+         var _loc3_:int = _loc2_.indexOf("?");
+         if(_loc3_ >= 0)
+         {
+            _loc2_ = _loc2_.substr(0,_loc3_);
+         }
+         if(_loc2_.indexOf(_assetBase) != 0)
+         {
+            return null;
+         }
+         _loc2_ = _loc2_.substr(_assetBase.length);
+         return Boolean(_assetHashes.hasOwnProperty(_loc2_)) ? String(_assetHashes[_loc2_]) : null;
+      }
+      
       private function fixedVariablesURL(param1:String, param2:int, param3:URLVariables) : String
       {
          var _loc4_:String = null;
@@ -268,13 +305,27 @@ package com.pickgliss.loader
             {
                param3 = new URLVariables();
             }
+            var hash:String = assetHash(param1);
             if(param2 == BaseLoader.BYTE_LOADER || param2 == BaseLoader.DISPLAY_LOADER || param2 == BaseLoader.BITMAP_LOADER || param2 == BaseLoader.MODULE_LOADER)
             {
-               param3["lv"] = LoaderSavingManager.Version;
+               if(hash != null)
+               {
+                  param3["h"] = hash;
+               }
+               else
+               {
+                  param3["lv"] = LoaderSavingManager.Version;
+               }
             }
             else if(param2 == BaseLoader.COMPRESS_TEXT_LOADER || param2 == BaseLoader.TEXT_LOADER)
             {
-               param3["rnd"] = TextLoader.TextLoaderKey;
+               // No per-session ?rnd=: the server answers these with an ETag and no-cache, so an unchanged
+               // file comes back as a 304 instead of being downloaded again on every login.
+               delete param3["rnd"];
+               if(hash != null)
+               {
+                  param3["h"] = hash;
+               }
             }
             _loc5_ = 0;
             for(_loc6_ in param3)
@@ -289,7 +340,7 @@ package com.pickgliss.loader
                }
                _loc5_++;
             }
-            return param1 + "?" + _loc4_;
+            return _loc4_ == "" ? param1 : param1 + "?" + _loc4_;
          }
          return param1;
       }

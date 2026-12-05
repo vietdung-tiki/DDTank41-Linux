@@ -16,10 +16,7 @@ package com.pickgliss.loader
          {
             param3 = new URLVariables();
          }
-         if(param3["rnd"] == null)
-         {
-            param3["rnd"] = TextLoader.TextLoaderKey;
-         }
+         // No ?rnd= (see LoaderManager.fixedVariablesURL): the server's ETag decides whether it changed.
          super(param1,param2,param3,param4);
       }
       

@@ -1,5 +1,6 @@
 package ddt.data
 {
+   import com.pickgliss.loader.LoaderManager;
    import com.pickgliss.utils.StringUtils;
    import ddt.manager.PathManager;
    import ddt.manager.PlayerManager;
@@ -253,6 +254,18 @@ package ddt.data
 			 _loc4_.NECKLACE_ENABLE = param1.NECKLACE.@enable == "true";
 		 }
          PathManager.setup(_loc4_);
+         // The LoaderManager in use is the one of the parent SWF (DDT_Loading.swf or 1.png): skip when it is an
+         // unpatched copy without setAssetHashes, the client then keeps loading with ?lv= as before.
+         try
+         {
+            if(LoaderManager.hasOwnProperty("setAssetHashes"))
+            {
+               LoaderManager["setAssetHashes"](_loc4_.FLASHSITE,param1.ASSET_HASHES.A);
+            }
+         }
+         catch(e:Error)
+         {
+         }
       }
    }
 }

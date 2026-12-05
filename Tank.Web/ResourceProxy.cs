@@ -82,7 +82,17 @@ namespace Tank.Web
             {
                 bool isGet = HttpMethods.IsGet(context.Request.Method);
                 using HttpRequestMessage request = new HttpRequestMessage(isGet ? HttpMethod.Get : HttpMethod.Head, target);
-                using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+                HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+                // The client asks for mixed-case names (blastOut/blastOut121.swf, craterBrink.png) while the
+                // upstream CDN only has them in lower case: retry lower-cased before calling it a miss.
+                string lower = relative.ToLowerInvariant();
+                if ((int)response.StatusCode == StatusCodes.Status404NotFound && lower != relative)
+                {
+                    response.Dispose();
+                    using HttpRequestMessage retry = new HttpRequestMessage(request.Method, new Uri(upstream, lower + context.Request.QueryString.Value));
+                    response = await http.SendAsync(retry, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+                }
+                using HttpResponseMessage _ = response;
                 context.Response.StatusCode = (int)response.StatusCode;
                 if (!response.IsSuccessStatusCode)
                 {
@@ -101,6 +111,8 @@ namespace Tank.Web
                         context.Response.Headers[name] = string.Join(",", values);
                     }
                 }
+                // Like the cached copy the static file handler serves next time (see Program.ServeStatic).
+                context.Response.Headers.CacheControl = Program.ImmutableCache;
                 if (!isGet)
                 {
                     return true;
