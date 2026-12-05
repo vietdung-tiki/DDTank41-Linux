@@ -1549,7 +1549,6 @@ dependencies = [
  "bytes",
  "chrono",
  "ddt-core",
- "flate2",
  "form_urlencoded",
  "futures-util",
  "hex",

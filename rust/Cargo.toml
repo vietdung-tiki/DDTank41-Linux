@@ -11,7 +11,7 @@ anyhow = "1"
 tokio = { version = "1", features = ["full"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "chrono"] }
 chrono = "0.4"
-flate2 = "1"
+flate2 = { version = "1", features = ["zlib"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 quick-xml = "0.37"
