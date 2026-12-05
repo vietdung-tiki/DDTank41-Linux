@@ -589,7 +589,7 @@ namespace SqlDataProvider.Data
             set
             {
                 _removeType = value;
-                _removeDate = DateTime.Now;
+                _removeDate = SqlDataProvider.Determinism.Det.Now;
                 _isDirty = true;
             }
         }
@@ -908,7 +908,7 @@ namespace SqlDataProvider.Data
             {
                 AgilityCompose = 0,
                 AttackCompose = 0,
-                BeginDate = DateTime.Now,
+                BeginDate = SqlDataProvider.Determinism.Det.Now,
                 Color = "",
                 Skin = "",
                 DefendCompose = 0,
@@ -922,7 +922,7 @@ namespace SqlDataProvider.Data
                 ValidDate = 0,
                 Count = count,
                 IsBinds = (goods.BindType == 1),
-                _removeDate = DateTime.Now,
+                _removeDate = SqlDataProvider.Determinism.Det.Now,
                 _removeType = type,
                 Hole1 = -1,
                 Hole2 = -1,
@@ -935,11 +935,11 @@ namespace SqlDataProvider.Data
                 Hole6Exp = 0,
                 Hole6Level = 0,
                 goldValidDate = 0,
-                goldBeginTime = DateTime.Now,
+                goldBeginTime = SqlDataProvider.Determinism.Det.Now,
                 Blood = 0,
                 latentEnergyCurStr = "0,0,0,0",
                 latentEnergyNewStr = "0,0,0,0",
-                latentEnergyEndTime = DateTime.Now
+                latentEnergyEndTime = SqlDataProvider.Determinism.Det.Now
             };
         }
 
@@ -1065,7 +1065,7 @@ namespace SqlDataProvider.Data
             {
                 return ValidDate;
             }
-            int num = DateTime.Compare(_beginDate.AddDays(_validDate), DateTime.Now);
+            int num = DateTime.Compare(_beginDate.AddDays(_validDate), SqlDataProvider.Determinism.Det.Now);
             if (num >= 0)
             {
                 return num;
@@ -1182,7 +1182,7 @@ namespace SqlDataProvider.Data
         {
             if (_goldValidDate > 0)
             {
-                return DateTime.Compare(_goldBeginTime.AddDays(_goldValidDate), DateTime.Now) > 0;
+                return DateTime.Compare(_goldBeginTime.AddDays(_goldValidDate), SqlDataProvider.Determinism.Det.Now) > 0;
             }
             return false;
         }
@@ -1191,7 +1191,7 @@ namespace SqlDataProvider.Data
         {
             if (_validDate != 0 && _isUsed)
             {
-                return DateTime.Compare(_beginDate.AddDays(_validDate), DateTime.Now) > 0;
+                return DateTime.Compare(_beginDate.AddDays(_validDate), SqlDataProvider.Determinism.Det.Now) > 0;
             }
             return true;
         }
@@ -1341,7 +1341,7 @@ namespace SqlDataProvider.Data
 
         public bool IsValidLatentEnergy()
         {
-            return _latentEnergyEndTime.Date < DateTime.Now.Date;
+            return _latentEnergyEndTime.Date < SqlDataProvider.Determinism.Det.Now.Date;
         }
 
         public bool CanLatentEnergy()

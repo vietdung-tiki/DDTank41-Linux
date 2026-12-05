@@ -36,7 +36,7 @@ namespace Game.Logic
         public static bool Init()
         {
 			filePath = Path.Combine(Directory.GetCurrentDirectory(), "ai", "npc", "npc_statements.txt");
-			random = new Random();
+			random = SqlDataProvider.Determinism.Det.NewRandom();
 			return ReLoad();
         }
 

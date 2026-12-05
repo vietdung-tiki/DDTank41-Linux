@@ -151,7 +151,7 @@ namespace Game.Logic.Actions
         private int MakeCriticalDamage(Living currentLiving, int damage)
         {
             var lucky = this.living.Lucky;
-            var random = new Random();
+            var random = SqlDataProvider.Determinism.Det.NewRandom();
             if (75000 * lucky / (lucky + 800) <= random.Next(100000)) return 0;
             var reduceCritFisrtGem = currentLiving.ReduceCritFisrtGem + currentLiving.ReduceCritSecondGem;
             return (int)((0.5 + lucky * 0.0003) * damage) * (100 - reduceCritFisrtGem) / 100;

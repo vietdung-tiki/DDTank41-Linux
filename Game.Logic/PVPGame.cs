@@ -47,9 +47,9 @@ namespace Game.Logic
 
         private static readonly double GP_RATE = int.Parse(ConfigurationManager.AppSettings["GP_RATE"]);
 
-        private static readonly int LeagueMoney_Lose = new Random().Next(1, int.Parse(ConfigurationManager.AppSettings["LeagueMoney_Lose"]));
+        private static readonly int LeagueMoney_Lose = SqlDataProvider.Determinism.Det.NewRandom().Next(1, int.Parse(ConfigurationManager.AppSettings["LeagueMoney_Lose"]));
 
-        private static readonly int LeagueMoney_Win = new Random().Next(3, int.Parse(ConfigurationManager.AppSettings["LeagueMoney_Win"]));
+        private static readonly int LeagueMoney_Win = SqlDataProvider.Determinism.Det.NewRandom().Next(3, int.Parse(ConfigurationManager.AppSettings["LeagueMoney_Win"]));
 
         private new static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
@@ -138,7 +138,7 @@ namespace Game.Logic
             m_blueAvgLevel /= blue.Count;
             teamBStr = sbTeampB.ToString();
             BeginPlayerCount = m_redTeam.Count + m_blueTeam.Count;
-            beginTime = DateTime.Now;
+            beginTime = SqlDataProvider.Determinism.Det.Now;
         }
 
         public override bool TakeCard(Player player)
@@ -424,33 +424,33 @@ namespace Game.Logic
                     int expPVP = 0;
                     int giftPVP = 0;
                     int timex2 = 1;
-                    Random random = new Random();
-                    DateTime GoldTimeStart = Convert.ToDateTime("19:30:00");
-                    DateTime GoldTimeEnd = Convert.ToDateTime("21:30:00");
-                    DateTime GoldTimeStart1 = Convert.ToDateTime("12:30:00");
-                    DateTime GoldTimeEnd1 = Convert.ToDateTime("14:30:00");
-                    DateTime GoldTimeStart2 = Convert.ToDateTime("23:30:00");
-                    DateTime GoldTimeEnd2 = Convert.ToDateTime("03:30:00");
-                    GoldTimeStart = Convert.ToDateTime(GameProperties.GoldTimeStart.Split('|')[0]);
-                    GoldTimeStart1 = Convert.ToDateTime(GameProperties.GoldTimeStart.Split('|')[1]);
-                    GoldTimeStart2 = Convert.ToDateTime(GameProperties.GoldTimeStart.Split('|')[2]);
-                    GoldTimeEnd = Convert.ToDateTime(GameProperties.GoldTimeEnd.Split('|')[0]);
-                    GoldTimeEnd1 = Convert.ToDateTime(GameProperties.GoldTimeEnd.Split('|')[1]);
-                    GoldTimeEnd2 = Convert.ToDateTime(GameProperties.GoldTimeEnd.Split('|')[2]);
+                    Random random = SqlDataProvider.Determinism.Det.NewRandom();
+                    DateTime GoldTimeStart = SqlDataProvider.Determinism.Det.TodayAt("19:30:00");
+                    DateTime GoldTimeEnd = SqlDataProvider.Determinism.Det.TodayAt("21:30:00");
+                    DateTime GoldTimeStart1 = SqlDataProvider.Determinism.Det.TodayAt("12:30:00");
+                    DateTime GoldTimeEnd1 = SqlDataProvider.Determinism.Det.TodayAt("14:30:00");
+                    DateTime GoldTimeStart2 = SqlDataProvider.Determinism.Det.TodayAt("23:30:00");
+                    DateTime GoldTimeEnd2 = SqlDataProvider.Determinism.Det.TodayAt("03:30:00");
+                    GoldTimeStart = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeStart.Split('|')[0]);
+                    GoldTimeStart1 = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeStart.Split('|')[1]);
+                    GoldTimeStart2 = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeStart.Split('|')[2]);
+                    GoldTimeEnd = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeEnd.Split('|')[0]);
+                    GoldTimeEnd1 = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeEnd.Split('|')[1]);
+                    GoldTimeEnd2 = SqlDataProvider.Determinism.Det.TodayAt(GameProperties.GoldTimeEnd.Split('|')[2]);
                     if (p.TotalHurt > 0)
                     {
                         p.PlayerDetail.AddPrestige(isWin, RoomType);
-                        if (DateTime.Now >= GoldTimeStart && DateTime.Now <= GoldTimeEnd)
+                        if (SqlDataProvider.Determinism.Det.Now >= GoldTimeStart && SqlDataProvider.Determinism.Det.Now <= GoldTimeEnd)
                         {
                             timex2 = GameProperties.TimeX2;
                             p.PlayerDetail.SendHideMessage($"Bạn đang thi đấu trong khung giờ vàng nên nhận được x{timex2} Xu & Exp!");
                         }
-                        if (DateTime.Now >= GoldTimeStart1 && DateTime.Now <= GoldTimeEnd1)
+                        if (SqlDataProvider.Determinism.Det.Now >= GoldTimeStart1 && SqlDataProvider.Determinism.Det.Now <= GoldTimeEnd1)
                         {
                             timex2 = GameProperties.TimeX2;
                             p.PlayerDetail.SendHideMessage($"Bạn đang thi đấu trong khung giờ vàng nên nhận được x{timex2} Xu & Exp!");
                         }
-                        if (DateTime.Now >= GoldTimeStart2 && DateTime.Now <= GoldTimeEnd2)
+                        if (SqlDataProvider.Determinism.Det.Now >= GoldTimeStart2 && SqlDataProvider.Determinism.Det.Now <= GoldTimeEnd2)
                         {
                             timex2 = GameProperties.TimeX2;
                             p.PlayerDetail.SendHideMessage($"Bạn đang thi đấu trong khung giờ vàng nên nhận được x{timex2} Xu & Exp!");
@@ -556,7 +556,7 @@ namespace Game.Logic
             {
                 player.PlayerDetail.OnGameOver(this, player.Team == winTeam, player.GainGP, isSpanArea: false, player.PlayerDetail.GPSpouseTeam > 0.0, player.Blood, BeginPlayerCount);
             }
-            OnGameOverLog(base.RoomId, base.RoomType, base.GameType, 0, beginTime, DateTime.Now, BeginPlayerCount, base.Map.Info.ID, teamAStr, teamBStr, "", winTeam, BossWarField);
+            OnGameOverLog(base.RoomId, base.RoomType, base.GameType, 0, beginTime, SqlDataProvider.Determinism.Det.Now, BeginPlayerCount, base.Map.Info.ID, teamAStr, teamBStr, "", winTeam, BossWarField);
             WaitTime(20000);
             OnGameOverred();
         }
@@ -851,7 +851,7 @@ namespace Game.Logic
                 pkg.WriteBoolean(val: false);
                 pkg.WriteInt(0);
             }
-            pkg.WriteDateTime(DateTime.Now);
+            pkg.WriteDateTime(SqlDataProvider.Determinism.Det.Now);
             SendToAll(pkg);
             foreach (Player p in allFightPlayers)
             {

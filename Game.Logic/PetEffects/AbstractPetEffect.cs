@@ -17,7 +17,7 @@ namespace Game.Logic.PetEffects
         private PetSkillElementInfo m_eleInfo;
         public AbstractPetEffect(ePetEffectType type, string ElementID)
         {
-            rand = new Random();
+            rand = SqlDataProvider.Determinism.Det.NewRandom();
             m_type = type;
             m_eleInfo = PetMgr.FindPetSkillElement(int.Parse(ElementID));
             if (m_eleInfo == null)

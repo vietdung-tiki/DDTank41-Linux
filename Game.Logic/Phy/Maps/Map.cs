@@ -50,7 +50,7 @@ namespace Game.Logic.Phy.Maps
 		{
 			mapInfo_0 = info;
 			hashSet_0 = new HashSet<Physics>();
-			random_0 = new Random();
+			random_0 = SqlDataProvider.Determinism.Det.NewRandom();
 			_layer1 = layer1;
 			_layer2 = layer2;
 			if (_layer1 != null)

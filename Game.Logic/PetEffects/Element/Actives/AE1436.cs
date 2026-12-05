@@ -206,7 +206,7 @@ namespace Game.Logic.PetEffects.Element.Actives
         {
             double lucky = m_living.Lucky;
 
-            Random rd = new Random();
+            Random rd = SqlDataProvider.Determinism.Det.NewRandom();
             bool canHit = 75000 * lucky / (lucky + 800) > rd.Next(100000);
             if (canHit)
             {

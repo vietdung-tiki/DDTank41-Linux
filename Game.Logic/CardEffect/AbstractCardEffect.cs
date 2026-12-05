@@ -24,7 +24,7 @@ namespace Game.Logic.CardEffects
 
         public AbstractCardEffect(eCardEffectType type, CardBuffInfo buff)
         {
-			rand = new Random();
+			rand = SqlDataProvider.Determinism.Det.NewRandom();
 			m_type = type;
 			m_buffInfo = buff;
         }

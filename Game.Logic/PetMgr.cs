@@ -31,7 +31,7 @@ namespace Game.Logic
         {
             try
             {
-                rand = new Random();
+                rand = SqlDataProvider.Determinism.Det.NewRandom();
                 return ReLoad();
 
             }
@@ -635,7 +635,7 @@ namespace Game.Logic
         {
             UsersPetInfo newPet = new UsersPetInfo();
             double star = info.StarLevel * 0.1;
-            Random rd = new Random();
+            Random rd = SqlDataProvider.Determinism.Det.NewRandom();
 
             newPet.BloodGrow = (int)(Math.Ceiling((double)(rd.Next((int)(info.HighBlood / (1.7 - star)), (info.HighBlood - (int)(info.HighBlood / 17.1))) / 10)));
             newPet.AttackGrow = rd.Next((int)(info.HighAttack / (1.7 - star)), (info.HighAttack - (int)(info.HighAttack / 17.1)));

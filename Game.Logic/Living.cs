@@ -655,7 +655,7 @@ public class Living : Physics
         m_config = new LivingConfig();
         m_syncAtTime = true;
         m_type = eLivingType.Living;
-        rand = new Random();
+        rand = SqlDataProvider.Determinism.Det.NewRandom();
         ScoreArr = new List<int>();
         m_autoBoot = false;
         m_pictureTurn = 0;

@@ -8,7 +8,7 @@ namespace Game.Logic
 
         public static long GetTickCount()
         {
-			return Stopwatch.GetTimestamp() / StopwatchFrequencyMilliseconds;
+			return SqlDataProvider.Determinism.Det.TickSource != null ? SqlDataProvider.Determinism.Det.TickSource() : Stopwatch.GetTimestamp() / StopwatchFrequencyMilliseconds;
         }
     }
 }

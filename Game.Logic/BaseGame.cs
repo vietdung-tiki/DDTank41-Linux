@@ -238,7 +238,7 @@ namespace Game.Logic
 			m_players = new Dictionary<int, Player>();
 			m_turnQueue = new List<TurnedLiving>();
 			m_livings = new List<Living>();
-			m_random = new Random();
+			m_random = SqlDataProvider.Determinism.Det.NewRandom();
 			m_map = map;
 			m_actions = new ArrayList();
 			PhysicalId = 0;

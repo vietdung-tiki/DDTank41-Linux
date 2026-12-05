@@ -5,9 +5,9 @@ namespace Bussiness
 {
     public class ThreadSafeRandom
     {
-        private Random random = new Random();
+        private Random random = SqlDataProvider.Determinism.Det.NewRandom();
 
-        private static Random randomStatic = new Random();
+        private static Random randomStatic = SqlDataProvider.Determinism.Det.NewRandom();
 
         public int Next()
         {

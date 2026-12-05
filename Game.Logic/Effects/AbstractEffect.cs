@@ -12,7 +12,7 @@ namespace Game.Logic.Effects
 
         public AbstractEffect(eEffectType type)
         {
-            rand = new Random();
+            rand = SqlDataProvider.Determinism.Det.NewRandom();
             m_type = type;
         }
 

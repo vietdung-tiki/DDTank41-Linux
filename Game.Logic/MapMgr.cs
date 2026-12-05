@@ -30,7 +30,7 @@ namespace Game.Logic
         {
 			get
 			{
-				int num = Convert.ToInt32(DateTime.Now.DayOfWeek);
+				int num = Convert.ToInt32(SqlDataProvider.Determinism.Det.Now.DayOfWeek);
 				if (num != 0)
 				{
 					return num;

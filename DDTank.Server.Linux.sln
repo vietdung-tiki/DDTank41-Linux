@@ -29,6 +29,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tank.Web", "Tank.Web\Tank.W
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameAdmin.Web", "GameAdmin.Web\GameAdmin.Web.csproj", "{C06E4C3C-ABFA-4772-8687-53F51719BF4C}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{9F807DD4-EA9C-4E91-9886-6A45D52AE8C4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FightHarness", "tools\FightHarness\FightHarness.csproj", "{B92E6162-4D57-4251-AB76-0E0EAEBAB37B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -90,5 +94,12 @@ Global
 		{C06E4C3C-ABFA-4772-8687-53F51719BF4C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C06E4C3C-ABFA-4772-8687-53F51719BF4C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C06E4C3C-ABFA-4772-8687-53F51719BF4C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B92E6162-4D57-4251-AB76-0E0EAEBAB37B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B92E6162-4D57-4251-AB76-0E0EAEBAB37B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B92E6162-4D57-4251-AB76-0E0EAEBAB37B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B92E6162-4D57-4251-AB76-0E0EAEBAB37B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B92E6162-4D57-4251-AB76-0E0EAEBAB37B} = {9F807DD4-EA9C-4E91-9886-6A45D52AE8C4}
 	EndGlobalSection
 EndGlobal

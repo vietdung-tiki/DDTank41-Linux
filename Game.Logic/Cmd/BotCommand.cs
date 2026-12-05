@@ -56,11 +56,11 @@ namespace Game.Logic.Cmd
                     "Sợ quá cơ",
                 });
 
-                Random rand = new Random();
+                Random rand = SqlDataProvider.Determinism.Det.NewRandom();
                 int next = rand.Next(0, enemies.Count);
                 Player target = enemies.ElementAt(next);
 
-                Random randchat = new Random();
+                Random randchat = SqlDataProvider.Determinism.Det.NewRandom();
                 int chatI = randchat.Next(0, 3);
                 if (chatI == 1)
                 {
@@ -84,7 +84,7 @@ namespace Game.Logic.Cmd
                     player.ChangeDirection(-1, 500);
                 }
 
-                Random rd = new Random();
+                Random rd = SqlDataProvider.Determinism.Det.NewRandom();
                 int nt = rd.Next(0, 3);
                 int a = 10001;
                 int b = 10004;
@@ -220,7 +220,7 @@ namespace Game.Logic.Cmd
                 }
                 else
                 {
-                    rd = new Random();
+                    rd = SqlDataProvider.Determinism.Det.NewRandom();
                     int nt2 = rd.Next(0, 4);
                     if (nt2 == 0 && player.TurnNum >= 2)
                     {
