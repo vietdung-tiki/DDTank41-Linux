@@ -15,6 +15,11 @@ RS_PORT=${RS_PORT:-16300}
 RS_REQ=${RS_REQ:-/private/tmp/claude-501/s/034750785961/scratchpad/rs/req}
 C=ddtank-game-1
 OUT=${OUT:-$(mktemp -d)}
+# One comparison at a time across all checkouts: concurrent snapshot/restore pairs would put
+# one run's freshly built files back as "originals".
+LOCK=/tmp/ddt-compare.lock
+until mkdir "$LOCK" 2>/dev/null; do sleep 0.5; done
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 # Any .NET request may be an XML builder that rewrites files the live server serves: snapshot
 # Tank.Request's XML files before each call and put them back after.
 net() {
