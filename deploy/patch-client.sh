@@ -26,14 +26,33 @@
 #   game.view.GameView, game.view.experience.ExpView
 #                  the reward screen after a battle skips the map snapshot and the motion-blur tweens: both
 #                  use BitmapData.draw, a slow GPU readback in Ruffle that made the game stutter there.
+#   game.view.smallMap.SmallMapView
+#                  ExternalInterface callback ddtPanMap(dx, dy): the page can move the battle view by dx/dy stage
+#                  pixels (the Android app's two-finger drag), the same as dragging the frame on the small map.
 #   ddt.view.tips.GoodTip
 #                  the weapon tooltip shows the strengthen bonus on the damage again, e.g. "60(+216)" like
 #                  hats and clothes: the decompiled code overwrote it with an unset variable.
+#   CharacterFactory, littleGame.ScenarioLoader
+#                  SWF bytes loaded with allowCodeImport: Adobe AIR (the Android AIR app) refuses them otherwise.
+#   com.pickgliss.ui.controls.alert.BaseAlerFrame, com.pickgliss.ui.controls.Frame
+#                  confirm dialogs show Hủy bỏ on the left and Đồng ý on the right; for the other popups, which place
+#                  their buttons themselves, Frame swaps an OK / Đồng ý / Xác nhận button left of a Hủy bỏ button in the
+#                  same row when it is shown.
+#   ddt.loader.StartupResourceLoader
+#                  the right-click menu only where ContextMenu is supported (not AIR on Android: the error stopped
+#                  the loading queue).
 #   com.pickgliss.loader.{LoaderManager,CompressTextLoader}, ddt.data.ConfigParaser (and the loader classes
 #                  in DDT_Loading.swf, see LOADING_CLASSES)
 #                  browser caching: files of the Flash site are loaded as ?h=<content hash> (the hashes come in
 #                  <ASSET_HASHES> of config.xml, see Tank.Web/AssetHashes.cs) and cached for good; text/XML
 #                  requests lose the per-session ?rnd= and are revalidated with the server's ETag (304).
+#
+# DDT_Loading.swf also gets classes from "Source Flash/src-loading" (decompiled from DDT_Loading.swf, whose loader
+# classes differ from the 2.png copies in src), for the Android AIR app (VD/ddtank-android/air), which logs in by
+# itself and loads DDT_Loading.swf into its own application sandbox:
+#   DDT_Loading    reads user/key/config from Loading.airParams when the app set it, else from the page as before.
+#   com.pickgliss.loader.{DisplayLoader,ModuleLoader}
+#                  SWF bytes (2.png, UI modules) loaded with allowCodeImport, which AIR requires.
 #
 # 1.png is the character creation module. It starts with a 37-byte "road7<md5>" header that Loading.swf
 # compares with md5.xml; the header is put back unchanged, so md5.xml needs no change. Its classes are
@@ -63,6 +82,12 @@ CLASSES=(
   game.view.GameView
   game.view.experience.ExpView
   ddt.view.tips.GoodTip
+  game.view.smallMap.SmallMapView
+  CharacterFactory
+  littleGame.ScenarioLoader
+  ddt.loader.StartupResourceLoader
+  com.pickgliss.ui.controls.alert.BaseAlerFrame
+  com.pickgliss.ui.controls.Frame
   com.pickgliss.loader.LoaderManager
   com.pickgliss.loader.CompressTextLoader
   ddt.data.ConfigParaser
@@ -73,6 +98,12 @@ CLASSES=(
 LOADING_CLASSES=(
   com.pickgliss.loader.LoaderManager
   com.pickgliss.loader.CompressTextLoader
+)
+
+AIR_LOADING_CLASSES=(
+  DDT_Loading
+  com.pickgliss.loader.DisplayLoader
+  com.pickgliss.loader.ModuleLoader
 )
 
 REGISTER_CLASSES=(
@@ -121,6 +152,7 @@ EOF
 
 patch_swf "Source Flash/FlashSV1/2.png" 0 "Source Flash/src" "${CLASSES[@]}"
 patch_swf "Source Flash/FlashSV1/DDT_Loading.swf" 0 "Source Flash/src" "${LOADING_CLASSES[@]}"
+patch_swf "Source Flash/FlashSV1/DDT_Loading.swf" 0 "Source Flash/src-loading" "${AIR_LOADING_CLASSES[@]}"
 patch_swf "Source Flash/FlashSV1/1.png" 37 "Source Flash/src-register" "${REGISTER_CLASSES[@]}"
 # 1.png is the parent of 2.png for a new account (character creation, then the game): same loader classes.
 patch_swf "Source Flash/FlashSV1/1.png" 37 "Source Flash/src" "${LOADING_CLASSES[@]}"

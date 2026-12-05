@@ -2,7 +2,8 @@
 #   cd deploy/docker
 #   ./init-env.sh http://<server ip>:16200       # once: writes .env with random passwords
 #   docker compose up -d --build                 # first start: builds the image and loads the databases
-# Ports (162xx): 16200 website + game, 16201 admin site, 16207 MariaDB; 16202-16206 stay inside the game container.
+# Ports (162xx): 16200 website + game, 16201 admin site, 16207 MariaDB, 16202 game socket for native clients
+# (the AIR app; host 127.0.0.1 unless DDTANK_GAME_BIND=0.0.0.0); 16203-16206 stay inside the game container.
 # Players open http://<server ip>:16200/index.htm. Only 16200 must be reachable from the internet: the game socket
 # goes through Tank.Web (WebSocket proxy). The admin site and MariaDB listen on 127.0.0.1 of the host; reach them
 # with an SSH tunnel (ssh -L 16201:127.0.0.1:16201 <server>), or set DDTANK_ADMIN_BIND=0.0.0.0 in .env.
@@ -49,9 +50,12 @@ services:
       DDTANK_RUFFLE_URL: "${DDTANK_RUFFLE_URL:-https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js}"
       DDTANK_RESOURCE_UPSTREAM: "${DDTANK_RESOURCE_UPSTREAM:-}"
       TZ: "${DDTANK_TZ:-Asia/Ho_Chi_Minh}"
+      # Compact the GC heap harder: the five .NET servers then hold less idle memory.
+      DOTNET_GCConserveMemory: "5"
     ports:
       - "16200:16200"
       - "${DDTANK_ADMIN_BIND:-127.0.0.1}:16201:16201"
+      - "${DDTANK_GAME_BIND:-127.0.0.1}:16202:16202"
     volumes:
       # Game art fetched from DDTANK_RESOURCE_UPSTREAM; copy an existing resource-cache/ in here to skip that.
       - ./data/resource-cache:/data/resource-cache
@@ -60,6 +64,9 @@ services:
       mariadb:
         condition: service_healthy
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     # The servers save players and guilds when they stop.
     stop_grace_period: 60s
 

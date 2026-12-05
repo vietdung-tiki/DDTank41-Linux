@@ -1065,7 +1065,11 @@ package ddt.loader
       
       private function _setStageRightMouse() : void
       {
-         LayerManager.Instance.getLayerByType(LayerManager.STAGE_BOTTOM_LAYER).contextMenu = this.creatRightMenu();
+         // No context menu in Adobe AIR on Android (customItems is null there).
+         if(ContextMenu.isSupported)
+         {
+            LayerManager.Instance.getLayerByType(LayerManager.STAGE_BOTTOM_LAYER).contextMenu = this.creatRightMenu();
+         }
          if(ExternalInterface.available && !DesktopManager.Instance.isDesktop)
          {
             ExternalInterface.addCallback("sendSwfNowUrl",this.receivedFromJavaScript);

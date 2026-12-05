@@ -377,6 +377,15 @@
                     </Items>
                 </asp:Menu>
             </div>
+            <script type="text/javascript">
+                // mark the menu entry of the page being shown
+                (function () {
+                    var links = document.querySelectorAll('#NavigationMenu a');
+                    for (var i = 0; i < links.length; i++) {
+                        if (links[i].pathname.toLowerCase() === location.pathname.toLowerCase()) links[i].className += ' current';
+                    }
+                })();
+            </script>
         </div>
         <div class="main">
         <div id="printTBCount" class="style1445a"></div>

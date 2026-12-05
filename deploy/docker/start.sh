@@ -47,6 +47,9 @@ settings() {
       ;;
     Road.Service)
       add Port $GAME
+      # All interfaces of the container: only reachable through the published port (DDTANK_GAME_BIND,
+      # default 127.0.0.1 of the host), used by native clients (the AIR app) instead of the WebSocket proxy.
+      add IP 0.0.0.0
       add LoginServerPort $CENTER
       add CenterServiceAddress "$CENTER_ADDRESS"
       ;;

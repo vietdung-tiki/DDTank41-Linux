@@ -278,11 +278,13 @@ package com.pickgliss.ui.controls.alert
             {
                if(this._submitButton)
                {
+                  // Hủy bỏ on the left, Đồng ý on the right (the original had them the other way round).
                   this._submitButton.x = this._info.customPos.x;
                   this._submitButton.y = this._info.customPos.y;
                   if(this._cancelButton)
                   {
-                     this._cancelButton.x = this._info.customPos.x + this._cancelButton.width + this._info.buttonGape;
+                     this._cancelButton.x = this._info.customPos.x;
+                     this._submitButton.x = this._info.customPos.x + this._cancelButton.width + this._info.buttonGape;
                      this._cancelButton.y = this._info.customPos.y;
                   }
                }
@@ -311,8 +313,8 @@ package com.pickgliss.ui.controls.alert
                }
                else if(this._cancelButton != null && this._submitButton != null)
                {
-                  this._submitButton.x = (_width - this._submitButton.width - this._cancelButton.width - this._info.buttonGape) / 2;
-                  this._cancelButton.x = this._submitButton.x + this._submitButton.width + this._info.buttonGape;
+                  this._cancelButton.x = (_width - this._submitButton.width - this._cancelButton.width - this._info.buttonGape) / 2;
+                  this._submitButton.x = this._cancelButton.x + this._cancelButton.width + this._info.buttonGape;
                }
             }
          }

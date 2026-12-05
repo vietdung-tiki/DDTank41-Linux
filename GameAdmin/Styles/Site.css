@@ -84,7 +84,7 @@ first child of the left and right table columns */
 
 .page
 {
-    width: 1080px;
+    width: 1110px;
     min-height: 910px;
     background-color: #C4C4C4;
     margin: 10px auto 0px auto;
@@ -113,7 +113,8 @@ first child of the left and right table columns */
     padding: 5px 0px;
     margin: 7px 5px 10px 5px;
     min-height: 510px;
-    height: 618px;
+    /* grows with the page (a fixed 618px cut SendMail's item slots and paging under the page border) */
+    display: flow-root;
 }
 
 .footer
@@ -277,4 +278,28 @@ div.accountInfo
 {
     text-align: center;
     padding-right: 10px;
+}
+/* Main menu in a row: WebForms' asp:Menu (Orientation="Horizontal") used to emit these styles inline,
+   GameAdmin.Web renders a plain <ul>. The current page is marked by the script in Site.Master. */
+#NavigationMenu ul.level1
+{
+    overflow: hidden;
+}
+
+#NavigationMenu ul.level1 > li
+{
+    float: left;
+    margin-right: 4px;
+}
+
+#NavigationMenu ul.level1 > li > a
+{
+    padding: 6px 18px;
+}
+
+#NavigationMenu ul.level1 > li > a.current
+{
+    background-color: #B0D551;
+    color: #1d1d1d;
+    font-weight: bold;
 }

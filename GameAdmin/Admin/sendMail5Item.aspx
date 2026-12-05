@@ -128,7 +128,7 @@
         }
         .style1476
         {
-            height: 537px;
+            min-height: 537px;
             width: 1057px;
             margin-bottom: 10px;
         }
@@ -140,10 +140,52 @@
             font-weight: bold;
             color: #003366;
         }
+        /* paging under the item list, in one row (the shared smartpaginator2.css floats are sized for a 900px page) */
+        #show_smartpaginator.pager2
+        {
+            display: flex;
+            align-items: center;
+            width: auto;
+            height: auto;
+            padding: 5px 4px;
+            white-space: nowrap;
+        }
+        #show_smartpaginator.pager2 > *
+        {
+            float: none;
+        }
+        #show_smartpaginator.pager2 .btn
+        {
+            width: auto;
+            padding: 0 5px;
+            margin-left: 2px;
+        }
+        #show_smartpaginator.pager2 ul
+        {
+            width: auto !important;
+            margin: 0 4px 0 2px;
+        }
+        #show_smartpaginator.pager2 span
+        {
+            margin-left: 3px;
+        }
+        #show_smartpaginator.pager2 div.short
+        {
+            order: 99;
+            display: flex;
+            align-items: center;
+            width: auto;
+            margin: 0 0 0 auto;
+            padding-left: 8px;
+        }
+        #show_smartpaginator.pager2 div.short input
+        {
+            float: none;
+            margin: 0 3px 0 0;
+        }
         .style1478
         {
-            height: 25px;
-            width: 539px;
+            width: 425px;
             margin-top: 2px;
             margin-left: 0px;
             padding-left: 0px;
@@ -629,20 +671,20 @@
                             <td class="style1454">
                                 <span class="style1465">Tài khoản nhận:&nbsp;</span>&nbsp;&nbsp;
                                 <input id="TxtUserName" class="style1457" type="text" /></td>
-                            <td rowspan="6">
+                            <td rowspan="6" valign="top">
                             <table style="width: 537px;">
                     <tr>
                         <td style="width: 414px;">
                                 <div id="list_Items" class="style1469">
                                 
                                 </div>
+                                <div id="show_smartpaginator" class="style1478" ></div>
                                 </td>
                         <td valign="top">
                             <asp:Label ID="ShowLoadMenu" runat="server" Text="" />
                             </td>
                             </tr>
                 </table>
-                                <div id="show_smartpaginator" class="style1478" ></div>
 
                             </td>
                         </tr>
@@ -653,8 +695,7 @@
                         </tr>
                         <tr>
                             <td class="style1454">
-                                <span class="style1465">Nội dung:&nbsp;&nbsp; --------------------------</span><span 
-                                    class="style1486">Bạn có thể bỏ qua phần nội dung-</span><span class="style1465">------------------------</span></td>
+                                <span class="style1465">Nội dung:</span></td>
                         </tr>
                         <tr>
                             <td class="style1454">

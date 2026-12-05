@@ -3,7 +3,7 @@
 <html>
 
 <head id="Head1" runat="server">
-<title>DDTank</title>
+<title>Gunny</title>
     <script type="text/javascript" src="script/jquery-1.7.2.min.js"></script>
     <script type="text/javascript" src="script/dandantang.js"></script>
     <script type="text/javascript" src="script/rightClick.js"></script>

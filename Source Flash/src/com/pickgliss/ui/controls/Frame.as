@@ -10,6 +10,7 @@ package com.pickgliss.ui.controls
    import com.pickgliss.utils.DisplayUtils;
    import com.pickgliss.utils.ObjectUtils;
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.InteractiveObject;
    import flash.display.Sprite;
    import flash.events.Event;
@@ -100,7 +101,102 @@ package com.pickgliss.ui.controls
       {
          super();
          addEventListener(Event.ADDED_TO_STAGE,this.__onAddToStage);
+         addEventListener(Event.ADDED_TO_STAGE,this.__okButtonRight);
          addEventListener(MouseEvent.MOUSE_DOWN,this.__onMouseClickSetFocus);
+      }
+      
+      private var _okRightFrames:int;
+      
+      /**
+       * OK / Đồng ý on the right of Hủy bỏ in every popup (the original screens put it on the left). Many frames place
+       * their buttons themselves, some a little after they are shown: check now and on the next frames.
+       */
+      private function __okButtonRight(param1:Event) : void
+      {
+         this._okRightFrames = 3;
+         this.swapOkCancel();
+         addEventListener(Event.ENTER_FRAME,this.__okButtonRightLater);
+      }
+      
+      private function __okButtonRightLater(param1:Event) : void
+      {
+         this.swapOkCancel();
+         if(--this._okRightFrames <= 0 || stage == null)
+         {
+            removeEventListener(Event.ENTER_FRAME,this.__okButtonRightLater);
+         }
+      }
+      
+      private static function buttonKind(param1:DisplayObject) : int
+      {
+         var _loc2_:String = null;
+         if(!(param1 is BaseButton) || !param1.visible)
+         {
+            return 0;
+         }
+         try
+         {
+            _loc2_ = String(Object(param1).text);
+         }
+         catch(e:Error)
+         {
+            return 0;
+         }
+         _loc2_ = _loc2_.replace(/\s+/g,"").toLowerCase();
+         if(_loc2_ == "ok" || _loc2_ == "đồngý" || _loc2_ == "xácnhận" || _loc2_ == "chắcchắn")
+         {
+            return 1;
+         }
+         if(_loc2_ == "hủybỏ" || _loc2_ == "huỷbỏ" || _loc2_ == "hủy" || _loc2_ == "huỷ")
+         {
+            return 2;
+         }
+         return 0;
+      }
+      
+      private function swapOkCancel(param1:DisplayObjectContainer = null, param2:int = 0) : void
+      {
+         var _loc3_:int = 0;
+         var _loc4_:DisplayObject = null;
+         var _loc5_:DisplayObject = null;
+         var _loc6_:DisplayObject = null;
+         var _loc7_:int = 0;
+         var _loc8_:Number = NaN;
+         if(param1 == null)
+         {
+            param1 = this;
+         }
+         try
+         {
+            _loc3_ = 0;
+            while(_loc3_ < param1.numChildren)
+            {
+               _loc4_ = param1.getChildAt(_loc3_);
+               _loc7_ = buttonKind(_loc4_);
+               if(_loc7_ == 1 && _loc5_ == null)
+               {
+                  _loc5_ = _loc4_;
+               }
+               else if(_loc7_ == 2 && _loc6_ == null)
+               {
+                  _loc6_ = _loc4_;
+               }
+               else if(_loc7_ == 0 && param2 < 4 && _loc4_ is DisplayObjectContainer)
+               {
+                  this.swapOkCancel(DisplayObjectContainer(_loc4_),param2 + 1);
+               }
+               _loc3_++;
+            }
+            if(_loc5_ != null && _loc6_ != null && Math.abs(_loc5_.y - _loc6_.y) < 8 && _loc5_.x < _loc6_.x)
+            {
+               _loc8_ = _loc5_.x;
+               _loc5_.x = _loc6_.x + _loc6_.width - _loc5_.width;
+               _loc6_.x = _loc8_;
+            }
+         }
+         catch(e:Error)
+         {
+         }
       }
       
       protected function __onMouseClickSetFocus(param1:MouseEvent) : void

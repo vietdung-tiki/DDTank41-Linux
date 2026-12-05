@@ -219,7 +219,15 @@ package littleGame
          var bytes:ByteArray = dataLoader.data as ByteArray;
          var loader:Loader = new Loader();
          loader.contentLoaderInfo.addEventListener(Event.COMPLETE,this.__resComplete);
-         loader.loadBytes(bytes,new LoaderContext(false,ApplicationDomain.currentDomain));
+         var context:LoaderContext = new LoaderContext(false,ApplicationDomain.currentDomain);
+         try
+         {
+            context["allowCodeImport"] = true; // Adobe AIR: SWF bytes need it
+         }
+         catch(e:Error)
+         {
+         }
+         loader.loadBytes(bytes,context);
       }
       
       private function __resComplete(event:Event) : void

@@ -198,6 +198,13 @@ package
             file.readBytes(swfContent,0,swfLen);
             ld = new Loader();
             context = new LoaderContext(false,ApplicationDomain.currentDomain);
+            try
+            {
+               context["allowCodeImport"] = true; // Adobe AIR: SWF bytes need it
+            }
+            catch(e:Error)
+            {
+            }
             ld.loadBytes(swfContent,context);
          }
          var fileDescription:XML = new XML(file.readUTF());

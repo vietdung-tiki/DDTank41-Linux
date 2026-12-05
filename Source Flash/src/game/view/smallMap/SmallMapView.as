@@ -19,10 +19,12 @@ package game.view.smallMap
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.external.ExternalInterface;
    import flash.geom.Matrix;
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
+   import flash.utils.getTimer;
    import flash.utils.setTimeout;
    import game.GameManager;
    import game.animations.DragMapAnimation;
@@ -127,6 +129,66 @@ package game.view.smallMap
          this._processer = new ThingProcesser();
          this.initView();
          this.initEvent();
+         _current = this;
+         registerPanCallback();
+      }
+      
+      // Patched: ddtPanMap(dx, dy) lets the page (the Android app's two-finger drag) move the battle view by
+      // dx/dy stage pixels, like dragging the frame on this small map. Ignored while the view is locked.
+      private static var _current:SmallMapView;
+      
+      private static var _panRegistered:Boolean = false;
+      
+      private static function registerPanCallback() : void
+      {
+         if(_panRegistered)
+         {
+            return;
+         }
+         try
+         {
+            if(ExternalInterface.available)
+            {
+               ExternalInterface.addCallback("ddtPanMap",panCurrent);
+               _panRegistered = true;
+            }
+         }
+         catch(e:Error)
+         {
+         }
+      }
+      
+      public static function panCurrent(param1:Number, param2:Number) : Boolean
+      {
+         return _current != null && _current.panBy(param1,param2);
+      }
+      
+      private var _panX:Number = 0;
+      
+      private var _panY:Number = 0;
+      
+      private var _panTime:int = -100000;
+      
+      public function panBy(param1:Number, param2:Number) : Boolean
+      {
+         if(this._locked || !this._allowDrag || this._map == null || this._map.animateSet == null)
+         {
+            return false;
+         }
+         // The map only moves on its next update, so calls during one drag add up on their own target
+         // instead of starting again from this._map.x, which would drop most of the movement.
+         var _loc5_:int = getTimer();
+         if(_loc5_ - this._panTime > 250)
+         {
+            this._panX = this._map.x;
+            this._panY = this._map.y;
+         }
+         this._panTime = _loc5_;
+         var _loc6_:* = this._map.animateSet;
+         this._panX = Math.max(_loc6_.minX,Math.min(0,this._panX + param1));
+         this._panY = Math.max(_loc6_.minY,Math.min(0,this._panY + param2));
+         this._map.animateSet.addAnimation(new DragMapAnimation(_loc6_.stageWidth / 2 - this._panX,_loc6_.stageHeight / 2 - this._panY,true));
+         return true;
       }
       
       public function set locked(param1:Boolean) : void
@@ -617,6 +679,10 @@ package game.view.smallMap
       
       public function dispose() : void
       {
+         if(_current == this)
+         {
+            _current = null;
+         }
          this.removeEvents();
          this._missionInfo = null;
          if(this._titleBar)
