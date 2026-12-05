@@ -20,7 +20,27 @@
         background-position: center center;
        
     </style>
-   
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <script type="text/javascript">
+        // Phones: shrink the 1000x600 game (and Ruffle's element that replaces it) to fit the window.
+        // The Android app sets its own viewport width, which keeps the window at least 1000x600.
+        (function () {
+            function fit() {
+                var s = Math.min(1, window.innerWidth / 1000, window.innerHeight / 600);
+                var w = Math.floor(1000 * s) + 'px', h = Math.floor(600 * s) + 'px';
+                var els = document.querySelectorAll('object, embed, ruffle-object, ruffle-embed');
+                for (var i = 0; i < els.length; i++) { els[i].style.width = w; els[i].style.height = h; }
+                var divs = document.querySelectorAll('body > div');
+                for (var j = 0; j < divs.length; j++) {
+                    if (/Standalone Flash Player/.test(divs[j].textContent)) divs[j].style.display = s < 1 ? 'none' : '';
+                }
+            }
+            window.addEventListener('resize', fit);
+            window.addEventListener('orientationchange', fit);
+            document.addEventListener('DOMContentLoaded', fit);
+            setInterval(fit, 1000);
+        })();
+    </script>
 </head>
 <body scroll="no">
 <table width="100%" height="100%" border="0" cellspacing="0" cellpadding="0">
