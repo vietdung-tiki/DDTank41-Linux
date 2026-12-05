@@ -11,6 +11,7 @@
 # Ports inside the container (all 162xx): 16200 Tank.Web, 16201 GameAdmin.Web, 16202 game server,
 # 16203 center, 16204 fighting, 16205/16206 center WCF (net.tcp/http).
 #   DDTANK_RUFFLE_URL, DDTANK_RESOURCE_UPSTREAM
+#   DDTANK_WEB_IMPL, DDTANK_CENTER_IMPL  "rust" runs the Rust port of Tank.Web / Center (default dotnet)
 #   DDTANK_SOCKET_HOST             game server address given to clients (default 127.0.0.1); set it to the
 #                                  public IP so native clients (the AIR app) can connect to 16202
 set -euo pipefail
@@ -26,7 +27,12 @@ PUBLIC="${DDTANK_PUBLIC_URL%/}"
 HOST="${DDTANK_DB_HOST:-mariadb}"
 DBPORT="${DDTANK_DB_PORT:-16207}"
 WEB=16200; ADMIN=16201; GAME=16202; CENTER=16203; FIGHT=16204; CENTER_TCP=16205; CENTER_HTTP=16206
-CENTER_ADDRESS="net.tcp://127.0.0.1:$CENTER_TCP/"
+# The Rust Center serves only the SOAP/HTTP endpoint; the .NET clients pick the binding from the scheme.
+if [ "${DDTANK_CENTER_IMPL:-dotnet}" = rust ]; then
+  CENTER_ADDRESS="http://127.0.0.1:$CENTER_HTTP/CenterService/"
+else
+  CENTER_ADDRESS="net.tcp://127.0.0.1:$CENTER_TCP/"
+fi
 SITE=/srv/ddtank
 LOGS=/var/log/ddtank
 
@@ -130,12 +136,17 @@ start() { # name, folder, ready pattern [, command (default: dotnet <folder>.dll
   echo "$name did not start in 5 minutes:"; tail -30 "$log"; stop_all; exit 1
 }
 
-start center   Center.Service   "GameServer is now open for connections"
+if [ "${DDTANK_CENTER_IMPL:-dotnet}" = rust ]; then
+  # Same settings files as the .NET Center; Languages/ and macrodrop/ resolve against /app/Center.Service.
+  start center Center.Service   "GameServer is now open for connections" /app/ddtank-rs/center Center.Service.dll.config appSettings.local.config
+else
+  start center Center.Service   "GameServer is now open for connections"
+fi
 start fighting Fighting.Service "GameServer is now open for connections"
 start road     Road.Service     "GameServer is now open for connections"
 if [ "${DDTANK_WEB_IMPL:-dotnet}" = rust ]; then
   # Same settings files as the .NET Tank.Web; relative paths resolve against /app/Tank.Web.
-  start web    Tank.Web         "Tank.Web listening" /app/tank-web-rs/tank-web Tank.Web.dll.config appSettings.local.config
+  start web    Tank.Web         "Tank.Web listening" /app/ddtank-rs/tank-web Tank.Web.dll.config appSettings.local.config
 else
   start web    Tank.Web         "Tank.Web listening"
 fi

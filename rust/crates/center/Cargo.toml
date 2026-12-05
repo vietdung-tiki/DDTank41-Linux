@@ -1,0 +1,18 @@
+[package]
+name = "center"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ddt-core = { path = "../ddt-core" }
+anyhow.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+quick-xml.workspace = true
+axum = "0.8"
+indexmap = "2"
+rand = "0.8"
+rsa = "0.9"

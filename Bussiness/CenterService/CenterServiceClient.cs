@@ -10,25 +10,33 @@ namespace Bussiness.CenterService
 	public class CenterServiceClient : ClientBase<ICenterService>, ICenterService
     {
         // .NET Core WCF clients cannot read <system.serviceModel> from App.config, so the
-        // default endpoint is built in code. Override the address with appSettings["CenterServiceAddress"].
+        // default endpoint is built in code. Override the address with appSettings["CenterServiceAddress"]:
+        // net.tcp://... (the .NET Center) or http://host:port/CenterService/ (BasicHttp, served by both
+        // the .NET Center and the Rust one).
         public CenterServiceClient()
-			: base(CreateDefaultBinding(), CreateDefaultAddress())
+			: this(DefaultAddress())
         {
         }
 
-        private static Binding CreateDefaultBinding()
+        private CenterServiceClient(string address)
+			: base(CreateBinding(address), new EndpointAddress(address))
         {
-			return new NetTcpBinding(SecurityMode.None);
         }
 
-        private static EndpointAddress CreateDefaultAddress()
+        private static string DefaultAddress()
         {
 			string address = System.Configuration.ConfigurationManager.AppSettings["CenterServiceAddress"];
-			return new EndpointAddress(string.IsNullOrEmpty(address) ? "net.tcp://127.0.0.1:2009/" : address);
+			return string.IsNullOrEmpty(address) ? "net.tcp://127.0.0.1:2009/" : address;
         }
 
-
-
+        private static Binding CreateBinding(string address)
+        {
+			if (address.StartsWith("http", System.StringComparison.OrdinalIgnoreCase))
+			{
+				return new BasicHttpBinding(BasicHttpSecurityMode.None) { MaxReceivedMessageSize = 1 << 20 };
+			}
+			return new NetTcpBinding(SecurityMode.None);
+        }
 
         public CenterServiceClient(Binding binding, EndpointAddress remoteAddress)
 			: base(binding, remoteAddress)

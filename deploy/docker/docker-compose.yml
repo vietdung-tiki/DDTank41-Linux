@@ -54,6 +54,7 @@ services:
       TZ: "${DDTANK_TZ:-Asia/Ho_Chi_Minh}"
       # "rust" runs the Rust port of Tank.Web (rust/crates/tank-web) instead of the .NET one.
       DDTANK_WEB_IMPL: "${DDTANK_WEB_IMPL:-dotnet}"
+      DDTANK_CENTER_IMPL: "${DDTANK_CENTER_IMPL:-dotnet}"
       # Compact the GC heap harder: the five .NET servers then hold less idle memory.
       DOTNET_GCConserveMemory: "5"
     ports:

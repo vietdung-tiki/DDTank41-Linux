@@ -15,13 +15,14 @@ RUN set -e; \
     done; \
     find /app -name '*.pdb' -delete
 
-# The Rust ports (rust/): Tank.Web so far. Used instead of the .NET one when DDTANK_WEB_IMPL=rust.
+# The Rust ports (rust/): Tank.Web and Center. Used instead of the .NET ones when DDTANK_WEB_IMPL=rust /
+# DDTANK_CENTER_IMPL=rust.
 FROM rust:1-bookworm AS rust-build
 WORKDIR /src
 COPY rust/ ./
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release -p tank-web && cp target/release/tank-web /tank-web
+    cargo build --release -p tank-web -p center && mkdir /out && cp target/release/tank-web target/release/center /out/
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 # fontconfig + Liberation fonts: SkiaSharp draws the wind numbers and captchas with "Arial" (Liberation Sans here).
@@ -37,7 +38,7 @@ COPY --chown=app:app ["Source Flash/FlashSV1", "/srv/ddtank/flash"]
 COPY --chown=app:app Tank.Request /srv/ddtank/Tank.Request
 COPY --chown=app:app Tank.Flash /srv/ddtank/Tank.Flash
 COPY --chown=app:app GameAdmin /srv/ddtank/GameAdmin
-COPY --from=rust-build --chown=app:app /tank-web /app/tank-web-rs/tank-web
+COPY --from=rust-build --chown=app:app /out/ /app/ddtank-rs/
 COPY --chmod=755 deploy/docker/start.sh /usr/local/bin/ddtank-start
 
 RUN mkdir -p /data/resource /data/resource-cache /var/log/ddtank \

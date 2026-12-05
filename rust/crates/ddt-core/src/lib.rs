@@ -3,6 +3,8 @@
 
 pub mod config;
 pub mod db;
+pub mod lang;
+pub mod packet;
 pub mod netfmt;
 pub mod xml;
 pub mod zlib;

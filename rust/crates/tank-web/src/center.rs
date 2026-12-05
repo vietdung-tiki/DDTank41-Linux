@@ -17,6 +17,9 @@ pub fn endpoint(app: &App) -> String {
         return a.to_string();
     }
     let tcp = app.settings.get("CenterServiceAddress", "net.tcp://127.0.0.1:2009/");
+    if tcp.starts_with("http://") || tcp.starts_with("https://") {
+        return tcp;
+    }
     let rest = tcp.trim_start_matches("net.tcp://");
     let hostport = rest.split('/').next().unwrap_or("127.0.0.1:2009");
     let (host, port) = hostport.rsplit_once(':').unwrap_or((hostport, "2009"));
