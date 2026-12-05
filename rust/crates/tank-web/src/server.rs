@@ -106,8 +106,10 @@ fn content_etag(mut resp: Resp, if_none_match: Option<&str>) -> Resp {
 }
 
 fn into_response(mut resp: Resp, head: bool) -> Response<Body> {
-    // ASP.NET Core's session middleware marks every response private unless it says otherwise.
-    if !resp.headers.iter().any(|(n, _)| n.eq_ignore_ascii_case("cache-control")) {
+    // ASP.NET Core's session middleware marks every response private unless it says otherwise
+    // (not the bare 500 of a handler that threw).
+    let bare_error = resp.status == StatusCode::INTERNAL_SERVER_ERROR && resp.content_type.is_none() && resp.body.is_empty();
+    if !bare_error && !resp.headers.iter().any(|(n, _)| n.eq_ignore_ascii_case("cache-control")) {
         resp.headers.push(("Cache-Control".into(), "private".into()));
     }
     let mut b = Response::builder().status(resp.status);
@@ -192,13 +194,22 @@ async fn handle(app: Arc<App>, peer: SocketAddr, req: Request<Body>) -> Resp {
             Ok(r) => r,
             Err(e) => {
                 tracing::error!("Unhandled exception in {decoded_path}: {e:#}");
-                Resp::status(500)
+                // Kestrel's answer to a handler that throws: status only, no headers.
+                let mut r = Resp::status(500);
+                r.content_type = None;
+                r
             }
         };
         if let Some(cookie) = ctx.session.new_cookie() {
             resp.headers.push(("Set-Cookie".into(), cookie));
         }
         return resp;
+    }
+
+    // An .ashx/.aspx without a handler (its class was not compiled) is a 404, never its source.
+    let lower = decoded_path.to_ascii_lowercase();
+    if lower.ends_with(".ashx") || lower.ends_with(".aspx") || lower.ends_with(".cs") {
+        return Resp::status(404);
     }
 
     if method == Method::GET || method == Method::HEAD {
