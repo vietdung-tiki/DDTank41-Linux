@@ -184,3 +184,23 @@ pub async fn validate_login_and_get_id(app: &App, name: &str, password: &str, zo
     let first = texts(&xml, "isFirst").into_iter().next().map(|t| t == "true").unwrap_or(false);
     Ok(Some((id, first)))
 }
+
+/// ICenterService.CreatePlayer(id, name, password, isFirst).
+pub async fn create_player(app: &App, id: i32, name: &str, password: &str, is_first: bool) -> Result<bool> {
+    call_bool(
+        app,
+        "CreatePlayer",
+        &[Arg::Int("id", id as i64), Arg::Str("name", name), Arg::Str("password", password), Arg::Bool("isFirst", is_first)],
+    )
+    .await
+}
+
+/// ICenterService.ActivePlayer(isActive).
+pub async fn active_player(app: &App, is_active: bool) -> Result<bool> {
+    call_bool(app, "ActivePlayer", &[Arg::Bool("isActive", is_active)]).await
+}
+
+/// ICenterService.MailNotice(playerID).
+pub async fn mail_notice(app: &App, player_id: i32) -> Result<bool> {
+    call_bool(app, "MailNotice", &[Arg::Int("playerID", player_id as i64)]).await
+}
