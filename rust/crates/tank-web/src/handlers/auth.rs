@@ -52,14 +52,9 @@ fn text_plain(s: impl Into<String>) -> Resp {
     Resp::typed("text/plain", s)
 }
 
-/// ASP.NET Core's session middleware marks the response that establishes a new session cookie
-/// uncacheable. (Belongs in server.rs, next to the Set-Cookie it pairs with.)
-fn session_headers(ctx: &Ctx, r: Resp) -> Resp {
-    if ctx.session.new_cookie().is_some() {
-        r.header("Cache-Control", "no-cache,no-store").header("Expires", "-1").header("Pragma", "no-cache")
-    } else {
-        r
-    }
+/// The no-cache headers of a response that creates a session are added by server.rs.
+fn session_headers(_ctx: &Ctx, r: Resp) -> Resp {
+    r
 }
 
 /// `new XElement("Result")` + value/message attributes, written with ToString(false).

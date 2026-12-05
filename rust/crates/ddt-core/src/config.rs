@@ -1,5 +1,6 @@
 //! appSettings as the .NET servers read them: `<add key="..." value="..." />` entries, here from
 //! one or more files (later files override earlier ones). deploy/docker/start.sh writes these files.
+//! Keys are case-insensitive, as in .NET's AppSettings.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -38,7 +39,7 @@ impl AppSettings {
                         }
                     }
                     if let (Some(k), Some(v)) = (key, value) {
-                        self.values.insert(k, v);
+                        self.values.insert(k.to_ascii_lowercase(), v);
                     }
                 }
                 Event::Eof => break,
@@ -49,17 +50,17 @@ impl AppSettings {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        self.values.insert(key.to_string(), value.to_string());
+        self.values.insert(key.to_ascii_lowercase(), value.to_string());
     }
 
     /// Raw value (None when missing), like ConfigurationManager.AppSettings[key].
     pub fn raw(&self, key: &str) -> Option<&str> {
-        self.values.get(key).map(String::as_str)
+        self.values.get(&key.to_ascii_lowercase()).map(String::as_str)
     }
 
     /// Trimmed value, or the default when missing or blank.
     pub fn get(&self, key: &str, default: &str) -> String {
-        match self.values.get(key) {
+        match self.values.get(&key.to_ascii_lowercase()) {
             Some(v) if !v.trim().is_empty() => v.trim().to_string(),
             _ => default.to_string(),
         }

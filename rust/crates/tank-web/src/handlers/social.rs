@@ -871,52 +871,13 @@ async fn consortia_users_list(ctx: &mut Ctx) -> HandlerResult {
 
 // ---------------------------------------------------------------- RenameConsortiaName
 
-/// CryptoHelper.RsaDecryt2(StaticFunction.RsaCryptor, src): base64, padded to the key size,
-/// RSA PKCS#1 v1.5 with the "privateKey" setting (an RSAKeyValue XML).
-fn rsa_decrypt2(app: &App, src: &str) -> anyhow::Result<Vec<u8>> {
-    use base64::Engine;
-    use num_bigint::BigUint;
-    let key = app.setting("privateKey").ok_or_else(|| anyhow::anyhow!("no privateKey"))?;
-    let field = |name: &str| -> anyhow::Result<BigUint> {
-        let open = format!("<{name}>");
-        let close = format!("</{name}>");
-        let s = key.find(&open).ok_or_else(|| anyhow::anyhow!("privateKey has no {name}"))? + open.len();
-        let e = key[s..].find(&close).ok_or_else(|| anyhow::anyhow!("privateKey has no {name}"))? + s;
-        let b = base64::engine::general_purpose::STANDARD.decode(key[s..e].trim())?;
-        Ok(BigUint::from_bytes_be(&b))
-    };
-    let n = field("Modulus")?;
-    let d = field("D")?;
-    let k = (n.bits() as usize).div_ceil(8);
-    let cleaned: String = src.chars().filter(|c| !c.is_whitespace()).collect();
-    let data = base64::engine::general_purpose::STANDARD.decode(cleaned)?;
-    if data.len() > k {
-        anyhow::bail!("data longer than the key");
-    }
-    let c = BigUint::from_bytes_be(&data);
-    if c >= n {
-        anyhow::bail!("data out of range");
-    }
-    let m = c.modpow(&d, &n).to_bytes_be();
-    let mut em = vec![0u8; k - m.len()];
-    em.extend_from_slice(&m);
-    if em.len() < 11 || em[0] != 0 || em[1] != 2 {
-        anyhow::bail!("bad padding");
-    }
-    let sep = em[2..].iter().position(|b| *b == 0).ok_or_else(|| anyhow::anyhow!("bad padding"))? + 2;
-    if sep < 10 {
-        anyhow::bail!("bad padding");
-    }
-    Ok(em[sep + 1..].to_vec())
-}
-
 async fn rename_consortia_name(ctx: &mut Ctx) -> HandlerResult {
     let app = ctx.app.clone();
     let mut ok = false;
     let mut message = app.lang.t("Tank.Request.RenameConsortiaName.Fail1", &[]);
     let p = ctx.req("p").map(str::to_string);
     if let Some(p) = p.filter(|p| !p.is_empty()) {
-        match rsa_decrypt2(&app, &p).and_then(|bytes| {
+        match super::auth::rsa_decrypt2(&app, Some(&p)).and_then(|bytes| {
             if bytes.len() < 7 {
                 anyhow::bail!("decrypted text too short");
             }

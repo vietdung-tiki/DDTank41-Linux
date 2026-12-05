@@ -201,6 +201,11 @@ async fn handle(app: Arc<App>, peer: SocketAddr, req: Request<Body>) -> Resp {
             }
         };
         if let Some(cookie) = ctx.session.new_cookie() {
+            // ASP.NET Core's session middleware makes the response that sets the cookie uncacheable.
+            resp.headers.retain(|(n, _)| !["cache-control", "expires", "pragma"].iter().any(|h| n.eq_ignore_ascii_case(h)));
+            resp.headers.push(("Cache-Control".into(), "no-cache,no-store".into()));
+            resp.headers.push(("Expires".into(), "-1".into()));
+            resp.headers.push(("Pragma".into(), "no-cache".into()));
             resp.headers.push(("Set-Cookie".into(), cookie));
         }
         return resp;
