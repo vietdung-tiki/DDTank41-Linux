@@ -1,0 +1,15 @@
+[package]
+name = "ddt-core"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+tokio.workspace = true
+mysql_async.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+tracing.workspace = true
+quick-xml.workspace = true
+parking_lot.workspace = true
+md-5 = "0.10"
