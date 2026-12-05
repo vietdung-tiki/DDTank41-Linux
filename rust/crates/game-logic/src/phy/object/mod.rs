@@ -1,0 +1,11 @@
+//! C#: Game.Logic/Phy/Object
+pub mod bomb_object;
+pub mod bomb_type;
+pub mod r#box;
+pub mod delegates;
+pub mod living;
+pub mod physical_obj;
+pub mod physics;
+pub mod player;
+pub mod simple_bomb;
+pub mod turned_living;

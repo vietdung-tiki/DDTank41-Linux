@@ -1,0 +1,28 @@
+//! Battle data types. Most come from SqlDataProvider/Data (only the members the battle code uses);
+//! the enums from SqlDataProvider/Data and Bussiness.
+pub mod ball_config_info;
+pub mod ball_info;
+pub mod buff_type;
+pub mod buffer_info;
+pub mod card_buff_info;
+pub mod card_group_info;
+pub mod card_info;
+pub mod drop_condiction;
+pub mod drop_item;
+pub mod e_bage_type;
+pub mod e_drop_type;
+pub mod e_game_view;
+pub mod game_need_pet_skill_info;
+pub mod item_info;
+pub mod item_template_info;
+pub mod map_info;
+pub mod pet_fight_property_info;
+pub mod pet_skill_element_info;
+pub mod pet_skill_info;
+pub mod pet_template_info;
+pub mod player_info;
+pub mod server_map_info;
+pub mod suit_manager;
+pub mod user_match_info;
+pub mod users_pet_info;
+pub mod wind_info;

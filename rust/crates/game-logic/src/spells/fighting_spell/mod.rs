@@ -1,0 +1,10 @@
+//! C#: Game.Logic/Spells/FightingSpell
+pub mod a_bomb_spell;
+pub mod add_attack_spell;
+pub mod add_ball_spell;
+pub mod add_woud_spell;
+pub mod attack_up_spell;
+pub mod breach_defence_spell;
+pub mod no_hole_spell;
+pub mod seal_spell;
+pub mod shoot_straight_spell;
