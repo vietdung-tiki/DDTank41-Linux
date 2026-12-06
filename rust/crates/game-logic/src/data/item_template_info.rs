@@ -10,6 +10,8 @@ pub struct ItemTemplateInfo {
     pub agility: i32,
     /// C#: 9 Attack
     pub attack: i32,
+    /// C#: 36 BindType (read by ItemInfo.CreateFromTemplate; added in phase 3)
+    pub bind_type: i32,
     /// C#: 42 CanDrop
     pub can_drop: bool,
     /// C#: 52 CategoryID
@@ -55,7 +57,10 @@ pub struct ItemTemplateInfo {
 impl ItemTemplateInfo {
     /// C#: SqlDataProvider/Data/ItemTemplateInfo.cs:148
     pub fn is_special(&self) -> bool {
-        todo!("C#: SqlDataProvider/Data/ItemTemplateInfo.cs:148")
+        matches!(
+            self.template_id,
+            -2300 | -2200 | -2100 | -2000 | -1900 | -1800 | -1700 | -1600 | -1500 | -1400 | -1300 | -1200 | -1100 | -1000 | -900 | -800 | -400 | -300 | -200 | -100 | 11107
+        )
     }
 }
-// Not used by the battle code, not ported: AddTime, BagType, IsOnly, BindType, CanCompose, CanDelete, CanEquip, CanRecycle, CanStrengthen, CanUse, FloorPrice, FusionNeedRate, FusionRate, FusionType, Hole, MaxCount, NeedLevel, NeedSex, Quality, ReclaimType, ReclaimValue, RefineryType, Script, SuitId
+// Not used by the battle code, not ported: AddTime, BagType, IsOnly,CanCompose, CanDelete, CanEquip, CanRecycle, CanStrengthen, CanUse, FloorPrice, FusionNeedRate, FusionRate, FusionType, Hole, MaxCount, NeedLevel, NeedSex, Quality, ReclaimType, ReclaimValue, RefineryType, Script, SuitId
