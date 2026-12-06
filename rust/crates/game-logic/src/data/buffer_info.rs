@@ -29,10 +29,10 @@ pub struct BufferInfo {
 impl BufferInfo {
     /// C#: SqlDataProvider/Data/BufferInfo.cs:142
     pub fn get_end_date(&self) -> NaiveDateTime {
-        todo!("C#: SqlDataProvider/Data/BufferInfo.cs:142")
+        self.begin_date.get() + chrono::Duration::minutes(self.valid_date.get() as i64)
     }
     /// C#: SqlDataProvider/Data/BufferInfo.cs:147
     pub fn is_valid(&self) -> bool {
-        todo!("C#: SqlDataProvider/Data/BufferInfo.cs:147")
+        self.begin_date.get() + chrono::Duration::minutes(self.valid_date.get() as i64) > clock::now()
     }
 }
