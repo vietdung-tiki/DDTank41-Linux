@@ -1,6 +1,27 @@
 //! C#: Game.Logic/Living.cs (class Living : Physics) -- skeleton (phase 2); see DESIGN.md.
 
 use crate::prelude::*;
+use crate::actions::call_function_action::CallFunctionAction;
+use crate::actions::fight_achievement_action::FightAchievementAction;
+use crate::actions::living_add_blood_action::LivingAddBloodAction;
+use crate::actions::living_after_shooted_action::LivingAfterShootedAction;
+use crate::actions::living_after_shooted_frozen::LivingAfterShootedFrozen;
+use crate::actions::living_bolt_move_action::LivingBoltMoveAction;
+use crate::actions::living_call_function_action::LivingCallFunctionAction;
+use crate::actions::living_change_direction_action::LivingChangeDirectionAction;
+use crate::actions::living_delay_effect_action::LivingDelayEffectAction;
+use crate::actions::living_delay_pet_effect_action::LivingDelayPetEffectAction;
+use crate::actions::living_die_action::LivingDieAction;
+use crate::actions::living_die_by_bomb_action::LivingDieByBombAction;
+use crate::actions::living_falling_action::LivingFallingAction;
+use crate::actions::living_off_seal_action::LivingOffSealAction;
+use crate::actions::living_playe_movie_action::LivingPlayeMovieAction;
+use crate::actions::living_say_action::LivingSayAction;
+use crate::actions::living_seal_action::LivingSealAction;
+use crate::actions::living_shoot_action::LivingShootAction;
+use crate::effects::hide_effect::HideEffect;
+use crate::effects::ice_fronze_effect::IceFronzeEffect;
+use crate::effects::no_hole_effect::NoHoleEffect;
 
 /// C#: Living.cs:18 (fields). Embedded in TurnedLivingData; `Deref`s to [`PhysicsData`].
 pub struct LivingData {
@@ -217,7 +238,120 @@ impl LivingData {
     /// `me` is the Weak of the concrete object being built (Rc::new_cyclic). SetupPetEffect() is inlined
     /// (it only resets PetEffectInfo fields to their defaults).
     pub fn new(me: Weak<dyn LivingObj>, id: i32, game: &Rc<BaseGame>, team: i32, name: &str, model_id: &str, max_blood: i32, immunity: i32, direction: i32) -> Self {
-        todo!("C#: Living.cs:622 (field initialisation; build EffectList/PetEffectList/CardEffectList with `me`)")
+        // C#: SetupPetEffect() replaces m_petEffects with a fresh PetEffectInfo whose listed fields
+        // are set to their defaults (0 / false): PetEffectInfo::default() is the same object.
+        let pet_effects = PetEffectInfo::default();
+        pet_effects.pet_delay.set(0);
+        pet_effects.pet_base_att.set(0);
+        pet_effects.crit_active.set(false);
+        pet_effects.active_pet_hit.set(false);
+        pet_effects.current_use_skill.set(0);
+        pet_effects.active_guard.set(false);
+        LivingData {
+            // C#: base(id)
+            phys: PhysicsData::new(id),
+            add_armor: Cell::new(false),
+            agility: Cell::new(10.0),
+            attack: Cell::new(10.0),
+            base_damage: Cell::new(10.0),
+            base_guard: Cell::new(10.0),
+            block_turn: Cell::new(false),
+            control_ball: Cell::new(false),
+            reduce_crit_fisrt_gem: Cell::new(0),
+            reduce_crit_second_gem: Cell::new(0),
+            count_boom: Cell::new(0),
+            total_critical: Cell::new(0),
+            total_shot_turn: Cell::new(0),
+            // C#: float fields not set in the ctor stay 0f
+            current_damage_plus: Cell::new(0.0),
+            current_is_hit_target: Cell::new(false),
+            current_shoot_minus: Cell::new(0.0),
+            defence: Cell::new(10.0),
+            effects_count: Cell::new(0),
+            effect_trigger: Cell::new(false),
+            experience: Cell::new(10),
+            flying_partical: Cell::new(0),
+            grade: Cell::new(1),
+            ignore_armor: Cell::new(false),
+            last_life_time_shoot: Cell::new(0),
+            lucky: Cell::new(10.0),
+            action: RefCell::new(String::new()),
+            auto_boot: Cell::new(false),
+            // C#: m_blood is not set by the ctor (0 until Reset)
+            blood: Cell::new(0),
+            config: RefCell::new(Rc::new(LivingConfig::default())),
+            demage_rect: Cell::new(Rectangle::default()),
+            direction: Cell::new(direction),
+            added_value_effect: Cell::new(0),
+            do_action: Cell::new(-1),
+            effect_list: EffectList::new(me.clone(), immunity),
+            fall_count: Cell::new(0),
+            fight_buffer_info: RefCell::new(Rc::new(FightBufferInfo::default())),
+            find_count: Cell::new(0),
+            game: Rc::downgrade(game),
+            is_attacking: Cell::new(false),
+            is_frost: Cell::new(false),
+            is_hide: Cell::new(false),
+            is_no_hole: Cell::new(false),
+            is_seal: Cell::new(false),
+            is_seal_pet: Cell::new(false),
+            max_blood: Cell::new(max_blood),
+            model_id: RefCell::new(model_id.to_string()),
+            name: RefCell::new(name.to_string()),
+            degree: Cell::new(0),
+            pet_effects: RefCell::new(Rc::new(pet_effects)),
+            picture_turn: Cell::new(0),
+            special_skill_delay: Cell::new(0),
+            state: Cell::new(0),
+            sync_at_time: Cell::new(true),
+            last_shots: RefCell::new(NetDict::new()),
+            team: Cell::new(team),
+            type_: Cell::new(ELivingType::Living),
+            vane_open: Cell::new(false),
+            mau: Cell::new(0),
+            max_beat_dis: Cell::new(100),
+            no_hole_turn: Cell::new(false),
+            pet_effect_trigger: Cell::new(false),
+            // C#: rand = Det.NewRandom() (no draw)
+            score_arr: RefCell::new(Vec::new()),
+            shoot_movie_delay: Cell::new(0),
+            total_dame_living: Cell::new(0),
+            total_hit_target_count: Cell::new(0),
+            total_hurt: Cell::new(0),
+            total_kill: Cell::new(0),
+            total_shoot_count: Cell::new(0),
+            turn_num: Cell::new(0),
+            total_cure: Cell::new(0),
+            pet_effect_list: PetEffectList::new(me.clone(), immunity),
+            is_pet: Cell::new(false),
+            attack_gem_limit: Cell::new(0),
+            defend_gem_limit: Cell::new(0),
+            prop1: Cell::new(0),
+            prop2: Cell::new(0),
+            begin_use_prop: Event::default(),
+            before_make_damage: Event::default(),
+            after_make_damage: Event::default(),
+            before_take_damage: Event::default(),
+            begin_attacked: Event::default(),
+            begin_attacking: Event::default(),
+            begin_next_turn: Event::default(),
+            begin_self_turn: Event::default(),
+            died: Event::default(),
+            end_attacking: Event::default(),
+            take_player_damage: Event::default(),
+            take_pet_damage: Event::default(),
+            isequipturn: Cell::new(false),
+            prop_use_item: Event::default(),
+            on_make_damage_event: Event::default(),
+            after_killed_by_living: Event::default(),
+            after_killing_living: Event::default(),
+            fire_x: Cell::new(0),
+            fire_y: Cell::new(0),
+            is_say: Cell::new(false),
+            card_effect_list: CardEffectList::new(me, immunity),
+            keep_life: Cell::new(false),
+            keep_life_count: Cell::new(0),
+        }
     }
     /// C#: Living.cs:60 static MOVE_SPEED
     pub const MOVE_SPEED: i32 = 2;
@@ -379,522 +513,1256 @@ pub trait LivingObj: PhysObj {
 
     /// C#: Living.cs:262 property `Direction` (get)
     fn direction(&self) -> i32 {
-        todo!("C#: Living.cs:262")
+        self.living().direction.get()
     }
     /// C#: Living.cs:262 property `Direction` (set)
     fn set_direction(&self, value: i32) {
-        todo!("C#: Living.cs:262")
+        let l = self.living();
+        if l.direction.get() != value {
+            l.direction.set(value);
+            self.re_set_rect_with_dir();
+            if l.sync_at_time.get() {
+                l.game().send_living_update_direction(&self.me_living());
+            }
+        }
     }
     /// C#: Living.cs:282 property `DoAction` (get)
     fn do_action(&self) -> i32 {
-        todo!("C#: Living.cs:282")
+        self.living().do_action.get()
     }
     /// C#: Living.cs:282 property `DoAction` (set)
     fn set_do_action(&self, value: i32) {
-        todo!("C#: Living.cs:282")
+        let l = self.living();
+        if l.do_action.get() != value {
+            l.do_action.set(value);
+        }
     }
     /// C#: Living.cs:343 property `IsFrost` (get)
     fn is_frost(&self) -> bool {
-        todo!("C#: Living.cs:343")
+        self.living().is_frost.get()
     }
     /// C#: Living.cs:343 property `IsFrost` (set)
     fn set_is_frost(&self, value: bool) {
-        todo!("C#: Living.cs:343")
+        let l = self.living();
+        if l.is_frost.get() != value {
+            l.is_frost.set(value);
+            if l.sync_at_time.get() {
+                l.game().send_game_update_frozen_state(&self.me_living());
+            }
+        }
     }
     /// C#: Living.cs:362 property `IsHide` (get)
     fn is_hide(&self) -> bool {
-        todo!("C#: Living.cs:362")
+        self.living().is_hide.get()
     }
     /// C#: Living.cs:362 property `IsHide` (set)
     fn set_is_hide(&self, value: bool) {
-        todo!("C#: Living.cs:362")
+        let l = self.living();
+        if l.is_hide.get() != value {
+            l.is_hide.set(value);
+            if l.sync_at_time.get() {
+                l.game().send_game_update_hide_state(&self.me_living());
+            }
+        }
     }
     /// C#: Living.cs:381 property `IsNoHole` (get)
     fn is_no_hole(&self) -> bool {
-        todo!("C#: Living.cs:381")
+        self.living().is_no_hole.get()
     }
     /// C#: Living.cs:381 property `IsNoHole` (set)
     fn set_is_no_hole(&self, value: bool) {
-        todo!("C#: Living.cs:381")
+        let l = self.living();
+        if l.is_no_hole.get() != value {
+            l.is_no_hole.set(value);
+            if l.sync_at_time.get() {
+                l.game().send_game_update_no_hole_state(&self.me_living());
+            }
+        }
     }
     /// C#: Living.cs:442 property `SetSeal2` (get)
     fn set_seal2(&self) -> bool {
-        todo!("C#: Living.cs:442")
+        self.living().is_seal.get()
     }
     /// C#: Living.cs:442 property `SetSeal2` (set)
     fn set_set_seal2(&self, value: bool) {
-        todo!("C#: Living.cs:442")
+        let l = self.living();
+        if l.is_seal.get() != value {
+            l.is_seal.set(value);
+            if l.sync_at_time.get() {
+                l.game().send_game_update_seal_state(&self.me_living(), 0);
+            }
+        }
     }
     /// C#: Living.cs:473 property `State` (get)
     fn state(&self) -> i32 {
-        todo!("C#: Living.cs:473")
+        self.living().state.get()
     }
     /// C#: Living.cs:473 property `State` (set)
     fn set_state(&self, value: i32) {
-        todo!("C#: Living.cs:473")
+        let l = self.living();
+        if l.state.get() != value {
+            l.state.set(value);
+            if l.sync_at_time.get() {
+                l.game().send_living_update_angry_state(&self.me_living());
+            }
+        }
     }
     /// C#: Living.cs:530 property `STEP_X` (get)
     fn step_x(&self) -> i32 {
-        todo!("C#: Living.cs:530")
+        if self.living().game().map().info.id == 1164 {
+            return 1;
+        }
+        3
     }
     /// C#: Living.cs:542 property `STEP_Y` (get)
     fn step_y(&self) -> i32 {
-        todo!("C#: Living.cs:542")
+        if self.living().game().map().info.id == 1164 {
+            return 3;
+        }
+        7
     }
     /// C#: Living.cs:554
     fn show_imprisonment(&self, state: bool) {
-        todo!("C#: Living.cs:554")
+        self.living().game().send_game_player_property(&self.me_living(), "showImprisonment", bool_str(state));
     }
     /// C#: Living.cs:567 (protected)
     fn on_begin_use_prop(&self) {
-        todo!("C#: Living.cs:567")
+        self.living().begin_use_prop.raise(&self.me_living());
     }
     /// C#: Living.cs:599
     fn on_before_make_damage(&self, target: &Rc<dyn LivingObj>) {
-        todo!("C#: Living.cs:599")
+        self.living().before_make_damage.raise(&LivingMakeDamageArgs { living: self.me_living(), target: target.clone() });
     }
     /// C#: Living.cs:604
     fn on_after_make_damage(&self, target: &Rc<dyn LivingObj>) {
-        todo!("C#: Living.cs:604")
+        self.living().after_make_damage.raise(&LivingMakeDamageArgs { living: self.me_living(), target: target.clone() });
     }
     /// C#: Living.cs:690
     fn add_blood_delay(&self, value: i32, type_: i32, delay: i32) {
-        todo!("C#: Living.cs:690")
+        self.living().game().add_action(&act(LivingAddBloodAction::new(&self.me_living(), value, type_, delay)));
     }
     /// C#: Living.cs:694
     fn add_effect(&self, effect: &Rc<dyn Effect>, delay: i32) {
-        todo!("C#: Living.cs:694")
+        self.living().game().add_action(&act(LivingDelayEffectAction::new(&self.me_living(), effect, delay)));
     }
     /// C#: Living.cs:699
     fn add_pet_effect(&self, effect: &Rc<dyn PetEffect>, delay: i32) {
-        todo!("C#: Living.cs:699")
+        self.living().game().add_action(&act(LivingDelayPetEffectAction::new(&self.me_living(), effect, delay)));
     }
     /// C#: Living.cs:704
     fn send_after_shooted_frozen(&self, delay: i32) {
-        todo!("C#: Living.cs:704")
+        self.living().game().add_action(&act(LivingAfterShootedFrozen::new(&self.me_living(), delay)));
     }
     /// C#: Living.cs:709
     fn send_after_shooted_action(&self, delay: i32) {
-        todo!("C#: Living.cs:709")
+        let me = self.me_living();
+        self.living().game().add_action(&act(LivingAfterShootedAction::new(&me, &me, delay)));
     }
     /// C#: Living.cs:714
     fn add_remove_energy(&self, value: i32) {
-        todo!("C#: Living.cs:714")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), "energy", &value.to_string());
+        }
     }
     /// C#: Living.cs:722
     fn make_critical_damage(&self, target: &Rc<dyn LivingObj>, base_damage: i32) -> i32 {
-        todo!("C#: Living.cs:722")
+        let l = self.living();
+        let lucky = l.lucky.get();
+        let crit_rate = l.pet_effects().crit_rate.get();
+        // C#: m_game.Random.Next(100), drawn after the left operand (which has no side effects)
+        if lucky * 45.0 / (800.0 + lucky) + crit_rate as f64 >= crate::rnd::next_max(100) as f64 {
+            let t = target.living();
+            let num = t.reduce_crit_fisrt_gem.get() + t.reduce_crit_second_gem.get() + t.pet_effects().reduce_crit_value.get();
+            let mut num2 = crate::cast::to_i32((0.5 + lucky * 0.00015) * base_damage as f64);
+            num2 = num2 * (100 - num) / 100;
+            let consortion_add_critical = l.fight_buffers().consortion_add_critical.get();
+            if consortion_add_critical > 0 {
+                num2 += l.fight_buffers().consortion_add_critical.get();
+            }
+            return num2;
+        }
+        0
     }
     /// C#: Living.cs:773
     fn bolt_move(&self, x: i32, y: i32, delay: i32) {
-        todo!("C#: Living.cs:773")
+        self.living().game().add_action(&act(LivingBoltMoveAction::new(&self.me_living(), x, y, delay)));
     }
     /// C#: Living.cs:778
     fn bound_distance(&self, p: Point) -> f64 {
-        todo!("C#: Living.cs:778")
+        let mut list: Vec<f64> = Vec::new();
+        for item in self.get_direct_boud_rect() {
+            let mut i = item.x;
+            while i <= item.x + item.width {
+                list.push((((i - p.x) * (i - p.x) + (item.y - p.y) * (item.y - p.y)) as f64).sqrt());
+                list.push((((i - p.x) * (i - p.x) + (item.y + item.height - p.y) * (item.y + item.height - p.y)) as f64).sqrt());
+                i += 10;
+            }
+            let mut j = item.y;
+            while j <= item.y + item.height {
+                list.push((((item.x - p.x) * (item.x - p.x) + (j - p.y) * (j - p.y)) as f64).sqrt());
+                list.push((((item.x + item.width - p.x) * (item.x + item.width - p.x) + (j - p.y) * (j - p.y)) as f64).sqrt());
+                j += 10;
+            }
+        }
+        net_min(&list)
     }
     /// C#: Living.cs:797
     fn call_fuction(&self, func: LivingCallBack, delay: i32) {
-        todo!("C#: Living.cs:797")
+        if let Some(game) = self.living().game.upgrade() {
+            game.add_action(&act(LivingCallFunctionAction::new(&self.me_living(), func, delay)));
+        }
     }
     /// C#: Living.cs:804
     fn call_fuction_target(&self, func: LivingCallBackHandle, target: &Rc<dyn LivingObj>, delay: i32) {
-        todo!("C#: Living.cs:804")
+        if let Some(game) = self.living().game.upgrade() {
+            game.add_action(&act(CallFunctionAction::new(func, target, delay)));
+        }
     }
     /// C#: Living.cs:835
     fn change_direction(&self, obj: &Rc<dyn LivingObj>, delay: i32) {
-        todo!("C#: Living.cs:835")
+        let direction = self.find_direction(obj);
+        if delay > 0 {
+            self.living().game().add_action(&act(LivingChangeDirectionAction::new(&self.me_living(), direction, delay)));
+        } else {
+            self.set_direction(direction);
+        }
     }
     /// C#: Living.cs:848
     fn change_direction_to(&self, direction: i32, delay: i32) {
-        todo!("C#: Living.cs:848")
+        if delay > 0 {
+            self.living().game().add_action(&act(LivingChangeDirectionAction::new(&self.me_living(), direction, delay)));
+        } else {
+            self.set_direction(direction);
+        }
     }
     /// C#: Living.cs:921
     fn distance_point(&self, p: Point) -> f64 {
-        todo!("C#: Living.cs:921")
+        let mut list: Vec<f64> = Vec::new();
+        let r = self.get_direct_demage_rect();
+        let mut i = r.x;
+        while i <= r.x + r.width {
+            list.push((((i - p.x) * (i - p.x) + (r.y - p.y) * (r.y - p.y)) as f64).sqrt());
+            list.push((((i - p.x) * (i - p.x) + (r.y + r.height - p.y) * (r.y + r.height - p.y)) as f64).sqrt());
+            i += 10;
+        }
+        let mut j = r.y;
+        while j <= r.y + r.height {
+            list.push((((r.x - p.x) * (r.x - p.x) + (j - p.y) * (j - p.y)) as f64).sqrt());
+            list.push((((r.x + r.width - p.x) * (r.x + r.width - p.x) + (j - p.y) * (j - p.y)) as f64).sqrt());
+            j += 10;
+        }
+        net_min(&list)
     }
     /// C#: Living.cs:938
     fn fall_from(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32) -> bool {
-        todo!("C#: Living.cs:938")
+        fall_from_imp(self, x, y, action, delay, type_, speed, None)
     }
     /// C#: Living.cs:943
     fn fall_from_cb(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32, callback: LivingCallBack) -> bool {
-        todo!("C#: Living.cs:943")
+        fall_from_imp(self, x, y, action, delay, type_, speed, Some(callback))
     }
     /// C#: Living.cs:958
     fn fall_from_to(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32, callback: LivingCallBack) -> bool {
-        todo!("C#: Living.cs:958")
+        self.living().game().add_action(&act(LivingFallingAction::new(&self.me_living(), x, y, speed, action, delay, type_, Some(callback))));
+        true
     }
     /// C#: Living.cs:964
     fn find_direction(&self, obj: &Rc<dyn LivingObj>) -> i32 {
-        todo!("C#: Living.cs:964")
+        if obj.x() > self.x() {
+            return 1;
+        }
+        -1
     }
     /// C#: Living.cs:985
     fn get_direct_demage_rect(&self) -> Rectangle {
-        todo!("C#: Living.cs:985")
+        let dr = self.living().demage_rect.get();
+        Rectangle::new(self.x() + dr.x, self.y() + dr.y, dr.width, dr.height)
     }
     /// C#: Living.cs:990
     fn get_direct_boud_rect(&self) -> Vec<Rectangle> {
-        todo!("C#: Living.cs:990")
+        let b = self.phys().bound();
+        vec![Rectangle::new(self.x() + b.x, self.y() + b.y, b.width, b.height)]
     }
     /// C#: Living.cs:998
     fn get_hert_addition(&self, item: &Rc<ItemInfo>) -> f64 {
-        todo!("C#: Living.cs:998")
+        // C#: `if (item == null) return 0.0;` (callers pass a non-null item here)
+        let num = item.template.get().expect("null: item.Template").property7 as f64;
+        let y = item.strengthen_level.get() as f64;
+        (num * 1.1f64.powf(y) - num).round_ties_even() + num
     }
     /// C#: Living.cs:1009
     fn get_seal_state(&self) -> bool {
-        todo!("C#: Living.cs:1009")
+        self.living().is_seal.get()
     }
     /// C#: Living.cs:1014
     fn get_seal_state_pet(&self) -> bool {
-        todo!("C#: Living.cs:1014")
+        self.living().is_seal_pet.get()
     }
     /// C#: Living.cs:1019
-    fn get_shoot_force_and_angle(&self, x: &mut i32, y: &mut i32, bomb_id: i32, min_time: i32, max_time: i32, bomb_count: i32, time: f32, force: &mut i32, angle: &mut i32) {
-        todo!("C#: Living.cs:1019")
+    fn get_shoot_force_and_angle(&self, x: &mut i32, y: &mut i32, bomb_id: i32, min_time: i32, max_time: i32, _bomb_count: i32, time: f32, force: &mut i32, angle: &mut i32) {
+        if min_time >= max_time {
+            return;
+        }
+        let ball_info = BallMgr::find_ball(bomb_id);
+        let game = match self.living().game.upgrade() {
+            Some(g) => g,
+            None => return,
+        };
+        let ball_info = match ball_info {
+            Some(b) => b,
+            None => return,
+        };
+        let map = game.map();
+        let shoot_point = self.get_shoot_point();
+        let num: f32 = (*x - shoot_point.x) as f32;
+        let num2: f32 = (*y - shoot_point.y) as f32;
+        let af: f32 = map.air_resistance() * ball_info.drag_index as f32;
+        let f: f32 = map.gravity() * ball_info.weight as f32 * ball_info.mass as f32;
+        let f2: f32 = map.wind() * ball_info.wind as f32;
+        let i: f32 = ball_info.mass as f32;
+        let direction = self.living().direction.get();
+        let mut num3: f32 = time;
+        while num3 <= 4.0f32 {
+            let num4 = compute_vx(num as f64, i, af, f2, num3);
+            let num5 = compute_vy(num2 as f64, i, af, f, num3);
+            if !(num5 >= 0.0 || num4 * direction as f64 <= 0.0) {
+                let num6 = (num4 * num4 + num5 * num5).sqrt();
+                if num6 < 2000.0 {
+                    *force = crate::cast::to_i32(num6);
+                    *angle = crate::cast::to_i32((num5 / num4).atan() / std::f64::consts::PI * 180.0);
+                    if num4 < 0.0 {
+                        *angle += 180;
+                    }
+                    break;
+                }
+            }
+            num3 += 0.6f32;
+        }
+        *x = shoot_point.x;
+        *y = shoot_point.y;
     }
     /// C#: Living.cs:1062
     fn get_shoot_point(&self) -> Point {
-        todo!("C#: Living.cs:1062")
+        // C#: `this is SimpleBoss || this is SimpleNpc` -> false (PVE only)
+        let rect = self.phys().rect.get();
+        if self.living().direction.get() <= 0 {
+            Point::new(self.x() + rect.x - 30, self.y() + rect.y - 20)
+        } else {
+            Point::new(self.x() - rect.x + 30, self.y() + rect.y - 20)
+        }
     }
     /// C#: Living.cs:1067
     fn icon_picture(&self, type_: EMirariType, result: bool) -> bool {
-        todo!("C#: Living.cs:1067")
+        self.living().game().send_player_picture(&self.me_living(), type_.0, result);
+        true
     }
     /// C#: Living.cs:1073
     fn is_friendly(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: Living.cs:1073")
+        // C#: `living == null ||` (never null here)
+        if !living.living().config().is_helper.get() {
+            return living.as_player().is_none() && living.living().team() == self.living().team();
+        }
+        false
     }
     /// C#: Living.cs:1103 (protected)
     fn make_damage(&self, target: &Rc<dyn LivingObj>) -> i32 {
-        todo!("C#: Living.cs:1103")
+        make_damage_imp(self, target)
     }
     /// C#: Living.cs:1133
-    fn make_damage_them(&self, target: &Rc<dyn LivingObj>, them: bool) -> i32 {
-        todo!("C#: Living.cs:1133")
+    fn make_damage_them(&self, target: &Rc<dyn LivingObj>, _them: bool) -> i32 {
+        make_damage_imp(self, target)
     }
     /// C#: Living.cs:1275
     fn no_fly(&self, value: bool) {
-        todo!("C#: Living.cs:1275")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), "nofly", bool_str(value));
+        }
     }
     /// C#: Living.cs:1314
     fn on_after_taked_damage(&self, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
-        todo!("C#: Living.cs:1314")
+        self.living().after_killed_by_living.raise(&KillLivingArgs { living: self.me_living(), target: target.clone(), damage_amount, critical_amount });
     }
     /// C#: Living.cs:1330 (protected)
     fn on_before_taked_damage(&self, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: Living.cs:1330")
+        raise_taked_damage(&self.living().before_take_damage, self.me_living(), source.clone(), damage_amount, critical_amount);
     }
     /// C#: Living.cs:1338 (protected)
     fn on_begin_new_turn(&self) {
-        todo!("C#: Living.cs:1338")
+        self.living().begin_next_turn.raise(&self.me_living());
     }
     /// C#: Living.cs:1346 (protected)
     fn on_begin_self_turn(&self) {
-        todo!("C#: Living.cs:1346")
+        self.living().begin_self_turn.raise(&self.me_living());
     }
     /// C#: Living.cs:1354 (protected)
     fn on_died(&self) {
-        todo!("C#: Living.cs:1354")
+        self.living().died.raise(&self.me_living());
+        // C#: `this is Player && Game is PVEGame && IsActive` -> DoOther(): PVE only
+        // C#: `(this is SimpleBoss || this is SimpleNpc) && Game is PVEGame` -> method_67(): PVE only
     }
     /// C#: Living.cs:1370
     fn on_small_map(&self, state: bool) {
-        todo!("C#: Living.cs:1370")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), "onSmallMap", bool_str(state));
+        }
     }
     /// C#: Living.cs:1378 (protected)
     fn on_start_attacked(&self) {
-        todo!("C#: Living.cs:1378")
+        self.living().begin_attacked.raise(&self.me_living());
     }
     /// C#: Living.cs:1386 (protected)
     fn on_start_attacking(&self) {
-        todo!("C#: Living.cs:1386")
+        self.living().begin_attacking.raise(&self.me_living());
     }
     /// C#: Living.cs:1394 (protected)
     fn on_stop_attacking(&self) {
-        todo!("C#: Living.cs:1394")
+        self.living().end_attacking.raise(&self.me_living());
     }
     /// C#: Living.cs:1402
     fn on_taked_damage(&self, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: Living.cs:1402")
+        raise_taked_damage(&self.living().take_player_damage, self.me_living(), source.clone(), damage_amount, critical_amount);
     }
     /// C#: Living.cs:1560
     fn play_movie(&self, action: &str, delay: i32, movie_time: i32) {
-        todo!("C#: Living.cs:1560")
+        self.living().game().add_action(&act(LivingPlayeMovieAction::new(&self.me_living(), action, delay, movie_time)));
     }
     /// C#: Living.cs:1565
-    fn play_movie_cb(&self, action: &str, delay: i32, movie_time: i32, call: LivingCallBack) {
-        todo!("C#: Living.cs:1565")
+    fn play_movie_cb(&self, action: &str, delay: i32, movie_time: i32, _call: LivingCallBack) {
+        // C# quirk: the callback is ignored
+        self.living().game().add_action(&act(LivingPlayeMovieAction::new(&self.me_living(), action, delay, movie_time)));
     }
     /// C#: Living.cs:1595
     fn prepare_attack_gem_lilit(&self) {
-        todo!("C#: Living.cs:1595")
+        let l = self.living();
+        if l.attack_gem_limit.get() > 0 {
+            l.attack_gem_limit.set(l.attack_gem_limit.get() - 1);
+        }
     }
     /// C#: Living.cs:1602
     fn prepare_defend_gem_lilit(&self) {
-        todo!("C#: Living.cs:1602")
+        let l = self.living();
+        if l.defend_gem_limit.get() > 0 {
+            l.defend_gem_limit.set(l.defend_gem_limit.get() - 1);
+        }
     }
     /// C#: Living.cs:1650
     fn say(&self, msg: &str, type_: i32, delay: i32) {
-        todo!("C#: Living.cs:1650")
+        self.living().game().add_action(&act(LivingSayAction::new(&self.me_living(), msg, type_, delay, 1000)));
     }
     /// C#: Living.cs:1655
     fn say_finish(&self, msg: &str, type_: i32, delay: i32, finish_time: i32) {
-        todo!("C#: Living.cs:1655")
+        self.living().game().add_action(&act(LivingSayAction::new(&self.me_living(), msg, type_, delay, finish_time)));
     }
     /// C#: Living.cs:1660
     fn seal_player(&self, player: &Rc<Player>, type_: i32, delay: i32) {
-        todo!("C#: Living.cs:1660")
+        let target: Rc<dyn LivingObj> = player.clone();
+        self.living().game().add_action(&act(LivingSealAction::new(&self.me_living(), &target, type_, delay)));
     }
     /// C#: Living.cs:1665
     fn seal(&self, target: &Rc<dyn LivingObj>, type_: i32, delay: i32) {
-        todo!("C#: Living.cs:1665")
+        self.living().game().add_action(&act(LivingSealAction::new(&self.me_living(), target, type_, delay)));
     }
     /// C#: Living.cs:1670
     fn set_hidden(&self, state: bool) {
-        todo!("C#: Living.cs:1670")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), "visible", bool_str(state));
+        }
     }
     /// C#: Living.cs:1678
-    fn set_ice_fronze(&self, living: &Rc<dyn LivingObj>) {
-        todo!("C#: Living.cs:1678")
+    fn set_ice_fronze(&self, _living: &Rc<dyn LivingObj>) {
+        IceFronzeEffect::new(2).start(&self.me_living());
+        self.living().begin_next_turn.remove(HandlerKey::of(self, "SetIceFronze"));
     }
     /// C#: Living.cs:1684
     fn set_indian(&self, state: bool) {
-        todo!("C#: Living.cs:1684")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_player_picture(&self.me_living(), 34, state);
+        }
     }
     /// C#: Living.cs:1692
     fn set_niutou(&self, state: bool) {
-        todo!("C#: Living.cs:1692")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_player_picture(&self.me_living(), 33, state);
+        }
     }
     /// C#: Living.cs:1700
     fn set_offset_y(&self, p: i32) {
-        todo!("C#: Living.cs:1700")
+        self.living().game().send_game_player_property(&self.me_living(), "offsetY", &p.to_string());
     }
     /// C#: Living.cs:1705
     fn re_set_rect_with_dir(&self) {
-        todo!("C#: Living.cs:1705")
+        let ph = self.phys();
+        let r = ph.rect.get();
+        ph.set_rect(-r.x - r.width, r.y, r.width, r.height);
+        let rb = ph.rect_bomb.get();
+        ph.set_rect_bomb(-rb.x - rb.width, rb.y, rb.width, rb.height);
+        let dr = self.living().demage_rect.get();
+        self.set_relate_demagem_rect(-dr.x - dr.width, dr.y, dr.width, dr.height);
     }
     /// C#: Living.cs:1712
     fn set_relate_demagem_rect(&self, x: i32, y: i32, width: i32, height: i32) {
-        todo!("C#: Living.cs:1712")
+        let mut dr = self.living().demage_rect.get();
+        dr.x = x;
+        dr.y = y;
+        dr.width = width;
+        dr.height = height;
+        self.living().demage_rect.set(dr);
     }
     /// C#: Living.cs:1720
     fn set_seal(&self, state: bool) {
-        todo!("C#: Living.cs:1720")
+        let l = self.living();
+        if l.is_seal.get() != state {
+            l.is_seal.set(state);
+            if l.sync_at_time.get() {
+                l.game().send_game_player_property(&self.me_living(), "silenceMany", bool_str(state));
+            }
+        }
     }
     /// C#: Living.cs:1732
     fn setup_pet_effect(&self) {
-        todo!("C#: Living.cs:1732")
+        let pe = Rc::new(PetEffectInfo::default());
+        self.living().set_pet_effects(pe.clone());
+        pe.pet_delay.set(0);
+        pe.pet_base_att.set(0);
+        pe.crit_active.set(false);
+        pe.active_pet_hit.set(false);
+        pe.current_use_skill.set(0);
+        pe.active_guard.set(false);
     }
     /// C#: Living.cs:1743
     fn set_visible(&self, state: bool) {
-        todo!("C#: Living.cs:1743")
+        self.living().game().send_game_player_property(&self.me_living(), "visible", bool_str(state));
     }
     /// C#: Living.cs:1748
     fn set_system_state(&self, state: bool) {
-        todo!("C#: Living.cs:1748")
+        let l = self.living();
+        if l.is_seal.get() != state {
+            l.is_seal.set(state);
+        }
+        if l.is_seal_pet.get() != state {
+            l.is_seal_pet.set(state);
+        }
+        l.game().send_game_player_property(&self.me_living(), "system", bool_str(state));
     }
     /// C#: Living.cs:1761
     fn shoot_imp(&self, bomb_id: i32, x: i32, y: i32, force: i32, angle: i32, bomb_count: i32, shoot_count: i32) -> bool {
-        todo!("C#: Living.cs:1761")
+        let l = self.living();
+        let ball_info = BallMgr::find_ball(bomb_id);
+        let shape = BallMgr::find_tile(bomb_id);
+        let ball_type = BallMgr::get_ball_type(bomb_id);
+        let map = l.map().expect("null: m_map");
+        let num = crate::cast::to_i32(map.wind() as f64 * 10.0);
+        let ball_info = match ball_info {
+            Some(b) => b,
+            None => return false,
+        };
+        let game = l.game();
+        let id = l.id;
+        let mut pkg = Packet::with_client(91, id);
+        pkg.param1 = id;
+        pkg.write_byte(2);
+        pkg.write_int(num);
+        pkg.write_bool(num > 0);
+        pkg.write_byte(game.get_vane(num, 1));
+        pkg.write_byte(game.get_vane(num, 2));
+        pkg.write_byte(game.get_vane(num, 3));
+        pkg.write_int(bomb_count);
+        let mut num2: f32 = 0.0;
+        let mut simple_bomb: Option<Rc<SimpleBomb>> = None;
+        let me = self.me_living();
+        for i in 0..bomb_count {
+            let mut num3: f64 = 1.0;
+            let mut num4: i32 = 0;
+            match i {
+                2 => {
+                    num3 = 1.1;
+                    num4 = 5;
+                }
+                1 => {
+                    num3 = 0.9;
+                    num4 = -5;
+                }
+                _ => {}
+            }
+            let num5 = crate::cast::to_i32(force as f64 * num3 * ((angle + num4) as f64 / 180.0 * std::f64::consts::PI).cos());
+            let num6 = crate::cast::to_i32(force as f64 * num3 * ((angle + num4) as f64 / 180.0 * std::f64::consts::PI).sin());
+            // C#: game.PhysicalId++
+            let pid = game.physical_id.get();
+            game.physical_id.set(pid + 1);
+            let simple_bomb2 = SimpleBomb::new(pid, ball_type, &me, &game, ball_info, shape, l.control_ball.get(), angle);
+            simple_bomb2.set_xy(x, y);
+            simple_bomb2.bo.set_speed_xy(num5, num6);
+            l.total_shot_turn.set(if l.total_shot_turn.get() == 0 { bomb_count * shoot_count } else { l.total_shot_turn.get() });
+            let phy: Rc<dyn PhysObj> = simple_bomb2.clone();
+            map.add_physical(&phy);
+            simple_bomb2.start_moving();
+            if i == 0 {
+                simple_bomb = Some(simple_bomb2.clone());
+            }
+            pkg.write_int(bomb_count);
+            pkg.write_int(shoot_count);
+            pkg.write_bool(simple_bomb2.dig_map());
+            pkg.write_int(simple_bomb2.phys().id);
+            pkg.write_int(x);
+            pkg.write_int(y);
+            pkg.write_int(num5);
+            pkg.write_int(num6);
+            pkg.write_int(simple_bomb2.ball_info().id);
+            if l.flying_partical.get() != 0 {
+                pkg.write_string(&l.flying_partical.get().to_string());
+            } else {
+                pkg.write_string(&ball_info.flying_partical);
+            }
+            pkg.write_int(simple_bomb2.ball_info().radii * 1000 / 4);
+            pkg.write_int(crate::cast::to_i32(simple_bomb2.ball_info().power) * 1000);
+            {
+                let actions = simple_bomb2.actions();
+                pkg.write_int(actions.len() as i32);
+                for action in actions.iter() {
+                    pkg.write_int(action.time_int());
+                    pkg.write_int(action.type_);
+                    pkg.write_int(action.param1);
+                    pkg.write_int(action.param2);
+                    pkg.write_int(action.param3);
+                    pkg.write_int(action.param4);
+                }
+            }
+            num2 = net_max_f32(num2, simple_bomb2.life_time());
+        }
+        let simple_bomb = simple_bomb.expect("null: simpleBomb (bombCount == 0)");
+        {
+            let pet_actions = simple_bomb.pet_actions();
+            let count = pet_actions.len() as i32;
+            if count > 0 && l.pet_effects().pet_base_att.get() > 0 {
+                if pet_actions[0].type_ == -1 {
+                    pkg.write_int(0);
+                } else {
+                    pkg.write_int(count);
+                    for pet_action in pet_actions.iter() {
+                        pkg.write_int(pet_action.param1);
+                        pkg.write_int(pet_action.param2);
+                        pkg.write_int(pet_action.param4);
+                        pkg.write_int(pet_action.param3);
+                    }
+                }
+                pkg.write_int(1);
+            } else {
+                pkg.write_int(0);
+                pkg.write_int(0);
+            }
+        }
+        game.send_to_all(&mut pkg);
+        l.last_life_time_shoot.set(
+            crate::cast::f32_to_i32((num2 + 2.0f32 + (bomb_count / 3) as f32) * 1000.0f32) + l.pet_effects().delay.get() + l.special_skill_delay.get(),
+        );
+        game.wait_time(l.last_life_time_shoot.get());
+        true
     }
     /// C#: Living.cs:1910
     fn shoot_point(&self, x: i32, y: i32, bomb_id: i32, min_time: i32, max_time: i32, bomb_count: i32, time: f32, delay: i32) -> bool {
-        todo!("C#: Living.cs:1910")
+        // C#: ShootPoint(..., null) -> the 12-arg ctor with a null callback == the 11-arg ctor
+        self.living().game().add_action(&act(LivingShootAction::new(&self.me_living(), bomb_id, x, y, 0, 0, bomb_count, min_time, max_time, time, delay)));
+        true
     }
     /// C#: Living.cs:1915
     fn shoot_point_cb(&self, x: i32, y: i32, bomb_id: i32, min_time: i32, max_time: i32, bomb_count: i32, time: f32, delay: i32, call_back: LivingCallBack) -> bool {
-        todo!("C#: Living.cs:1915")
+        self.living().game().add_action(&act(LivingShootAction::new_call_back(&self.me_living(), bomb_id, x, y, 0, 0, bomb_count, min_time, max_time, time, delay, call_back)));
+        true
     }
     /// C#: Living.cs:1929
     fn speed_mult_x_type(&self, value: i32, _tpye: &str) {
-        todo!("C#: Living.cs:1929")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), _tpye, &value.to_string());
+        }
     }
     /// C#: Living.cs:1937
     fn speed_mult_y(&self, value: i32) {
-        todo!("C#: Living.cs:1937")
+        let l = self.living();
+        if l.sync_at_time.get() {
+            l.game().send_game_player_property(&self.me_living(), "speedY", &value.to_string());
+        }
     }
     /// C#: Living.cs:1945
     fn off_seal(&self, target: &Rc<dyn LivingObj>, delay: i32) {
-        todo!("C#: Living.cs:1945")
+        self.living().game().add_action(&act(LivingOffSealAction::new(&self.me_living(), target, delay)));
     }
     /// C#: Living.cs:1950
     fn start_attacked(&self) {
-        todo!("C#: Living.cs:1950")
+        self.on_start_attacked();
     }
     /// C#: Living.cs:2020 (private)
     fn load_kill_suit(&self, userid: i32) -> i32 {
-        todo!("C#: Living.cs:2020")
+        let mut list: Vec<i32> = Vec::new();
+        // C#: using (PlayerBussiness) { try { ... } catch { } }
+        crate::try_catch(|| {
+            let suit_manager = crate::mgr::bussiness::get_suit_manager(userid);
+            if suit_manager.user_id > 0 {
+                let mut text: String = suit_manager.kill_list.clone();
+                // C#: string.Length counts UTF-16 units
+                if text.encode_utf16().count() > 2 {
+                    while text.contains(',') {
+                        let idx = text.find(',').unwrap();
+                        let result = net_try_parse_i32(&text[..idx]);
+                        if result == 0 {
+                            break;
+                        }
+                        list.push(result);
+                        text = text[idx + 1..].to_string();
+                    }
+                    if !text.contains(',') {
+                        let result2 = net_try_parse_i32(&text);
+                        if result2 > 0 {
+                            list.push(result2);
+                        }
+                    }
+                }
+            }
+        });
+        if !list.is_empty() {
+            let mut num = 0;
+            for &item in list.iter() {
+                let num3 = item;
+                match num3 {
+                    1010807 | 1010808 | 1010809 => {
+                        num += 5;
+                        continue;
+                    }
+                    1010812 | 1010814 => {
+                        num += 1;
+                        continue;
+                    }
+                    1010813 | 1010815 | 1010816 | 1010822 => {
+                        num += 2;
+                        continue;
+                    }
+                    1010810 | 1010811 | 1010817 | 1010818 | 1010819 | 1010820 | 1010821 => {
+                        continue;
+                    }
+                    _ => {}
+                }
+                if num3 == 2000002 {
+                    num += 2;
+                }
+            }
+            return num;
+        }
+        0
     }
     /// C#: Living.cs:2212
     fn on_make_damage(&self, living: &Rc<dyn LivingObj>) {
-        todo!("C#: Living.cs:2212")
+        // C#: raises BeginAttacked with the argument, not `this`
+        self.living().begin_attacked.raise(living);
     }
     /// C#: Living.cs:2220
     fn on_make_damage_ref(&self, source: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: Living.cs:2220")
+        // C#: invoked as (target, source)
+        raise_taked_damage(&self.living().on_make_damage_event, target.clone(), source.clone(), damage_amount, critical_amount);
     }
     /// C#: Living.cs:2226
     fn change_damage(&self, value: f64) {
-        todo!("C#: Living.cs:2226")
+        let l = self.living();
+        l.base_damage.set(l.base_damage.get() + value);
+        if l.base_damage.get() < 0.0 {
+            l.base_damage.set(0.0);
+        }
     }
     /// C#: Living.cs:2260
     fn on_taked_pet_damage(&self, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: Living.cs:2260")
+        raise_taked_damage(&self.living().take_pet_damage, self.me_living(), source.clone(), damage_amount, critical_amount);
     }
     /// C#: Living.cs:2275
     fn on_prop_use_item(&self) {
-        todo!("C#: Living.cs:2275")
+        self.living().prop_use_item.raise(&self.me_living());
     }
     /// C#: Living.cs:2280
     fn make_damage1(&self, living0: &Rc<dyn LivingObj>) -> i32 {
-        todo!("C#: Living.cs:2280")
+        self.make_damage(living0)
     }
+}
+
+/// `Rc<X>` -> `Rc<dyn IAction>` for `m_game.AddAction(new X(..))`.
+fn act<A: IAction + 'static>(a: Rc<A>) -> Rc<dyn IAction> {
+    a
+}
+
+/// C# `bool.ToString()`.
+fn bool_str(b: bool) -> &'static str {
+    if b {
+        "True"
+    } else {
+        "False"
+    }
+}
+
+/// LINQ `Enumerable.Min(IEnumerable<double>)`: throws on an empty sequence, returns NaN as soon as
+/// it meets one, otherwise the smallest value.
+fn net_min(list: &[f64]) -> f64 {
+    if list.is_empty() {
+        panic!("InvalidOperationException: Sequence contains no elements");
+    }
+    let mut value = list[0];
+    if value.is_nan() {
+        return value;
+    }
+    for &x in &list[1..] {
+        if x < value {
+            value = x;
+        } else if x.is_nan() {
+            return x;
+        }
+    }
+    value
+}
+
+/// `Math.Max(float, float)`: NaN if either is NaN.
+fn net_max_f32(a: f32, b: f32) -> f32 {
+    if a > b {
+        return a;
+    }
+    if a.is_nan() {
+        return a;
+    }
+    b
+}
+
+/// `int.TryParse(s, out r)` (NumberStyles.Integer): surrounding white space and a leading sign are
+/// allowed; anything else gives 0.
+fn net_try_parse_i32(s: &str) -> i32 {
+    s.trim().parse::<i32>().unwrap_or(0)
+}
+
+/// Raises a `LivingTakedDamageEventHandle` event with `ref` damage/critical values and writes the
+/// values the handlers left back.
+fn raise_taked_damage(ev: &Event<LivingTakedDamageArgs>, living: Rc<dyn LivingObj>, source: Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
+    let args = LivingTakedDamageArgs { living, source, damage_amount: Cell::new(*damage_amount), critical_amount: Cell::new(*critical_amount) };
+    ev.raise(&args);
+    *damage_amount = args.damage_amount.get();
+    *critical_amount = args.critical_amount.get();
+}
+
+/// C#: Living.cs:943 body of `FallFrom(x, y, action, delay, type, speed, callback)` (callback may be null).
+fn fall_from_imp<T: LivingObj + ?Sized>(this: &T, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32, callback: Option<LivingCallBack>) -> bool {
+    let l = this.living();
+    let mut left = l.map().expect("null: m_map").find_y_line_not_empty_point_down(x, y);
+    let game = l.game();
+    if left == Point::default() {
+        left = Point::new(x, game.map().bound().height + 1);
+    }
+    if this.y() < left.y {
+        game.add_action(&act(LivingFallingAction::new(&this.me_living(), left.x, left.y, speed, action, delay, type_, callback)));
+        return true;
+    }
+    false
+}
+
+/// C#: Living.cs:1103 / 1133 (both `MakeDamage` overloads have the same body).
+fn make_damage_imp<T: LivingObj + ?Sized>(this: &T, target: &Rc<dyn LivingObj>) -> i32 {
+    let l = this.living();
+    let t = target.living();
+    let base_damage = l.base_damage.get();
+    let mut num = t.base_guard.get();
+    let mut num2 = t.defence.get();
+    let attack = l.attack.get();
+    if t.add_armor.get() && target.as_player().expect("null: target as Player").deputy_weapon().is_some() {
+        let dw = target.as_player().expect("null: target as Player").deputy_weapon().unwrap();
+        let num3 = crate::cast::to_i32(this.get_hert_addition(&dw));
+        num += num3 as f64;
+        num2 += num3 as f64;
+    }
+    if l.ignore_armor.get() {
+        num = 0.0;
+        num2 = 0.0;
+    }
+    let current_damage_plus: f32 = l.current_damage_plus.get();
+    let current_shoot_minus: f32 = l.current_shoot_minus.get();
+    let grade3 = 3 * l.grade.get();
+    let num4 = 0.95 * (num - grade3 as f64) / (500.0 + num - grade3 as f64);
+    let lucky = l.lucky.get();
+    let num5 = if !(num2 - lucky < 0.0) { 0.95 * (num2 - lucky) / (600.0 + num2 - lucky) } else { 0.0 };
+    let num6 = base_damage * (1.0 + attack * 0.001) * (1.0 - (num4 + num5 - num4 * num5)) * current_damage_plus as f64 * current_shoot_minus as f64;
+    // C#: `Point point = new Point(X, Y);` unused
+    let _ = (this.x(), this.y());
+    if num6 < 0.0 {
+        return 1;
+    }
+    crate::cast::to_i32(num6)
 }
 
 /// C#: Living.cs:667 (virtual) -- base body
 pub fn base_add_blood<T: LivingObj + ?Sized>(this: &T, value: i32) -> i32 {
-    todo!("C#: Living.cs:667")
+    this.add_blood_type(value, 0)
 }
 /// C#: Living.cs:672 (virtual) -- base body
 pub fn base_add_blood_type<T: LivingObj + ?Sized>(this: &T, value: i32, type_: i32) -> i32 {
-    todo!("C#: Living.cs:672")
+    let l = this.living();
+    l.blood.set(l.blood.get() + value);
+    if l.blood.get() > l.max_blood.get() {
+        l.blood.set(l.max_blood.get());
+    }
+    if l.sync_at_time.get() {
+        l.game().send_game_update_health(&this.me_living(), type_, value);
+    }
+    if l.blood.get() <= 0 {
+        this.die();
+    }
+    value
 }
 /// C#: Living.cs:812 (override) -- base body
-pub fn base_collided_by_object<T: LivingObj + ?Sized>(this: &T, phy: &Rc<dyn PhysObj>) {
-    todo!("C#: Living.cs:812")
+pub fn base_collided_by_object<T: LivingObj + ?Sized>(_this: &T, phy: &Rc<dyn PhysObj>) {
+    if let Some(bomb) = phy.as_simple_bomb() {
+        bomb.bomb();
+    }
 }
 /// C#: Living.cs:820
 pub fn comput_dx(v: f64, m: f32, af: f32, f: f32, dt: f32) -> f64 {
-    todo!("C#: Living.cs:820")
+    v * dt as f64 + (f as f64 - af as f64 * v) / m as f64 * dt as f64 * dt as f64
 }
 /// C#: Living.cs:825
 pub fn compute_vx(dx: f64, m: f32, af: f32, f: f32, t: f32) -> f64 {
-    todo!("C#: Living.cs:825")
+    (dx - (f / m * t * t / 2f32) as f64) / t as f64 + (af / m) as f64 * dx * 0.7
 }
 /// C#: Living.cs:830
 pub fn compute_vy(dx: f64, m: f32, af: f32, f: f32, t: f32) -> f64 {
-    todo!("C#: Living.cs:830")
+    (dx - (f / m * t * t / 2f32) as f64) / t as f64 + (af / m) as f64 * dx * 1.3
 }
 /// C#: Living.cs:860 (virtual) -- base body
 pub fn base_die_delay<T: LivingObj + ?Sized>(this: &T, delay: i32) {
-    todo!("C#: Living.cs:860")
+    this.die_delay_send(delay, false);
 }
 /// C#: Living.cs:865 (virtual) -- base body
 pub fn base_die_delay_send<T: LivingObj + ?Sized>(this: &T, delay: i32, send_to_client: bool) {
-    todo!("C#: Living.cs:865")
+    if this.phys().is_living() {
+        if let Some(game) = this.living().game.upgrade() {
+            game.add_action(&act(LivingDieAction::new(&this.me_living(), delay, send_to_client)));
+        }
+    }
 }
 /// C#: Living.cs:873 (virtual) -- base body
 pub fn base_die_send<T: LivingObj + ?Sized>(this: &T, send_client: bool) {
-    todo!("C#: Living.cs:873")
+    let l = this.living();
+    if l.blood.get() > 0 {
+        l.blood.set(0);
+        l.do_action.set(-1);
+        if l.sync_at_time.get() || send_client {
+            l.game().send_game_update_health(&this.me_living(), 6, 0);
+        }
+    }
+    if this.phys().is_living() {
+        if l.is_attacking.get() {
+            this.stop_attacking();
+        }
+        physics::base_die(this);
+        this.on_died();
+        this.on_die();
+        l.game().check_state(0);
+    }
 }
 /// C#: Living.cs:897 (override) -- base body
 pub fn base_die<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:897")
+    let l = this.living();
+    if l.blood.get() > 0 {
+        l.blood.set(0);
+        l.do_action.set(-1);
+        if l.sync_at_time.get() {
+            l.game().send_game_update_health(&this.me_living(), 6, 0);
+        }
+    }
+    if this.phys().is_living() {
+        if l.is_attacking.get() {
+            this.stop_attacking();
+        }
+        physics::base_die(this);
+        this.on_died();
+        this.on_die();
+        l.game().check_state(0);
+    }
 }
 /// C#: Living.cs:1163 (virtual) -- base body
-pub fn base_on_heal<T: LivingObj + ?Sized>(this: &T, blood: i32) {
-    todo!("C#: Living.cs:1163")
-}
+pub fn base_on_heal<T: LivingObj + ?Sized>(_this: &T, _blood: i32) {}
 /// C#: Living.cs:1169 (virtual) -- base body
-pub fn base_on_die<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1169")
-}
+pub fn base_on_die<T: LivingObj + ?Sized>(_this: &T) {}
 /// C#: Living.cs:1283 (virtual) -- base body
 pub fn base_on_after_killing_living<T: LivingObj + ?Sized>(this: &T, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
-    todo!("C#: Living.cs:1283")
+    let l = this.living();
+    if target.living().team() != l.team() {
+        l.current_is_hit_target.set(true);
+        l.total_hurt.set(l.total_hurt.get() + (damage_amount + critical_amount));
+        if !target.phys().is_living() {
+            l.total_kill.set(l.total_kill.get() + 1);
+        }
+        let game = l.game();
+        game.current_turn_total_damage.set(damage_amount + critical_amount);
+        game.total_hurt.set(game.total_hurt.get() + (damage_amount + critical_amount));
+    }
+    l.after_killing_living.raise(&KillLivingArgs { living: this.me_living(), target: target.clone(), damage_amount, critical_amount });
 }
 /// C#: Living.cs:1307 (virtual) -- base body
-pub fn base_on_after_taked_bomb<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1307")
-}
+pub fn base_on_after_taked_bomb<T: LivingObj + ?Sized>(_this: &T) {}
 /// C#: Living.cs:1310 (virtual) -- base body
-pub fn base_on_before_taked_bomb<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1310")
-}
+pub fn base_on_before_taked_bomb<T: LivingObj + ?Sized>(_this: &T) {}
 /// C#: Living.cs:1322 (virtual) -- base body
-pub fn base_on_after_taked_frozen<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1322")
-}
+pub fn base_on_after_taked_frozen<T: LivingObj + ?Sized>(_this: &T) {}
 /// C#: Living.cs:1326 (virtual) -- base body
-pub fn base_on_after_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>) {
-    todo!("C#: Living.cs:1326")
-}
+pub fn base_on_after_take_damage<T: LivingObj + ?Sized>(_this: &T, _source: &Rc<dyn LivingObj>) {}
 /// C#: Living.cs:1470 (virtual) -- base body
 pub fn base_pick_phy<T: LivingObj + ?Sized>(this: &T, phy: &Rc<dyn PhysicalObject>) {
-    todo!("C#: Living.cs:1470")
+    if this.living().sync_at_time.get() {
+        phy.die();
+        let name = phy.pobj().name();
+        match name.as_str() {
+            "shield-4" | "shield-5" | "shield-6" | "shield-1" | "shield-2" | "shield-3" | "shield3" | "shield2" | "shield1" | "shield6" | "shield5" | "shield4" | "double" => {
+                // C#: (Game as PVEGame).TotalKillCount ... : null in PVP
+                panic!("NullReferenceException: Game as PVEGame");
+            }
+            _ => {}
+        }
+        // C#: `if ((Game as PVEGame).TotalKillCount <= 0)`: Game is never a PVEGame in PVP, so this
+        // dereferences null whatever the name.
+        panic!("NullReferenceException: Game as PVEGame");
+    }
 }
 /// C#: Living.cs:1524 (virtual) -- base body
 pub fn base_pick_box<T: LivingObj + ?Sized>(this: &T, box_: &Rc<GameBox>) {
-    todo!("C#: Living.cs:1524")
+    if box_.type_.get() > 1 {
+        box_.die();
+        let p = this.as_player().expect("null: this as Player");
+        if p.psychic.get() < p.max_psychic.get() {
+            let p2 = this.as_player().expect("null: this as Player");
+            p2.psychic.set(p2.psychic.get() + if box_.type_.get() == 2 { 10 } else { 20 });
+        }
+        return;
+    }
+    let l = this.living();
+    box_.set_user_id(l.id);
+    box_.die();
+    if l.sync_at_time.get() {
+        l.game().send_game_pick_box(&this.me_living(), box_.phys().id, 0, "");
+    }
+    if this.phys().is_living() {
+        if let Some(p) = this.as_player() {
+            p.open_box(box_.phys().id);
+        }
+    }
 }
 /// C#: Living.cs:1570 (override) -- base body
 pub fn base_prepare_new_turn<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1570")
+    let l = this.living();
+    l.shoot_movie_delay.set(0);
+    l.current_damage_plus.set(1.0);
+    l.current_shoot_minus.set(1.0);
+    l.ignore_armor.set(false);
+    l.control_ball.set(false);
+    l.no_hole_turn.set(false);
+    l.current_is_hit_target.set(false);
+    l.added_value_effect.set(1);
+    l.prop1.set(0);
+    l.prop2.set(0);
+    l.total_critical.set(0);
+    l.total_shot_turn.set(0);
+    l.last_shots.borrow_mut().clear();
+    this.on_begin_new_turn();
 }
 /// C#: Living.cs:1588 (virtual) -- base body
 pub fn base_prepare_self_turn<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1588")
+    this.prepare_attack_gem_lilit();
+    this.prepare_defend_gem_lilit();
+    this.on_begin_self_turn();
 }
 /// C#: Living.cs:1610 (virtual) -- base body
 pub fn base_reduced_blood<T: LivingObj + ?Sized>(this: &T, value: i32) -> i32 {
-    todo!("C#: Living.cs:1610")
+    let l = this.living();
+    l.blood.set(l.blood.get() + value);
+    if l.blood.get() > l.max_blood.get() {
+        l.blood.set(l.max_blood.get());
+    }
+    if l.sync_at_time.get() {
+        l.game().send_game_update_health(&this.me_living(), 1, value);
+    }
+    if l.blood.get() <= 0 {
+        this.die();
+    }
+    l.effect_list.stop_effect(TypeId::of::<IceFronzeEffect>());
+    l.effect_list.stop_effect(TypeId::of::<HideEffect>());
+    l.effect_list.stop_effect(TypeId::of::<NoHoleEffect>());
+    value
 }
 /// C#: Living.cs:1633 (virtual) -- base body
 pub fn base_reset<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1633")
+    let l = this.living();
+    l.blood.set(l.max_blood.get());
+    l.is_frost.set(false);
+    l.is_hide.set(false);
+    l.is_no_hole.set(false);
+    this.phys().is_living.set(true);
+    l.block_turn.set(false);
+    l.turn_num.set(0);
+    l.total_hurt.set(0);
+    l.total_kill.set(0);
+    l.total_shoot_count.set(0);
+    l.total_hit_target_count.set(0);
+    l.total_cure.set(0);
+    l.keep_life_count.set(0);
 }
 /// C#: Living.cs:1872 (virtual) -- base body
-pub fn base_pet_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, msg: &str) -> bool {
-    todo!("C#: Living.cs:1872")
+pub fn base_pet_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
+    let l = this.living();
+    let mut result = false;
+    if l.blood.get() > 0 {
+        l.blood.set(l.blood.get() - (*damage_amount + *critical_amount));
+        if l.blood.get() <= 0 {
+            if l.config().keep_life.get() || source.living().team() == l.team() {
+                l.blood.set(1);
+            } else {
+                l.game().add_action(&act(LivingDieByBombAction::new(&this.me_living(), 0, false)));
+                this.die();
+                this.on_die();
+            }
+        }
+        result = true;
+    }
+    result
 }
 /// C#: Living.cs:1895 (virtual) -- base body
-pub fn base_pet_share_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, msg: &str) -> bool {
-    todo!("C#: Living.cs:1895")
+pub fn base_pet_share_damage<T: LivingObj + ?Sized>(this: &T, _source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
+    let l = this.living();
+    let mut result = false;
+    if l.blood.get() > 0 {
+        l.blood.set(l.blood.get() - (*damage_amount + *critical_amount));
+        if l.blood.get() <= 0 {
+            l.blood.set(1);
+        }
+        result = true;
+    }
+    result
 }
 /// C#: Living.cs:1921 (virtual) -- base body
 pub fn base_speed_mult_x<T: LivingObj + ?Sized>(this: &T, value: i32) {
-    todo!("C#: Living.cs:1921")
+    let l = this.living();
+    if l.sync_at_time.get() {
+        l.game().send_game_player_property(&this.me_living(), "speedX", &value.to_string());
+    }
 }
 /// C#: Living.cs:1954 (virtual) -- base body
-pub fn base_on_die_by_bomb<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1954")
-}
+pub fn base_on_die_by_bomb<T: LivingObj + ?Sized>(_this: &T) {}
 /// C#: Living.cs:1959 (virtual) -- base body
 pub fn base_start_attacking<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1959")
+    let l = this.living();
+    if !l.is_attacking.get() {
+        l.is_attacking.set(true);
+        this.on_start_attacking();
+    }
 }
 /// C#: Living.cs:1968 (override) -- base body
 pub fn base_start_moving<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:1968")
+    this.start_moving_delay(0, 30);
 }
 /// C#: Living.cs:1973 (virtual) -- base body
 pub fn base_start_moving_delay<T: LivingObj + ?Sized>(this: &T, delay: i32, speed: i32) {
-    todo!("C#: Living.cs:1973")
+    let l = this.living();
+    if l.config().is_fly.get() {
+        return;
+    }
+    // (commented-out C# block at Living.cs:1979-1998 not ported)
+    if l.map().expect("null: m_map").is_empty(this.x(), this.y()) {
+        // C#: FallFrom(X, Y, null, delay, 0, speed): a null action is sent as ""
+        this.fall_from(this.x(), this.y(), "", delay, 0, speed);
+    }
+    // C#: base.StartMoving() = Physics.StartMoving
+    physics::base_start_moving(this);
 }
 /// C#: Living.cs:2006 (virtual) -- base body
 pub fn base_stop_attacking<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:2006")
+    let l = this.living();
+    if l.is_attacking.get() {
+        l.is_attacking.set(false);
+        this.on_stop_attacking();
+    }
 }
 /// C#: Living.cs:2015 (virtual) -- base body
 pub fn base_before_taked_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-    todo!("C#: Living.cs:2015")
+    this.on_before_taked_damage(source, damage_amount, critical_amount);
 }
 /// C#: Living.cs:2117 (virtual) -- base body
-pub fn base_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, msg: &str) -> bool {
-    todo!("C#: Living.cs:2117")
+pub fn base_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
+    // C#: `Config.IsHelper && (this is SimpleNpc || this is SimpleBoss) && source is Player` -> false (PVE only)
+    let l = this.living();
+    let mut result = false;
+    if !this.is_frost() && l.blood.get() > 0 {
+        let source_is_this = std::ptr::addr_eq(Rc::as_ptr(source), this as *const T);
+        // C# quirk: always true unless a living damages itself while on another team than itself
+        if !source_is_this || source.living().team() == l.team() {
+            this.on_before_taked_damage(source, damage_amount, critical_amount);
+            this.start_attacked();
+        }
+        let mut total_dame = if *damage_amount + *critical_amount >= 0 { *damage_amount + *critical_amount } else { 0 };
+        if let Some(p) = this.as_player() {
+            if total_dame != 0 {
+                let player_character = p.player_detail().player_character();
+                let reduce_dame_plus = player_character.reduce_dame_plus.get();
+                let reduce_dame = total_dame * reduce_dame_plus / 100;
+                total_dame -= reduce_dame;
+            }
+        }
+        l.blood.set(l.blood.get() - if total_dame >= 0 { total_dame } else { 0 });
+        let game = l.game();
+        if *critical_amount > 0 && this.as_player().is_some() && source.as_player().is_some() && !source_is_this {
+            game.add_action(&act(FightAchievementAction::new(source, EFightAchievementType::CharacterExplosion, source.direction(), 1200)));
+        }
+        if l.sync_at_time.get() {
+            // C#: `this is SimpleBoss && NpcInfo.ID == 0` -> type 6: PVE only
+            game.send_game_update_health(&this.me_living(), 1, total_dame);
+        }
+        this.on_after_taked_damage(source, *damage_amount, *critical_amount);
+        if l.blood.get() <= 0 && l.config().keep_life.get() {
+            l.blood.set(1);
+        }
+        if l.blood.get() <= 0 && game.room_type() != ERoomType::FightFootballTime {
+            // C#: `this as SimpleBoss` with NpcInfo.ID == 71009 -> PlayMovie("dieA") + Die(1500): PVE only
+            if *critical_amount > 0 && this.as_player().is_some() && source.as_player().is_some() && !source_is_this {
+                game.add_action(&act(FightAchievementAction::new(source, EFightAchievementType::ExpertInStrokes, source.direction(), 1200)));
+            }
+            game.add_action(&act(LivingDieByBombAction::new(&this.me_living(), 0, false)));
+            this.die();
+            this.on_die();
+        }
+        source.on_after_killing_living(&this.me_living(), *damage_amount, *critical_amount);
+        result = true;
+    }
+    l.effect_list.stop_effect(TypeId::of::<IceFronzeEffect>());
+    l.effect_list.stop_effect(TypeId::of::<HideEffect>());
+    l.effect_list.stop_effect(TypeId::of::<NoHoleEffect>());
+    result
 }
 /// C#: Living.cs:2189 (virtual) -- base body
-pub fn base_share_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, msg: &str) -> bool {
-    todo!("C#: Living.cs:2189")
+pub fn base_share_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
+    // C#: `Config.IsHelper && (this is SimpleNpc || this is SimpleBoss) && source is Player` -> false (PVE only)
+    let l = this.living();
+    let mut result = false;
+    if l.blood.get() > 0 {
+        let num = if *damage_amount + *critical_amount >= 0 { *damage_amount + *critical_amount } else { 0 };
+        l.blood.set(l.blood.get() - if num >= 0 { num } else { 0 });
+        this.on_after_taked_damage(source, *damage_amount, *critical_amount);
+        if l.blood.get() <= 0 {
+            l.blood.set(1);
+        }
+        source.on_after_killing_living(&this.me_living(), *damage_amount, *critical_amount);
+        result = true;
+    }
+    result
 }
 /// C#: Living.cs:2268 (virtual) -- base body
 pub fn base_remove_blood<T: LivingObj + ?Sized>(this: &T, value: i32) -> i32 {
-    todo!("C#: Living.cs:2268")
+    this.add_blood_type(-value, 1)
 }
 /// C#: Living.cs:2293 (virtual) -- base body
-pub fn base_on_die_new_method<T: LivingObj + ?Sized>(this: &T) {
-    todo!("C#: Living.cs:2293")
-}
+pub fn base_on_die_new_method<T: LivingObj + ?Sized>(_this: &T) {}
 
 // Not ported (PVE only: NPC/boss AI movement and melee):
 //   Beat (C#: Living.cs:739)
