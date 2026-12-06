@@ -1,4 +1,4 @@
-//! C#: Game.Logic/AbstractGame.cs -- skeleton (phase 2); see DESIGN.md.
+//! C#: Game.Logic/AbstractGame.cs
 
 //! AbstractGame's fields live in [`BaseGame`] (one struct for the whole AbstractGame -> BaseGame ->
 //! PVPGame -> BattleGame chain). Its methods are here, as `impl BaseGame`. Virtual methods that a
@@ -17,66 +17,74 @@ impl BaseGame {
     pub fn time_type(&self) -> i32 { self.time_type.get() }
     /// C#: AbstractGame.cs:33
     pub fn is_pvp(&self) -> bool {
-        todo!("C#: AbstractGame.cs:33")
+        let rt = self.room_type.get();
+        if rt != ERoomType::Match && rt != ERoomType::Freedom {
+            if rt != ERoomType::EliteGameScore {
+                return rt == ERoomType::EliteGameChampion;
+            }
+            return true;
+        }
+        true
     }
     /// C#: AbstractGame.cs:46
     pub fn is_match_or_freedom(&self) -> bool {
-        todo!("C#: AbstractGame.cs:46")
+        let rt = self.room_type.get();
+        if rt == ERoomType::Match || rt == ERoomType::Freedom {
+            return true;
+        }
+        false
     }
     /// C#: AbstractGame.cs:77 (virtual)
     pub fn start(&self) {
-        todo!("C#: AbstractGame.cs:77")
+        self.on_game_started();
     }
     /// C#: AbstractGame.cs:82 (virtual)
     pub fn abstract_stop(&self) {
-        todo!("C#: AbstractGame.cs:82")
+        self.on_game_stopped();
     }
     /// C#: AbstractGame.cs:86 (virtual)
     pub fn stop_time_out(&self) {
-        todo!("C#: AbstractGame.cs:86")
+        self.on_game_stopped();
     }
     /// C#: AbstractGame.cs:91 (virtual)
     pub fn can_add_player(&self) -> bool {
-        todo!("C#: AbstractGame.cs:91")
+        false
     }
     /// C#: AbstractGame.cs:96 (virtual)
-    pub fn abstract_pause(&self, time: i32) {
-        todo!("C#: AbstractGame.cs:96")
-    }
+    pub fn abstract_pause(&self, _time: i32) {}
     /// C#: AbstractGame.cs:100 (virtual)
-    pub fn abstract_resume(&self) {
-        todo!("C#: AbstractGame.cs:100")
-    }
+    pub fn abstract_resume(&self) {}
     /// C#: AbstractGame.cs:104 (virtual)
-    pub fn mission_start(&self, host: &Rc<dyn GamePlayer>) {
-        todo!("C#: AbstractGame.cs:104")
-    }
+    pub fn mission_start(&self, _host: &Rc<dyn GamePlayer>) {}
     /// C#: AbstractGame.cs:108 (virtual)
-    pub fn abstract_process_data(&self, pkg: &mut Packet) {
-        todo!("C#: AbstractGame.cs:108")
-    }
+    pub fn abstract_process_data(&self, _pkg: &mut Packet) {}
     /// C#: AbstractGame.cs:112 (virtual)
-    pub fn add_player(&self, player: &Rc<dyn GamePlayer>) -> Option<Rc<Player>> {
-        todo!("C#: AbstractGame.cs:112")
+    pub fn add_player(&self, _player: &Rc<dyn GamePlayer>) -> Option<Rc<Player>> {
+        None
     }
     /// C#: AbstractGame.cs:117 (virtual)
-    pub fn abstract_remove_player(&self, player: &Rc<dyn GamePlayer>, is_kick: bool) -> Option<Rc<Player>> {
-        todo!("C#: AbstractGame.cs:117")
+    pub fn abstract_remove_player(&self, _player: &Rc<dyn GamePlayer>, _is_kick: bool) -> Option<Rc<Player>> {
+        None
     }
     /// C#: AbstractGame.cs:122
     pub fn dispose(&self) {
-        todo!("C#: AbstractGame.cs:122")
+        // Interlocked.Exchange(ref int_1, 1) == 0
+        if self.int_1.replace(1) == 0 {
+            self.dispose_disposing(true);
+        }
     }
-    /// C#: AbstractGame.cs:130 (protected virtual)
-    pub fn dispose_disposing(&self, disposing: bool) {
-        todo!("C#: AbstractGame.cs:130")
-    }
+    /// C#: AbstractGame.cs:130 (protected virtual; not overridden by BaseGame/PVPGame/BattleGame)
+    pub fn dispose_disposing(&self, _disposing: bool) {}
     /// C#: AbstractGame.cs:134 (protected)
     pub fn on_game_started(&self) {
-        todo!("C#: AbstractGame.cs:134")
+        if self.game_started.is_set() {
+            self.game_started.raise(&self.me());
+        }
     }
     /// C#: AbstractGame.cs:142 (protected)
     pub fn on_game_stopped(&self) {
-        todo!("C#: AbstractGame.cs:142")
+        if self.game_stopped.is_set() {
+            self.game_stopped.raise(&self.me());
+        }
     }
 }
