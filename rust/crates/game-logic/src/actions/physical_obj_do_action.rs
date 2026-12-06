@@ -15,7 +15,11 @@ pub struct PhysicalObjDoAction {
 impl PhysicalObjDoAction {
     /// C#: Actions/PhysicalObjDoAction.cs:11 (constructor)
     pub fn new(obj: &Rc<dyn PhysicalObject>, action: &str, delay: i32, movie_time: i32) -> Rc<Self> {
-        todo!("C#: Actions/PhysicalObjDoAction.cs:11")
+        Rc::new(PhysicalObjDoAction {
+            base: BaseActionData::new_finish(delay, movie_time),
+            obj: RefCell::new(Some(obj.clone())),
+            action: RefCell::new(action.to_string()),
+        })
     }
 }
 
@@ -34,6 +38,10 @@ impl BaseAction for PhysicalObjDoAction {
     }
     /// C#: Actions/PhysicalObjDoAction.cs:18 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/PhysicalObjDoAction.cs:18")
+        let obj = self.obj.borrow().clone().expect("null: m_obj");
+        let action = self.action.borrow().clone();
+        obj.pobj().set_current_action(&action);
+        game.send_physical_obj_play_action(&obj);
+        self.base.finish(tick);
     }
 }

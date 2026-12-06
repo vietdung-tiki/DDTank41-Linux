@@ -13,7 +13,7 @@ pub struct LivingAfterShootedFrozen {
 impl LivingAfterShootedFrozen {
     /// C#: Actions/LivingAfterShootedFrozen.cs:7 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingAfterShootedFrozen.cs:7")
+        Rc::new(LivingAfterShootedFrozen { base: BaseActionData::new_finish(delay, 0), living_0: RefCell::new(Some(living.clone())) })
     }
 }
 
@@ -31,7 +31,9 @@ impl BaseAction for LivingAfterShootedFrozen {
         &self.base
     }
     /// C#: Actions/LivingAfterShootedFrozen.cs:13 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingAfterShootedFrozen.cs:13")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let living = self.living_0.borrow().clone().expect("null: living_0");
+        living.on_after_taked_frozen();
+        self.base.finish(tick);
     }
 }

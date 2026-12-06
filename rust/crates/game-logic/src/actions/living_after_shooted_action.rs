@@ -15,7 +15,11 @@ pub struct LivingAfterShootedAction {
 impl LivingAfterShootedAction {
     /// C#: Actions/LivingAfterShootedAction.cs:9 (constructor)
     pub fn new(owner: &Rc<dyn LivingObj>, living: &Rc<dyn LivingObj>, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingAfterShootedAction.cs:9")
+        Rc::new(LivingAfterShootedAction {
+            base: BaseActionData::new_finish(delay, 0),
+            vrt_qbo_wger: RefCell::new(Some(living.clone())),
+            living_1: RefCell::new(Some(owner.clone())),
+        })
     }
 }
 
@@ -33,7 +37,11 @@ impl BaseAction for LivingAfterShootedAction {
         &self.base
     }
     /// C#: Actions/LivingAfterShootedAction.cs:16 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingAfterShootedAction.cs:16")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let living = self.vrt_qbo_wger.borrow().clone().expect("null: VrtQboWger");
+        let owner = self.living_1.borrow().clone().expect("null: living_1");
+        living.on_after_taked_bomb();
+        living.on_after_take_damage(&owner);
+        self.base.finish(tick);
     }
 }

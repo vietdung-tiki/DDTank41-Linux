@@ -15,7 +15,11 @@ pub struct LivingDelayPetEffectAction {
 impl LivingDelayPetEffectAction {
     /// C#: Actions/LivingDelayPetEffectAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, effect: &Rc<dyn PetEffect>, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingDelayPetEffectAction.cs:11")
+        Rc::new(LivingDelayPetEffectAction {
+            base: BaseActionData::new(delay),
+            abstract_pet_effect_0: RefCell::new(Some(effect.clone())),
+            living_0: RefCell::new(Some(living.clone())),
+        })
     }
 }
 
@@ -33,7 +37,10 @@ impl BaseAction for LivingDelayPetEffectAction {
         &self.base
     }
     /// C#: Actions/LivingDelayPetEffectAction.cs:18 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingDelayPetEffectAction.cs:18")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let effect = self.abstract_pet_effect_0.borrow().clone().expect("null: abstractPetEffect_0");
+        let living = self.living_0.borrow().clone().expect("null: living_0");
+        effect.start(&living);
+        self.base.finish(tick);
     }
 }

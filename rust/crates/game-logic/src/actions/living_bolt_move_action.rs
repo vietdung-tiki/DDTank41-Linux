@@ -17,7 +17,12 @@ pub struct LivingBoltMoveAction {
 impl LivingBoltMoveAction {
     /// C#: Actions/LivingBoltMoveAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, x: i32, y: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingBoltMoveAction.cs:11")
+        Rc::new(LivingBoltMoveAction {
+            base: BaseActionData::new(delay),
+            living_0: RefCell::new(Some(living.clone())),
+            int_0: Cell::new(x),
+            int_1: Cell::new(y),
+        })
     }
 }
 
@@ -36,6 +41,9 @@ impl BaseAction for LivingBoltMoveAction {
     }
     /// C#: Actions/LivingBoltMoveAction.cs:19 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingBoltMoveAction.cs:19")
+        let living = self.living_0.borrow().clone().expect("null: living_0");
+        living.set_xy(self.int_0.get(), self.int_1.get());
+        game.send_living_bolt_move(&living);
+        self.base.finish(tick);
     }
 }

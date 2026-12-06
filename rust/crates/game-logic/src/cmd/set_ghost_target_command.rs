@@ -7,7 +7,14 @@ pub struct SetGhostTargetCommand;
 
 impl ICommandHandler for SetGhostTargetCommand {
     /// C#: Cmd/SetGhostTargetCommand.cs:9
-    fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/SetGhostTargetCommand.cs:9")
+    fn handle_command(&self, _game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
+        if !player.is_living() {
+            let mut tp = player.target_point.get();
+            tp.x = packet.read_int().expect("ReadInt past the packet end");
+            player.target_point.set(tp);
+            let mut tp = player.target_point.get();
+            tp.y = packet.read_int().expect("ReadInt past the packet end");
+            player.target_point.set(tp);
+        }
     }
 }

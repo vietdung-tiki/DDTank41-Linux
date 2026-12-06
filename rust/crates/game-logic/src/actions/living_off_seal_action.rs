@@ -15,7 +15,11 @@ pub struct LivingOffSealAction {
 impl LivingOffSealAction {
     /// C#: Actions/LivingOffSealAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingOffSealAction.cs:11")
+        Rc::new(LivingOffSealAction {
+            base: BaseActionData::new_finish(delay, 1000),
+            living: RefCell::new(Some(living.clone())),
+            target: RefCell::new(Some(target.clone())),
+        })
     }
 }
 
@@ -33,7 +37,14 @@ impl BaseAction for LivingOffSealAction {
         &self.base
     }
     /// C#: Actions/LivingOffSealAction.cs:18 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingOffSealAction.cs:18")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let target = self.target.borrow().clone().expect("null: m_Target");
+        // ((SealEffect)m_Target.EffectList.GetOfType(eEffectType.SealEffect))?.Stop()
+        let e = target.living().effect_list.get_of_type(EEffectType::SealEffect);
+        if let Some(e) = e {
+            let seal = abstract_effect::downcast_effect::<crate::effects::seal_effect::SealEffect>(e).expect("InvalidCastException: SealEffect");
+            seal.stop();
+        }
+        self.base.finish(tick);
     }
 }

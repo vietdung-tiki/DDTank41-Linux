@@ -40,11 +40,26 @@ impl SpellMgr {
     }
     /// C#: Spells/SpellMgr.cs:17 `ExecuteSpell` (any exception is logged and swallowed)
     pub fn execute_spell(game: &Rc<BaseGame>, player: &Rc<Player>, item: &'static ItemTemplateInfo) {
-        todo!("C#: Spells/SpellMgr.cs:17")
+        // try { LoadSpellHandler(item.Property1).Execute(...) } catch (Exception) { log.Error(...) }
+        let _ = try_catch(|| {
+            Self::load_spell_handler(item.property1).execute(game, player, item);
+        });
     }
     /// C#: Spells/SpellMgr.cs:29 `LoadSpellHandler(int code)` (`handles[code]`: KeyNotFoundException when missing)
     pub fn load_spell_handler(code: i32) -> &'static dyn ISpellHandler {
         Self::handlers().iter().find(|(c, _)| *c == code).map(|(_, h)| *h).expect("KeyNotFoundException")
+    }
+}
+
+/// The spells' common test `game.CurrentLiving != null && game.CurrentLiving is Player &&
+/// game.CurrentLiving.Team == player.Team`, returning `game.CurrentLiving as Player` when it holds.
+pub(crate) fn current_team_player(game: &Rc<BaseGame>, player: &Rc<Player>) -> Option<Rc<Player>> {
+    let cur = game.current_living()?;
+    let p = cur.as_player()?;
+    if cur.living().team() == player.team() {
+        Some(p)
+    } else {
+        None
     }
 }
 

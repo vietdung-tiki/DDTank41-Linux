@@ -7,7 +7,7 @@ pub struct AddWoudSpell;
 
 impl ISpellHandler for AddWoudSpell {
     /// C#: Spells/FightingSpell/AddWoudSpell.cs:9
-    fn execute(&self, game: &Rc<BaseGame>, player: &Rc<Player>, item: &'static ItemTemplateInfo) {
-        todo!("C#: Spells/FightingSpell/AddWoudSpell.cs:9")
+    fn execute(&self, _game: &Rc<BaseGame>, player: &Rc<Player>, item: &'static ItemTemplateInfo) {
+        player.current_damage_plus.set(player.current_damage_plus.get() + item.property2 as f32 / 100f32);
     }
 }

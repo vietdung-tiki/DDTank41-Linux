@@ -17,7 +17,12 @@ pub struct LivingSealAction {
 impl LivingSealAction {
     /// C#: Actions/LivingSealAction.cs:13 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, type_: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingSealAction.cs:13")
+        Rc::new(LivingSealAction {
+            base: BaseActionData::new_finish(delay, 2000),
+            living: RefCell::new(Some(living.clone())),
+            target: RefCell::new(Some(target.clone())),
+            type_: Cell::new(type_),
+        })
     }
 }
 
@@ -35,7 +40,10 @@ impl BaseAction for LivingSealAction {
         &self.base
     }
     /// C#: Actions/LivingSealAction.cs:21 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingSealAction.cs:21")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let target = self.target.borrow().clone().expect("null: m_Target");
+        let effect: Rc<dyn Effect> = crate::effects::seal_effect::SealEffect::new(2);
+        target.add_effect(&effect, 0);
+        self.base.finish(tick);
     }
 }
