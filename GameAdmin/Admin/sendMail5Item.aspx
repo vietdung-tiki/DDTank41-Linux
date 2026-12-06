@@ -675,6 +675,13 @@
                             <table style="width: 537px;">
                     <tr>
                         <td style="width: 414px;">
+                                <div style="margin: 0 0 4px 0;">
+                                    <input id="itemFilter" type="text" placeholder="Lọc theo tên hoặc ID item" style="width: 200px; float: none;"
+                                        onkeydown="if (event.keyCode === 13) { event.preventDefault(); filter_ItemIcon(); }" />
+                                    <label title="Bỏ chọn để chỉ lọc trong loại đang xem"><input id="itemFilterAll" type="checkbox" checked="checked" /> Mọi loại</label>
+                                    <input type="button" value="Lọc" onclick="filter_ItemIcon();" />
+                                    <input type="button" value="Xoá lọc" onclick="$('#itemFilter').val(''); filter_ItemIcon();" />
+                                </div>
                                 <div id="list_Items" class="style1469">
                                 
                                 </div>
@@ -870,6 +877,11 @@
 
 <script type="text/javascript">
     loading_ItemIcon(1, 1, true);
+    // Admin/users.aspx links here with ?user=<UserName>
+    (function () {
+        var m = /[?&]user=([^&]*)/.exec(location.search);
+        if (m) $("#TxtUserName").val(decodeURIComponent(m[1].replace(/\+/g, " ")));
+    })();
           
     </script>
 </asp:Content>

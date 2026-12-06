@@ -281,7 +281,20 @@
             HiddenItem.val("");
         }
 
-        function loading_ItemIcon(CategoryID, page_number, show_smartpaginator) {
+        // The send-mail page's item filter (#itemFilter): the category last opened from the menu, searched by name/ID.
+        var itemFilterCategory = 1;
+        function filter_ItemIcon() {
+            var keyword = $.trim($("#itemFilter").val() || "");
+            var all = $("#itemFilterAll").is(":checked") && keyword !== "";
+            loading_ItemIcon(all ? 0 : itemFilterCategory, 1, true, true);
+        }
+        function loading_ItemIcon(CategoryID, page_number, show_smartpaginator, fromFilter) {
+            if (CategoryID > 0 && show_smartpaginator && !fromFilter) {
+                // a category picked from the menu: show it whole
+                itemFilterCategory = CategoryID;
+                $("#itemFilter").val("");
+            }
+            var keyword = $.trim($("#itemFilter").val() || "");
             //start function
             var msgbox = $("#list_Items");
             //show loading....
@@ -290,8 +303,8 @@
             var $j = jQuery;
             $j.ajax({
                 type: "POST",
-                url: "mainRequest.ashx/Load_ItemIcon",
-                data: "{CategoryID:" + CategoryID + ", page_number:" + page_number + ", show_smartpaginator:" + show_smartpaginator + "}",
+                url: "mainRequest.ashx/Load_ItemIconFilter",
+                data: JSON.stringify({ CategoryID: CategoryID, Keyword: keyword, page_number: page_number, show_smartpaginator: show_smartpaginator }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
                 success: function (message) {
@@ -373,6 +386,7 @@
                     <Items>
                         <asp:MenuItem NavigateUrl="~/Admin/sendMail5Item.aspx" Text="SendMail"/>
                         <asp:MenuItem NavigateUrl="~/Admin/serverConfig.aspx" Text="Cấu hình"/>
+                        <asp:MenuItem NavigateUrl="~/Admin/users.aspx" Text="Users"/>
                         <asp:MenuItem NavigateUrl="~/Admin/notice.aspx" Text="Thông báo"/>
                     </Items>
                 </asp:Menu>
