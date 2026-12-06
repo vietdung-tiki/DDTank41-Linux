@@ -1172,7 +1172,7 @@ pub trait LivingObj: PhysObj {
     }
     /// C#: Living.cs:1915
     fn shoot_point_cb(&self, x: i32, y: i32, bomb_id: i32, min_time: i32, max_time: i32, bomb_count: i32, time: f32, delay: i32, call_back: LivingCallBack) -> bool {
-        self.living().game().add_action(&act(LivingShootAction::new_call_back(&self.me_living(), bomb_id, x, y, 0, 0, bomb_count, min_time, max_time, time, delay, call_back)));
+        self.living().game().add_action(&act(LivingShootAction::new_call_back(&self.me_living(), bomb_id, x, y, 0, 0, bomb_count, min_time, max_time, time, delay, Some(call_back))));
         true
     }
     /// C#: Living.cs:1929

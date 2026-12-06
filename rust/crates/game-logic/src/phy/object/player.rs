@@ -1806,10 +1806,8 @@ impl Player {
                 living::base_die(self);
             }
         } else {
-            // C# passes action = null and callback = null. `LivingCallBack` is not optional in the
-            // Rust signature: a no-op stands in for null (no C# caller reaches this branch).
-            let cb: LivingCallBack = Rc::new(|| {});
-            let a: Rc<dyn IAction> = LivingFallingAction::new(&self.me_living(), p.x, p.y, speed, "", delay, 0, cb);
+            // C# passes action = null and callback = null.
+            let a: Rc<dyn IAction> = LivingFallingAction::new(&self.me_living(), p.x, p.y, speed, "", delay, 0, None);
             self.game().add_action(&a);
         }
         p
