@@ -4472,6 +4472,16 @@ public class GamePlayer : IGamePlayer
         try
         {
             if (m_character == null || m_character.ID <= 0) return false;
+            // Fight items unlocked by finished quests must survive whatever replaced the progress since login.
+            if (m_character.weaklessGuildProgress != null && m_questInventory != null)
+            {
+                m_questInventory.ReapplyFightPropUnlocks();
+                string progress = Base64.encodeByteArray(m_character.weaklessGuildProgress);
+                if (progress != m_character.WeaklessGuildProgressStr)
+                {
+                    m_character.WeaklessGuildProgressStr = progress;
+                }
+            }
             if (m_character.IsDirty)
             {
                 using (PlayerBussiness pb = new PlayerBussiness())
