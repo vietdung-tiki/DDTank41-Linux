@@ -69,43 +69,86 @@ pub trait TurnedLivingObj: LivingObj {
 
     /// C#: Phy/Object/TurnedLiving.cs:79
     fn add_pet_mp(&self, value: i32) {
-        todo!("C#: Phy/Object/TurnedLiving.cs:79")
+        if value <= 0 {
+            return;
+        }
+        let t = self.tl();
+        if self.phys().is_living() && t.pet_mp() < t.pet_max_mp() {
+            t.pet_mp.set(t.pet_mp.get() + value);
+            if t.pet_mp.get() > t.pet_max_mp() {
+                t.pet_mp.set(t.pet_max_mp());
+            }
+        } else {
+            t.pet_mp.set(t.pet_max_mp());
+        }
     }
     /// C#: Phy/Object/TurnedLiving.cs:99
     fn remove_pet_mp(&self, value: i32) {
-        todo!("C#: Phy/Object/TurnedLiving.cs:99")
+        let t = self.tl();
+        if value > 0 && self.phys().is_living() && t.pet_mp() > 0 {
+            t.pet_mp.set(t.pet_mp.get() - value);
+            if t.pet_mp.get() < 0 {
+                t.pet_mp.set(0);
+            }
+        }
     }
     /// C#: Phy/Object/TurnedLiving.cs:132
     fn add_delay(&self, value: i32) {
-        todo!("C#: Phy/Object/TurnedLiving.cs:132")
+        // C#: `base.Game is PVEGame` -> m_delay = MissionInfo.IncrementDelay: PVE only
+        let t = self.tl();
+        t.delay.set(t.delay.get() + value);
     }
     /// C#: Phy/Object/TurnedLiving.cs:161
     fn get_turn_delay(&self) -> i32 {
-        todo!("C#: Phy/Object/TurnedLiving.cs:161")
+        let l = self.living();
+        let agility = l.agility.get();
+        crate::cast::to_i32(1600.0 - 1200.0 * agility / (agility + 1200.0) + l.attack.get() / 10.0)
     }
     /// C#: Phy/Object/TurnedLiving.cs:166
     fn add_dander(&self, value: i32) {
-        todo!("C#: Phy/Object/TurnedLiving.cs:166")
+        if value > 0 && self.phys().is_living() {
+            self.set_dander(self.tl().dander.get() + value);
+        }
     }
     /// C#: Phy/Object/TurnedLiving.cs:174
     fn set_dander(&self, value: i32) {
-        todo!("C#: Phy/Object/TurnedLiving.cs:174")
+        let t = self.tl();
+        t.dander.set(value.min(200));
+        if t.sync_at_time.get() {
+            t.game().send_game_update_dander(&self.me_turned());
+        }
     }
 }
 
 /// C#: Phy/Object/TurnedLiving.cs:119 (override) -- base body
 pub fn base_reset<T: TurnedLivingObj + ?Sized>(this: &T) {
-    todo!("C#: Phy/Object/TurnedLiving.cs:119")
+    living::base_reset(this);
+    if this.as_player().is_some() {
+        this.tl().delay.set(this.get_turn_delay());
+    } else {
+        this.tl().delay.set(crate::cast::to_i32(this.living().agility.get()));
+    }
 }
 /// C#: Phy/Object/TurnedLiving.cs:144 (override) -- base body
 pub fn base_prepare_self_turn<T: TurnedLivingObj + ?Sized>(this: &T) {
-    todo!("C#: Phy/Object/TurnedLiving.cs:144")
+    let t = this.tl();
+    t.default_delay.set(t.delay.get());
+    if this.is_frost() || t.block_turn.get() {
+        if this.as_player().is_some() {
+            this.add_delay(this.get_turn_delay());
+        } else {
+            // C#: AddDelay((this as SimpleBoss).NpcInfo.Delay): PVE only (null dereference for any other type)
+            panic!("NullReferenceException: this as SimpleBoss");
+        }
+    }
+    living::base_prepare_self_turn(this);
 }
 /// C#: Phy/Object/TurnedLiving.cs:183 (virtual) -- base body
-pub fn base_start_game<T: TurnedLivingObj + ?Sized>(this: &T) {
-    todo!("C#: Phy/Object/TurnedLiving.cs:183")
-}
+pub fn base_start_game<T: TurnedLivingObj + ?Sized>(_this: &T) {}
 /// C#: Phy/Object/TurnedLiving.cs:187 (virtual) -- base body
-pub fn base_skip<T: TurnedLivingObj + ?Sized>(this: &T, spend_time: i32) {
-    todo!("C#: Phy/Object/TurnedLiving.cs:187")
+pub fn base_skip<T: TurnedLivingObj + ?Sized>(this: &T, _spend_time: i32) {
+    if this.living().is_attacking.get() {
+        this.stop_attacking();
+        this.living().game().check_state(0);
+    }
 }

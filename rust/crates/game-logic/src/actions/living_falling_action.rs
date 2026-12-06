@@ -21,12 +21,12 @@ pub struct LivingFallingAction {
     /// C#: 19 m_type
     pub type_: Cell<i32>,
     /// C#: 21 m_callback
-    pub callback: LivingCallBack,
+    pub callback: Option<LivingCallBack>,
 }
 
 impl LivingFallingAction {
     /// C#: Actions/LivingFallingAction.cs:23 (constructor)
-    pub fn new(living: &Rc<dyn LivingObj>, to_x: i32, to_y: i32, speed: i32, action: &str, delay: i32, type_: i32, callback: LivingCallBack) -> Rc<Self> {
+    pub fn new(living: &Rc<dyn LivingObj>, to_x: i32, to_y: i32, speed: i32, action: &str, delay: i32, type_: i32, callback: Option<LivingCallBack>) -> Rc<Self> {
         todo!("C#: Actions/LivingFallingAction.cs:23")
     }
 }

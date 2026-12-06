@@ -18,7 +18,14 @@ pub struct AbstractPetEffectData {
 impl AbstractPetEffectData {
     /// C#: PetEffects/AbstractPetEffect.cs:13 `AbstractPetEffect(ePetEffectType type, string ElementID)`
     pub fn new(type_: EPetEffectType, element_id: &str) -> Self {
-        todo!("C#: PetEffects/AbstractPetEffect.cs:13 (pet)")
+        // C#: rand = Det.NewRandom() (no draw; removed, draws use crate::rnd)
+        // int.Parse: FormatException -> panic
+        let id: i32 = element_id.trim().parse().expect("FormatException: int.Parse(ElementID)");
+        let ele_info = match PetMgr::find_pet_skill_element(id) {
+            Some(e) => e,
+            None => Rc::new(PetSkillElementInfo { effect_pic: String::new(), pic: -1, value: 1, ..Default::default() }),
+        };
+        AbstractPetEffectData { type_, living: RefCell::new(None), is_trigger: Cell::new(false), ele_info }
     }
     pub fn living(&self) -> Option<Rc<dyn LivingObj>> {
         self.living.borrow().as_ref().and_then(|w| w.upgrade())
