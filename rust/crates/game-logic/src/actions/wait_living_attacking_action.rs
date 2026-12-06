@@ -15,11 +15,19 @@ pub struct WaitLivingAttackingAction {
 impl WaitLivingAttackingAction {
     /// C#: Actions/WaitLivingAttackingAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn TurnedLivingObj>, turn_index: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/WaitLivingAttackingAction.cs:11")
+        let me = Rc::new(WaitLivingAttackingAction {
+            base: BaseActionData::new(delay),
+            living: RefCell::new(Some(living.clone())),
+            turn_index: Cell::new(turn_index),
+        });
+        let m = me.clone();
+        living.living().end_attacking.add(HandlerKey::of(&*me, "player_EndAttacking"), move |p: &Rc<dyn LivingObj>| m.player_end_attacking(p));
+        me
     }
     /// C#: Actions/WaitLivingAttackingAction.cs:29 (private)
     pub fn player_end_attacking(&self, player: &Rc<dyn LivingObj>) {
-        todo!("C#: Actions/WaitLivingAttackingAction.cs:29")
+        player.living().end_attacking.remove(HandlerKey::of(self, "player_EndAttacking"));
+        self.base.finish(clock::ticks());
     }
 }
 
@@ -38,6 +46,11 @@ impl BaseAction for WaitLivingAttackingAction {
     }
     /// C#: Actions/WaitLivingAttackingAction.cs:19 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/WaitLivingAttackingAction.cs:19")
+        self.base.finish(tick);
+        let living = self.living.borrow().clone().expect("null: m_living");
+        if game.turn_index() == self.turn_index.get() && living.living().is_attacking() {
+            living.stop_attacking();
+            game.check_state(0);
+        }
     }
 }

@@ -7,7 +7,7 @@ pub struct VaneSpell;
 
 impl ISpellHandler for VaneSpell {
     /// C#: Spells/NormalSpell/VaneSpell.cs:9
-    fn execute(&self, game: &Rc<BaseGame>, player: &Rc<Player>, item: &'static ItemTemplateInfo) {
-        todo!("C#: Spells/NormalSpell/VaneSpell.cs:9")
+    fn execute(&self, game: &Rc<BaseGame>, _player: &Rc<Player>, _item: &'static ItemTemplateInfo) {
+        game.update_wind(0f32 - game.wind(), true);
     }
 }

@@ -7,8 +7,9 @@ pub struct UpdatePlayStep;
 
 impl ICommandHandler for UpdatePlayStep {
     /// C#: Cmd/UpdatePlayStep.cs:13
-    fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/UpdatePlayStep.cs:13")
+    fn handle_command(&self, _game: &Rc<BaseGame>, _player: &Rc<Player>, packet: &mut Packet) {
+        packet.read_int().expect("ReadInt past the packet end");
+        packet.read_string().expect("ReadString past the packet end");
     }
 }
 

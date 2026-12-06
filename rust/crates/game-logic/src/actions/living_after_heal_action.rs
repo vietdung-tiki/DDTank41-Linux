@@ -17,7 +17,12 @@ pub struct LivingAfterHealAction {
 impl LivingAfterHealAction {
     /// C#: Actions/LivingAfterHealAction.cs:10 (constructor)
     pub fn new(owner: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, blood: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingAfterHealAction.cs:10")
+        Rc::new(LivingAfterHealAction {
+            base: BaseActionData::new_finish(delay, 0),
+            owner: RefCell::new(Some(owner.clone())),
+            target: RefCell::new(Some(target.clone())),
+            blood: Cell::new(blood),
+        })
     }
 }
 
@@ -35,7 +40,9 @@ impl BaseAction for LivingAfterHealAction {
         &self.base
     }
     /// C#: Actions/LivingAfterHealAction.cs:18 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingAfterHealAction.cs:18")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let target = self.target.borrow().clone().expect("null: m_target");
+        target.on_heal(self.blood.get());
+        self.base.finish(tick);
     }
 }

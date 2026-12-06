@@ -14,6 +14,18 @@ pub struct DropInfoMgr;
 impl DropInfoMgr {
     /// C#: DropInfoMgr.cs:17
     pub fn can_drop(template_id: i32) -> bool {
-        todo!("C#: DropInfoMgr.cs:17")
+        let mut guard = DROP_INFO.lock().unwrap();
+        if let Some(drop_info) = guard.as_mut() {
+            if drop_info.contains_key(&template_id) {
+                let info = drop_info.get_mut(&template_id).unwrap();
+                if info.drop_count < info.max_drop_count || info.self_drop_count >= info.drop_count {
+                    info.self_drop_count += 1;
+                    info.drop_count += 1;
+                    return true;
+                }
+                return false;
+            }
+        }
+        true
     }
 }

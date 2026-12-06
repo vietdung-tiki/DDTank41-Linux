@@ -15,7 +15,7 @@ pub struct LivingDieAction {
 impl LivingDieAction {
     /// C#: Actions/LivingDieAction.cs:9 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, delay: i32, send_client: bool) -> Rc<Self> {
-        todo!("C#: Actions/LivingDieAction.cs:9")
+        Rc::new(LivingDieAction { base: BaseActionData::new_finish(delay, 1000), living_0: RefCell::new(Some(living.clone())), bool_0: Cell::new(send_client) })
     }
 }
 
@@ -33,7 +33,9 @@ impl BaseAction for LivingDieAction {
         &self.base
     }
     /// C#: Actions/LivingDieAction.cs:16 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingDieAction.cs:16")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let living = self.living_0.borrow().clone().expect("null: living_0");
+        living.die_send(self.bool_0.get());
+        self.base.finish(tick);
     }
 }

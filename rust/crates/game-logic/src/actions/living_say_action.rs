@@ -17,7 +17,12 @@ pub struct LivingSayAction {
 impl LivingSayAction {
     /// C#: Actions/LivingSayAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, msg: &str, type_: i32, delay: i32, finish_time: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingSayAction.cs:11")
+        Rc::new(LivingSayAction {
+            base: BaseActionData::new_finish(delay, finish_time),
+            living: RefCell::new(Some(living.clone())),
+            msg: RefCell::new(msg.to_string()),
+            type_: Cell::new(type_),
+        })
     }
 }
 
@@ -36,6 +41,9 @@ impl BaseAction for LivingSayAction {
     }
     /// C#: Actions/LivingSayAction.cs:19 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingSayAction.cs:19")
+        let living = self.living.borrow().clone().expect("null: m_living");
+        let msg = self.msg.borrow().clone();
+        game.send_living_say(&living, &msg, self.type_.get());
+        self.base.finish(tick);
     }
 }

@@ -15,7 +15,7 @@ pub struct LivingCallFunctionAction {
 impl LivingCallFunctionAction {
     /// C#: Actions/LivingCallFunctionAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, func: LivingCallBack, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingCallFunctionAction.cs:11")
+        Rc::new(LivingCallFunctionAction { base: BaseActionData::new(delay), living_0: RefCell::new(Some(living.clone())), living_call_back_0: func })
     }
 }
 
@@ -33,7 +33,13 @@ impl BaseAction for LivingCallFunctionAction {
         &self.base
     }
     /// C#: Actions/LivingCallFunctionAction.cs:18 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingCallFunctionAction.cs:18")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let func = self.living_call_back_0.clone();
+        base_action::try_finally(
+            || {
+                func();
+            },
+            || self.base.finish(tick),
+        );
     }
 }

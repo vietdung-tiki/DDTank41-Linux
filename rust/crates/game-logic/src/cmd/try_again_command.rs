@@ -7,7 +7,7 @@ pub struct TryAgainCommand;
 
 impl ICommandHandler for TryAgainCommand {
     /// C#: Cmd/TryAgainCommand.cs:11
-    fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/TryAgainCommand.cs:11")
+    fn handle_command(&self, _game: &Rc<BaseGame>, _player: &Rc<Player>, _packet: &mut Packet) {
+        // `game is PVEGame`: false (PVE only)
     }
 }

@@ -7,7 +7,7 @@ pub struct MissionEventCommand;
 
 impl ICommandHandler for MissionEventCommand {
     /// C#: Cmd/MissionEventCommand.cs:9
-    fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/MissionEventCommand.cs:9")
+    fn handle_command(&self, _game: &Rc<BaseGame>, _player: &Rc<Player>, _packet: &mut Packet) {
+        // `game is PVEGame`: false (PVE only), so `(game as PVEGame).GeneralCommand(packet)` never runs
     }
 }

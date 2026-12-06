@@ -19,7 +19,13 @@ pub struct FightAchievementAction {
 impl FightAchievementAction {
     /// C#: Actions/FightAchievementAction.cs:13 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, type_: EFightAchievementType, num: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/FightAchievementAction.cs:13")
+        Rc::new(FightAchievementAction {
+            base: BaseActionData::new_finish(delay, 1500),
+            delay: Cell::new(delay),
+            living: RefCell::new(Some(living.clone())),
+            num: Cell::new(num),
+            type_: Cell::new(type_.0),
+        })
     }
 }
 
@@ -38,6 +44,8 @@ impl BaseAction for FightAchievementAction {
     }
     /// C#: Actions/FightAchievementAction.cs:22 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/FightAchievementAction.cs:22")
+        let living = self.living.borrow().clone().expect("null: m_living");
+        game.send_fight_achievement(&living, self.type_.get(), self.num.get(), self.delay.get());
+        self.base.finish(tick);
     }
 }

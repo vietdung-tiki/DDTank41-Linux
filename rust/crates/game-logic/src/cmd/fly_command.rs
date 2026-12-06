@@ -7,7 +7,9 @@ pub struct FlyCommand;
 
 impl ICommandHandler for FlyCommand {
     /// C#: Cmd/FlyCommand.cs:9
-    fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/FlyCommand.cs:9")
+    fn handle_command(&self, _game: &Rc<BaseGame>, player: &Rc<Player>, _packet: &mut Packet) {
+        if player.is_attacking() {
+            player.use_fly_skill();
+        }
     }
 }

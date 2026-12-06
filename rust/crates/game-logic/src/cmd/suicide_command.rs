@@ -8,6 +8,11 @@ pub struct SuicideCommand;
 impl ICommandHandler for SuicideCommand {
     /// C#: Cmd/SuicideCommand.cs:9
     fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, packet: &mut Packet) {
-        todo!("C#: Cmd/SuicideCommand.cs:9")
+        if player.is_living() && game.game_state() == EGameState::Playing {
+            packet.param1 = player.id();
+            game.send_to_all(packet);
+            player.die();
+            game.check_state(0);
+        }
     }
 }

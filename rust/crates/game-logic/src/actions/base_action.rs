@@ -52,6 +52,16 @@ pub fn execute<T: BaseAction + ?Sized>(this: &T, game: &Rc<BaseGame>, tick: i64)
         this.execute_imp(game, tick);
     }
 }
+/// C# `try { body() } finally { fin() }`: `fin` runs whether or not `body` panics (= throws);
+/// a panic is re-raised after `fin`, like the exception leaving the finally block.
+pub fn try_finally(body: impl FnOnce(), fin: impl FnOnce()) {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
+    fin();
+    if let Err(e) = r {
+        std::panic::resume_unwind(e);
+    }
+}
+
 /// C#: Actions/BaseAction.cs:31 (base body: `Finish(tick)`)
 pub fn base_execute_imp<T: BaseAction + ?Sized>(this: &T, _game: &Rc<BaseGame>, tick: i64) {
     this.ba().finish(tick);

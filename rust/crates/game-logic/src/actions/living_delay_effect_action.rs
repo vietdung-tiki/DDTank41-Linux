@@ -15,7 +15,11 @@ pub struct LivingDelayEffectAction {
 impl LivingDelayEffectAction {
     /// C#: Actions/LivingDelayEffectAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, effect: &Rc<dyn Effect>, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingDelayEffectAction.cs:11")
+        Rc::new(LivingDelayEffectAction {
+            base: BaseActionData::new(delay),
+            effect: RefCell::new(Some(effect.clone())),
+            living: RefCell::new(Some(living.clone())),
+        })
     }
 }
 
@@ -33,7 +37,10 @@ impl BaseAction for LivingDelayEffectAction {
         &self.base
     }
     /// C#: Actions/LivingDelayEffectAction.cs:18 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingDelayEffectAction.cs:18")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let effect = self.effect.borrow().clone().expect("null: m_effect");
+        let living = self.living.borrow().clone().expect("null: m_living");
+        effect.start(&living);
+        self.base.finish(tick);
     }
 }

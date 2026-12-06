@@ -7,7 +7,7 @@ pub struct BeckonSpell;
 
 impl ISpellHandler for BeckonSpell {
     /// C#: Spells/NormalSpell/BeckonSpell.cs:9
-    fn execute(&self, game: &Rc<BaseGame>, player: &Rc<Player>, item: &'static ItemTemplateInfo) {
-        todo!("C#: Spells/NormalSpell/BeckonSpell.cs:9")
+    fn execute(&self, _game: &Rc<BaseGame>, _player: &Rc<Player>, _item: &'static ItemTemplateInfo) {
+        // empty in C#
     }
 }

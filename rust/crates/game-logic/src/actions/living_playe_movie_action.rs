@@ -15,7 +15,11 @@ pub struct LivingPlayeMovieAction {
 impl LivingPlayeMovieAction {
     /// C#: Actions/LivingPlayeMovieAction.cs:9 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, action: &str, delay: i32, movie_time: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingPlayeMovieAction.cs:9")
+        Rc::new(LivingPlayeMovieAction {
+            base: BaseActionData::new_finish(delay, movie_time),
+            living_0: RefCell::new(Some(living.clone())),
+            string_0: RefCell::new(action.to_string()),
+        })
     }
 }
 
@@ -34,6 +38,9 @@ impl BaseAction for LivingPlayeMovieAction {
     }
     /// C#: Actions/LivingPlayeMovieAction.cs:16 (protected override)
     fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingPlayeMovieAction.cs:16")
+        let living = self.living_0.borrow().clone().expect("null: living_0");
+        let action = self.string_0.borrow().clone();
+        game.send_living_play_movie(&living, &action);
+        self.base.finish(tick);
     }
 }

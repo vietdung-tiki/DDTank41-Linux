@@ -15,7 +15,11 @@ pub struct LivingChangeDirectionAction {
 impl LivingChangeDirectionAction {
     /// C#: Actions/LivingChangeDirectionAction.cs:9 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, direction: i32, delay: i32) -> Rc<Self> {
-        todo!("C#: Actions/LivingChangeDirectionAction.cs:9")
+        Rc::new(LivingChangeDirectionAction {
+            base: BaseActionData::new(delay),
+            living: RefCell::new(Some(living.clone())),
+            direction: Cell::new(direction),
+        })
     }
 }
 
@@ -33,7 +37,9 @@ impl BaseAction for LivingChangeDirectionAction {
         &self.base
     }
     /// C#: Actions/LivingChangeDirectionAction.cs:16 (protected override)
-    fn execute_imp(&self, game: &Rc<BaseGame>, tick: i64) {
-        todo!("C#: Actions/LivingChangeDirectionAction.cs:16")
+    fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
+        let living = self.living.borrow().clone().expect("null: m_Living");
+        living.set_direction(self.direction.get());
+        self.base.finish(tick);
     }
 }
