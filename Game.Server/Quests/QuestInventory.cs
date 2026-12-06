@@ -731,11 +731,6 @@ namespace Game.Server.Quests
         {
             lock (this.m_lock)
             {
-                if (this.m_states == null)
-                {
-                    return;
-                }
-                List<int> opened = new List<int>();
                 foreach (QuestInfo quest in QuestMgr.GetAllQuests())
                 {
                     if (quest.CanRepeat || !this.IsQuestFinish(quest.ID))
@@ -750,16 +745,11 @@ namespace Game.Server.Quests
                     foreach (QuestAwardInfo award in awards)
                     {
                         Step step = FightPropStep(award.RewardItemID);
-                        if (step != 0 && !m_player.PlayerCharacter.IsWeakGuildFinish((int)step))
+                        if (step != 0)
                         {
                             m_player.PlayerCharacter.openFunction(step);
-                            opened.Add((int)step);
                         }
                     }
-                }
-                if (opened.Count > 0)
-                {
-                    log.InfoFormat("Player {0}: re-opened fight prop steps {1}", m_player.PlayerCharacter.ID, string.Join(",", opened));
                 }
             }
         }
