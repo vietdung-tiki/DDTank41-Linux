@@ -781,7 +781,20 @@ public class GamePlayer : IGamePlayer
                 }
                 if (value == 8)
                 {
-                    PlayerCharacter.WeaklessGuildProgressStr = "////b7D/ht8WDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+                    // Level 8 opens these steps. The original replaced the whole progress with them, which also
+                    // dropped steps opened before (fight items unlocked by quests): add them instead.
+                    byte[] level8 = Base64.decodeToByteArray("////b7D/ht8WDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+                    if (PlayerCharacter.weaklessGuildProgress == null)
+                    {
+                        PlayerCharacter.weaklessGuildProgress = Base64.decodeToByteArray(PlayerCharacter.WeaklessGuildProgressStr);
+                    }
+                    byte[] progress = PlayerCharacter.weaklessGuildProgress;
+                    for (int i = 0; i < level8.Length && i < progress.Length; i++)
+                    {
+                        progress[i] |= level8[i];
+                    }
+                    PlayerCharacter.weaklessGuildProgress = progress;
+                    PlayerCharacter.WeaklessGuildProgressStr = Base64.encodeByteArray(progress);
                 }
                 if (m_character.masterID != 0 && grade < m_character.Grade)
                 {
@@ -2970,6 +2983,8 @@ public class GamePlayer : IGamePlayer
             UpdateWeaklessGuildProgress();
             UpdateItemForUser(1);
             m_questInventory.SkipFightPropQuests();
+            m_questInventory.ReapplyFightPropUnlocks();
+            UpdateWeaklessGuildProgress();
             ChecVipkExpireDay();
             UpdateLevel();
             UpdatePet(m_petBag.GetPetIsEquip());
