@@ -21,15 +21,30 @@ impl AddGuardEquipEffect {
     }
     /// C#: Effects/AddGuardEquipEffect.cs:13 (constructor)
     pub fn new(count: i32, probability: i32, is_arrmor: bool) -> Rc<Self> {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:13")
+        // AbstractEffect ctor: `rand = Det.NewRandom()` makes no draw (crate::rnd is the shared stream).
+        Rc::new_cyclic(|me| AddGuardEquipEffect {
+            me: me.clone(),
+            base: AbstractEffectData::new(EEffectType::AddGuardEquipEffect),
+            count: Cell::new(count),
+            probability: Cell::new(probability),
+            is_arrmor: Cell::new(is_arrmor),
+        })
     }
     /// C#: Effects/AddGuardEquipEffect.cs:37 (private)
     pub fn player_before_take_damage(&self, living: &Rc<dyn LivingObj>, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:37")
+        // C# quirk: m_count is subtracted twice.
+        *damage_amount -= self.count.get();
+        *damage_amount -= self.count.get();
+        if *damage_amount <= 0 {
+            *damage_amount = 1;
+        }
     }
     /// C#: Effects/AddGuardEquipEffect.cs:46 (private)
     pub fn player_self_turn(&self, living: &Rc<dyn LivingObj>) {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:46")
+        self.probability.set(self.probability.get() - 1);
+        if self.probability.get() < 0 {
+            self.stop();
+        }
     }
 }
 
@@ -42,7 +57,12 @@ impl Effect for AddGuardEquipEffect {
     }
     /// C#: Effects/AddGuardEquipEffect.cs:55 (override)
     fn start(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:55")
+        let of_type = living.living().effect_list.get_of_type(EEffectType::AddGuardEquipEffect).and_then(abstract_effect::downcast_effect::<AddGuardEquipEffect>);
+        if let Some(of_type) = of_type {
+            of_type.probability.set(self.probability.get());
+            return true;
+        }
+        base_player_effect::base_start(self, living)
     }
     fn stop(&self) -> bool {
         abstract_effect::base_stop(self)
@@ -58,10 +78,24 @@ impl Effect for AddGuardEquipEffect {
 impl PlayerEffect for AddGuardEquipEffect {
     /// C#: Effects/AddGuardEquipEffect.cs:21 (protected override)
     fn on_attached_to_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:21")
+        player.add_armor.set(true);
+        let me = self.me();
+        let m = me.clone();
+        player.begin_self_turn.add(HandlerKey::of(&*me, "player_SelfTurn"), move |l: &Rc<dyn LivingObj>| m.player_self_turn(l));
+        let m = me.clone();
+        player.before_take_damage.add(HandlerKey::of(&*me, "player_BeforeTakeDamage"), move |a: &LivingTakedDamageArgs| {
+            let (mut d, mut c) = (a.damage_amount.get(), a.critical_amount.get());
+            m.player_before_take_damage(&a.living, &a.source, &mut d, &mut c);
+            a.damage_amount.set(d);
+            a.critical_amount.set(c);
+        });
+        player.game().send_player_picture(&player.me_living(), 6, true);
     }
     /// C#: Effects/AddGuardEquipEffect.cs:29 (protected override)
     fn on_removed_from_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddGuardEquipEffect.cs:29")
+        player.add_armor.set(false);
+        player.begin_self_turn.remove(HandlerKey::of(self, "player_SelfTurn"));
+        player.before_take_damage.remove(HandlerKey::of(self, "player_BeforeTakeDamage"));
+        player.game().send_player_picture(&player.me_living(), 6, false);
     }
 }

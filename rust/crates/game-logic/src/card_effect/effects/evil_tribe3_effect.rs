@@ -21,11 +21,28 @@ impl EvilTribe3Effect {
     }
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:15 (constructor)
     pub fn new(index: i32, info: &'static CardBuffInfo) -> Rc<Self> {
-        todo!("C#: CardEffect/Effects/EvilTribe3Effect.cs:15")
+        // AbstractCardEffect ctor: `rand = Det.NewRandom()` makes no draw (crate::rnd is the shared stream).
+        let e = Rc::new_cyclic(|me| EvilTribe3Effect {
+            me: me.clone(),
+            base: AbstractCardEffectData::new(ECardEffectType::EvilTribe3, info),
+            index_value: Cell::new(0),
+            value: Cell::new(0),
+            added: Cell::new(0),
+        });
+        e.index_value.set(index);
+        let values: Vec<&str> = info.value.split('|').collect();
+        if e.index_value.get() < values.len() as i32 {
+            // int.Parse: FormatException -> panic; a negative index throws IndexOutOfRange in C# too
+            e.value.set(values[e.index_value.get() as usize].trim().parse::<i32>().expect("FormatException: int.Parse"));
+        }
+        e
     }
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:46 (private)
     pub fn change_property(&self, living: &Rc<dyn LivingObj>, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        todo!("C#: CardEffect/Effects/EvilTribe3Effect.cs:46")
+        // PVE only: `living.Game is PVEGame && (living.Game as PVEGame).Info.ID == 3` is always false in Fighting (never a PVEGame)
+        if false {
+            *damage_amount -= self.value.get();
+        }
     }
 }
 
@@ -38,7 +55,11 @@ impl CardEffect for EvilTribe3Effect {
     }
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:26 (override)
     fn start(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: CardEffect/Effects/EvilTribe3Effect.cs:26")
+        let effect = living.living().card_effect_list.get_of_type(ECardEffectType::EvilTribe3).and_then(abstract_card_effect::downcast_card_effect::<EvilTribe3Effect>);
+        if effect.is_some() {
+            return true;
+        }
+        base_card_effect::base_start(self, living)
     }
     fn stop(&self) -> bool {
         abstract_card_effect::base_stop(self)
@@ -60,11 +81,18 @@ impl CardEffect for EvilTribe3Effect {
 impl PlayerCardEffect for EvilTribe3Effect {
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:36 (protected override)
     fn on_attached_to_player(&self, player: &Rc<Player>) {
-        todo!("C#: CardEffect/Effects/EvilTribe3Effect.cs:36")
+        let me = self.me();
+        let m = me.clone();
+        player.before_take_damage.add(HandlerKey::of(&*me, "ChangeProperty"), move |a: &LivingTakedDamageArgs| {
+            let (mut d, mut c) = (a.damage_amount.get(), a.critical_amount.get());
+            m.change_property(&a.living, &a.source, &mut d, &mut c);
+            a.damage_amount.set(d);
+            a.critical_amount.set(c);
+        });
     }
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:41 (protected override)
     fn on_removed_from_player(&self, player: &Rc<Player>) {
-        todo!("C#: CardEffect/Effects/EvilTribe3Effect.cs:41")
+        player.before_take_damage.remove(HandlerKey::of(self, "ChangeProperty"));
     }
     fn on_paused_on_player(&self, player: &Rc<Player>) {
         
