@@ -17,11 +17,19 @@ impl NoHoleEffect {
     }
     /// C#: Effects/NoHoleEffect.cs:7 (constructor)
     pub fn new(count: i32) -> Rc<Self> {
-        todo!("C#: Effects/NoHoleEffect.cs:7")
+        // AbstractEffect ctor: `rand = Det.NewRandom()` makes no draw (crate::rnd is the shared stream).
+        Rc::new_cyclic(|me| NoHoleEffect {
+            me: me.clone(),
+            base: AbstractEffectData::new(EEffectType::NoHoleEffect),
+            count: Cell::new(count),
+        })
     }
     /// C#: Effects/NoHoleEffect.cs:38 (private)
     pub fn player_begin_fitting(&self, player: &Rc<dyn LivingObj>) {
-        todo!("C#: Effects/NoHoleEffect.cs:38")
+        self.count.set(self.count.get() - 1);
+        if self.count.get() <= 0 {
+            self.stop();
+        }
     }
 }
 
@@ -34,17 +42,28 @@ impl Effect for NoHoleEffect {
     }
     /// C#: Effects/NoHoleEffect.cs:13 (override)
     fn start(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: Effects/NoHoleEffect.cs:13")
+        let effect = living.living().effect_list.get_of_type(EEffectType::NoHoleEffect).and_then(abstract_effect::downcast_effect::<NoHoleEffect>);
+        if let Some(effect) = effect {
+            effect.count.set(self.count.get());
+            return true;
+        }
+        abstract_effect::base_start(self, living)
     }
     fn stop(&self) -> bool {
         abstract_effect::base_stop(self)
     }
     /// C#: Effects/NoHoleEffect.cs:24 (override)
     fn on_attached(&self, living: &Rc<dyn LivingObj>) {
-        todo!("C#: Effects/NoHoleEffect.cs:24")
+        living.set_is_no_hole(true);
+        let me = self.me();
+        let m = me.clone();
+        living.living().begin_self_turn.add(HandlerKey::of(&*me, "player_BeginFitting"), move |l: &Rc<dyn LivingObj>| m.player_begin_fitting(l));
+        living.living().game().send_player_picture(living, 5, true);
     }
     /// C#: Effects/NoHoleEffect.cs:31 (override)
     fn on_removed(&self, living: &Rc<dyn LivingObj>) {
-        todo!("C#: Effects/NoHoleEffect.cs:31")
+        living.living().begin_self_turn.remove(HandlerKey::of(self, "player_BeginFitting"));
+        living.set_is_no_hole(false);
+        living.living().game().send_player_picture(living, 5, false);
     }
 }

@@ -1,6 +1,7 @@
 //! C#: Game.Logic/Effects/AddLuckyEffect.cs (complete skeleton).
 
 use crate::prelude::*;
+use crate::actions::living_say_action::LivingSayAction;
 
 /// C#: Effects/AddLuckyEffect.cs:7 `class AddLuckyEffect : BasePlayerEffect`
 pub struct AddLuckyEffect {
@@ -21,15 +22,34 @@ impl AddLuckyEffect {
     }
     /// C#: Effects/AddLuckyEffect.cs:15 (constructor)
     pub fn new(count: i32, probability: i32) -> Rc<Self> {
-        todo!("C#: Effects/AddLuckyEffect.cs:15")
+        // AbstractEffect ctor: `rand = Det.NewRandom()` makes no draw (crate::rnd is the shared stream).
+        Rc::new_cyclic(|me| AddLuckyEffect {
+            me: me.clone(),
+            base: AbstractEffectData::new(EEffectType::AddLuckyEffect),
+            count: Cell::new(count),
+            probability: Cell::new(probability),
+            added: Cell::new(0),
+        })
     }
     /// C#: Effects/AddLuckyEffect.cs:46 (private)
     pub fn player_after_player_shooted(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddLuckyEffect.cs:46")
+        player.flying_partical.set(0);
     }
     /// C#: Effects/AddLuckyEffect.cs:51 (private)
     pub fn change_property(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddLuckyEffect.cs:51")
+        player.lucky.set(player.lucky.get() - self.added.get() as f64);
+        self.added.set(0);
+        self.base.set_is_trigger(false);
+        if !player.current_ball().expect("null: CurrentBall").is_special() && crate::rnd::next_max(100) < self.probability.get() && player.attack_gem_limit.get() == 0 {
+            player.attack_gem_limit.set(4);
+            player.flying_partical.set(65);
+            self.base.set_is_trigger(true);
+            player.lucky.set(player.lucky.get() + self.count.get() as f64);
+            player.effect_trigger.set(true);
+            self.added.set(self.count.get());
+            player.game().send_equip_effect(&player.me_living(), &LanguageMgr::get_translation("AttackEffect.Success", &[]));
+            player.game().add_action(&(LivingSayAction::new(&player.me_living(), &LanguageMgr::get_translation("AddLuckyEffect.msg", &[]), 9, 0, 1000) as Rc<dyn IAction>));
+        }
     }
 }
 
@@ -42,7 +62,12 @@ impl Effect for AddLuckyEffect {
     }
     /// C#: Effects/AddLuckyEffect.cs:23 (override)
     fn start(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: Effects/AddLuckyEffect.cs:23")
+        let effect = living.living().effect_list.get_of_type(EEffectType::AddLuckyEffect).and_then(abstract_effect::downcast_effect::<AddLuckyEffect>);
+        if let Some(effect) = effect {
+            effect.probability.set(if self.probability.get() > effect.probability.get() { self.probability.get() } else { effect.probability.get() });
+            return true;
+        }
+        base_player_effect::base_start(self, living)
     }
     fn stop(&self) -> bool {
         abstract_effect::base_stop(self)
@@ -58,10 +83,15 @@ impl Effect for AddLuckyEffect {
 impl PlayerEffect for AddLuckyEffect {
     /// C#: Effects/AddLuckyEffect.cs:34 (protected override)
     fn on_attached_to_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddLuckyEffect.cs:34")
+        let me = self.me();
+        let m = me.clone();
+        player.player_shoot.add(HandlerKey::of(&*me, "ChangeProperty"), move |p: &Rc<Player>| m.change_property(p));
+        let m = me.clone();
+        player.after_player_shooted.add(HandlerKey::of(&*me, "player_AfterPlayerShooted"), move |p: &Rc<Player>| m.player_after_player_shooted(p));
     }
     /// C#: Effects/AddLuckyEffect.cs:40 (protected override)
     fn on_removed_from_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddLuckyEffect.cs:40")
+        player.player_shoot.remove(HandlerKey::of(self, "ChangeProperty"));
+        player.after_player_shooted.remove(HandlerKey::of(self, "player_AfterPlayerShooted"));
     }
 }

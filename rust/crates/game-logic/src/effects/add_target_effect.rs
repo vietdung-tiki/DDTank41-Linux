@@ -15,7 +15,11 @@ impl AddTargetEffect {
     }
     /// C#: Effects/AddTargetEffect.cs:7 (constructor)
     pub fn new() -> Rc<Self> {
-        todo!("C#: Effects/AddTargetEffect.cs:7")
+        // AbstractEffect ctor: `rand = Det.NewRandom()` makes no draw (crate::rnd is the shared stream).
+        Rc::new_cyclic(|me| AddTargetEffect {
+            me: me.clone(),
+            base: AbstractEffectData::new(EEffectType::AddTargetEffect),
+        })
     }
 }
 
@@ -28,7 +32,11 @@ impl Effect for AddTargetEffect {
     }
     /// C#: Effects/AddTargetEffect.cs:12 (override)
     fn start(&self, living: &Rc<dyn LivingObj>) -> bool {
-        todo!("C#: Effects/AddTargetEffect.cs:12")
+        let effect = living.living().effect_list.get_of_type(EEffectType::AddTargetEffect).and_then(abstract_effect::downcast_effect::<AddTargetEffect>);
+        if effect.is_some() {
+            return true;
+        }
+        base_player_effect::base_start(self, living)
     }
     fn stop(&self) -> bool {
         abstract_effect::base_stop(self)
@@ -44,10 +52,10 @@ impl Effect for AddTargetEffect {
 impl PlayerEffect for AddTargetEffect {
     /// C#: Effects/AddTargetEffect.cs:22 (protected override)
     fn on_attached_to_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddTargetEffect.cs:22")
+        player.game().send_player_picture(&player.me_living(), 7, true);
     }
     /// C#: Effects/AddTargetEffect.cs:27 (protected override)
     fn on_removed_from_player(&self, player: &Rc<Player>) {
-        todo!("C#: Effects/AddTargetEffect.cs:27")
+        player.game().send_player_picture(&player.me_living(), 7, false);
     }
 }
