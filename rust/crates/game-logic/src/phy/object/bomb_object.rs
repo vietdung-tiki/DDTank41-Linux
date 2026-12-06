@@ -84,7 +84,11 @@ impl BombObjectData {
     }
     /// C#: Phy/Object/BombObject.cs:175 (protected)
     pub fn update_force_factor(&self, air: f32, gravity: f32, wind: f32) {
-        todo!("C#: Phy/Object/BombObject.cs:175")
+        self.air_resit_factor.set(air);
+        self.gravity_factor.set(gravity);
+        self.wind_factor.set(wind);
+        // C#: UpdateAGW() (private, non-virtual)
+        update_agw_data(self);
     }
 }
 
@@ -102,43 +106,128 @@ pub trait BombObj: PhysObj {
     // ---- non-virtual
     /// C#: Phy/Object/BombObject.cs:59 (protected)
     fn complete_next_move_point(&self, dt: f32) -> Point {
-        todo!("C#: Phy/Object/BombObject.cs:59")
+        let b = self.bomb_obj();
+        let mass = b.mass.get();
+        let mut vx = b.vx.get();
+        vx.compute_one_euler_step(mass, b.arf.get(), b.wf.get(), dt);
+        b.vx.set(vx);
+        let mut vy = b.vy.get();
+        vy.compute_one_euler_step(mass, b.arf.get(), b.gf.get(), dt);
+        b.vy.set(vy);
+        Point::new(cast::f32_to_i32(vx.x0), cast::f32_to_i32(vy.x0))
     }
     /// C#: Phy/Object/BombObject.cs:75 (private)
     fn get_next_point_by_x(&self, x1: i32, x2: i32, y1: i32, y2: i32, x: i32) -> Point {
-        todo!("C#: Phy/Object/BombObject.cs:75")
+        if x2 == x1 {
+            return Point::new(x, y1);
+        }
+        Point::new(x, (x - x1) * (y2 - y1) / (x2 - x1) + y1)
     }
     /// C#: Phy/Object/BombObject.cs:84 (private)
     fn get_next_point_by_y(&self, x1: i32, x2: i32, y1: i32, y2: i32, y: i32) -> Point {
-        todo!("C#: Phy/Object/BombObject.cs:84")
+        if y2 == y1 {
+            return Point::new(x1, y);
+        }
+        Point::new((y - y1) * (x2 - x1) / (y2 - y1) + x1, y)
     }
     /// C#: Phy/Object/BombObject.cs:93
     fn move_to(&self, px: i32, py: i32) {
-        todo!("C#: Phy/Object/BombObject.cs:93")
+        let p = self.phys();
+        if px == p.x.get() && py == p.y.get() {
+            return;
+        }
+        let num = px - p.x.get();
+        let num2 = py - p.y.get();
+        let flag;
+        let num3;
+        let num4;
+        if net_abs(num) > net_abs(num2) {
+            flag = true;
+            num3 = net_abs(num);
+            num4 = num / num3;
+        } else {
+            flag = false;
+            num3 = net_abs(num2);
+            num4 = num2 / num3;
+        }
+        let mut i = 1;
+        while i <= num3 {
+            let (mx, my) = (p.x.get(), p.y.get());
+            let point = if !flag { self.get_next_point_by_y(mx, px, my, py, my + i * num4) } else { self.get_next_point_by_x(mx, px, my, py, mx + i * num4) };
+            let mut rect = p.rect.get();
+            rect.offset(point.x, point.y);
+            let map = p.map().expect("null: m_map");
+            let list = map.find_physical_objects(rect, Some(&self.me_phys()));
+            if !list.is_empty() {
+                // C#: base.SetXY = Physics.SetXY (the bomb's x0 are not updated)
+                physics::base_set_xy(self, point.x, point.y);
+                self.collide_objects(&list);
+            } else if !map.is_rectangle_empty(rect) {
+                physics::base_set_xy(self, point.x, point.y);
+                self.collide_ground();
+            } else if map.is_out_map(point.x, point.y) {
+                physics::base_set_xy(self, point.x, point.y);
+                self.flyout_map();
+            }
+            if !p.is_living.get() || !p.is_moving.get() {
+                return;
+            }
+            i += 3;
+        }
+        physics::base_set_xy(self, px, py);
     }
     /// C#: Phy/Object/BombObject.cs:165 (private)
     fn update_agw(&self) {
-        todo!("C#: Phy/Object/BombObject.cs:165")
+        update_agw_data(self.bomb_obj());
     }
 }
 
 /// C#: Phy/Object/BombObject.cs:50
 pub fn base_collide_ground<T: BombObj + ?Sized>(this: &T) {
-    todo!("C#: Phy/Object/BombObject.cs:50")
+    this.stop_moving();
 }
 /// C#: Phy/Object/BombObject.cs:55
 pub fn base_collide_objects<T: BombObj + ?Sized>(this: &T, list: &[Rc<dyn PhysObj>]) {
-    todo!("C#: Phy/Object/BombObject.cs:55")
+    let _ = (this, list);
 }
 /// C#: Phy/Object/BombObject.cs:66
 pub fn base_flyout_map<T: BombObj + ?Sized>(this: &T) {
-    todo!("C#: Phy/Object/BombObject.cs:66")
+    this.stop_moving();
+    if this.phys().is_living.get() {
+        this.die();
+    }
 }
 /// C#: Phy/Object/BombObject.cs:146 (override of Physics.SetMap)
 pub fn base_set_map<T: BombObj + ?Sized>(this: &T, map: Option<&Rc<Map>>) {
-    todo!("C#: Phy/Object/BombObject.cs:146")
+    physics::base_set_map(this, map);
+    this.update_agw();
 }
 /// C#: Phy/Object/BombObject.cs:158 (override of Physics.SetXY)
 pub fn base_set_xy<T: BombObj + ?Sized>(this: &T, x: i32, y: i32) {
-    todo!("C#: Phy/Object/BombObject.cs:158")
+    physics::base_set_xy(this, x, y);
+    let b = this.bomb_obj();
+    let mut vx = b.vx.get();
+    vx.x0 = x as f32;
+    b.vx.set(vx);
+    let mut vy = b.vy.get();
+    vy.x0 = y as f32;
+    b.vy.set(vy);
+}
+
+/// C#: Phy/Object/BombObject.cs:165 `UpdateAGW()` body (shared by the trait method and
+/// `update_force_factor`, which only has the data).
+fn update_agw_data(b: &BombObjectData) {
+    if let Some(map) = b.phys.map() {
+        b.arf.set(map.air_resistance() * b.air_resit_factor.get());
+        b.gf.set(map.gravity() * b.gravity_factor.get() * b.mass.get());
+        b.wf.set(map.wind() * b.wind_factor.get());
+    }
+}
+
+/// `Math.Abs(int)`: OverflowException for int.MinValue.
+fn net_abs(v: i32) -> i32 {
+    if v == i32::MIN {
+        panic!("OverflowException: Math.Abs");
+    }
+    v.abs()
 }

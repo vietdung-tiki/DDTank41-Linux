@@ -3,7 +3,7 @@
 //! Each manager keeps its data in a [`MgrCell`]: loaded once by `init()`, replaced by `re_load()`.
 //! The data is leaked to `&'static`, so the `&'static BallInfo` / `&'static ItemTemplateInfo` ...
 //! handed to game objects stay valid across a reload (a reload leaks the old copy, as rare as in C#).
-//! Loading bodies are `todo!` (they need ddt-core DB/XML access); lookups are part of the port.
+//! Loaders read their stored procedures through [`read_proc`] (hook installed by the server).
 
 use std::sync::RwLock;
 
@@ -45,4 +45,37 @@ impl<T: Sync + 'static> MgrCell<T> {
 /// Leaks a loaded template so it can be shared as `&'static T`.
 pub fn leak<T>(v: T) -> &'static T {
     Box::leak(Box::new(v))
+}
+
+// ---- DB access for the managers' loaders --------------------------------------------------
+
+/// Runs a stored procedure synchronously and returns its first result set (what a C#
+/// `db.GetReader(ref reader, "SP_X")` loop reads). The server installs it over ddt-core's async
+/// `Db` (e.g. with `block_on`); a replay harness installs canned rows.
+pub type ProcHook = dyn Fn(ddt_core::DbName, &str, &[(&str, ddt_core::P)]) -> anyhow::Result<Vec<ddt_core::R>> + Send + Sync;
+
+static PROC_HOOK: std::sync::OnceLock<Box<ProcHook>> = std::sync::OnceLock::new();
+
+/// Installs the stored-procedure hook (once, at startup, before any manager `init()`).
+pub fn set_proc_hook(hook: Box<ProcHook>) {
+    let _ = PROC_HOOK.set(hook);
+}
+
+/// C# `*Bussiness.GetAllX()` over `db.GetReader(..)`: the rows of `procedure`. Like the C#
+/// readers (which catch and log every exception and return what was read so far), a failed call
+/// or a missing hook gives an empty list.
+pub fn read_proc(db: ddt_core::DbName, procedure: &str) -> Vec<ddt_core::R> {
+    match PROC_HOOK.get() {
+        Some(h) => match h(db, procedure, &[]) {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::error!("{procedure}: {e:#}");
+                Vec::new()
+            }
+        },
+        None => {
+            tracing::error!("{procedure}: no stored-procedure hook installed");
+            Vec::new()
+        }
+    }
 }

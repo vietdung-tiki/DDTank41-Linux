@@ -55,6 +55,10 @@ pub struct BallInfo {
 impl BallInfo {
     /// C#: SqlDataProvider/Data/BallInfo.cs:49
     pub fn is_special(&self) -> bool {
-        todo!("C#: SqlDataProvider/Data/BallInfo.cs:49")
+        matches!(
+            self.id,
+            1 | 3 | 5 | 16 | 59 | 64 | 97 | 98 | 110 | 117 | 10001 | 10002 | 10003 | 10004 | 10005 | 10006 | 10007 | 10008 | 10009 | 10010 | 10011
+                | 10012 | 10013 | 10014 | 10015 | 10016 | 10017 | 10018 | 10019 | 10020 | 10021 | 10022 | 10023
+        )
     }
 }

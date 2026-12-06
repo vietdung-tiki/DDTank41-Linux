@@ -26,7 +26,16 @@ impl std::ops::Deref for GameBox {
 impl GameBox {
     /// C#: Phy/Object/Box.cs:46 `Box(int id, string model, ItemInfo item, int type)` (item may be null)
     pub fn new(id: i32, model: &str, item: Option<Rc<ItemInfo>>, type_: i32) -> Rc<GameBox> {
-        todo!("C#: Phy/Object/Box.cs:46")
+        let pobj = PhysicalObjData::new(id, "", model, "", 1, 1, 0);
+        pobj.phys.rect.set(Rectangle::new(-15, -15, 30, 30));
+        Rc::new_cyclic(|me| GameBox {
+            me: me.clone(),
+            pobj,
+            user_id: Cell::new(0),
+            live_count: Cell::new(0),
+            type_: Cell::new(type_),
+            item: RefCell::new(item),
+        })
     }
     pub fn me(&self) -> Rc<GameBox> {
         self.me.upgrade().expect("box alive")
@@ -80,7 +89,12 @@ impl PhysObj for GameBox {
     }
     /// C#: Phy/Object/Box.cs:55 (override)
     fn collided_by_object(&self, phy: &Rc<dyn PhysObj>) {
-        todo!("C#: Phy/Object/Box.cs:55")
+        if let Some(simple_bomb) = phy.as_simple_bomb() {
+            let owner = simple_bomb.owner();
+            if owner.as_player().is_some() {
+                owner.pick_box(&self.me());
+            }
+        }
     }
     fn die(&self) {
         physics::base_die(self)
