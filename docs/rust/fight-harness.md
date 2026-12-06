@@ -205,3 +205,27 @@ Protocol behaviour (delays in steps, from the bot RNG):
   back with defaults), `PlayerBussiness.Get_Suit_Manager` per player at StartGame (`Load_Kill_Suit`). The Rust side must
   load the same snapshot.
 - Game ids start at 0 and ProxyRoom ids at 1 in each process.
+
+## 8. Rust replay (`rust/crates/fighting`, binary `fight-replay`)
+
+```sh
+cd rust && CARGO_TARGET_DIR=$HOME/.cache/ddt-wp-target cargo build -p fighting
+fight-replay trace.jsonl --db <settings with conString/crosszoneString> [--workdir DIR] [--all-diffs N] [--context N] [--verbose]
+fight-replay <dir>        --db <settings>     # every *.jsonl, one child process each, summary table
+```
+
+- `--workdir` (default `tools/FightHarness/bin/Release/net8.0`) holds `map/`, `bomb/`, `Languages/` and
+  `FightHarness.dll.config` (its appSettings are loaded first, then the `--db` files, then the trace header's
+  `app_settings`). The `--db` file is a local copy of the harness's `appSettings.local.config` pointing at the
+  DB the trace was recorded against (`DDT_FIGHT_SETTINGS` env as fallback).
+- Same order as section 3: virtual clock at T0, pre-seed stream `seed(0)`, managers in FightServer.Start order,
+  type initializers (PVPGame statics with their two draws, AUTO_BOT_WAIT_TICKS), then `seed(trace seed)`.
+- Same step loop as section 4: at step 0 the pick/clear/sweep counters are set to now and both connections
+  get the header's RSA key (code 0); "in" records are fed to `ServerClient::receive` in file order, then
+  `room_tick(now)`, then `game_tick(now)` on even steps.
+- Compared: every outgoing packet, in order, with the trace's "out" records: step, connection and all bytes;
+  for `skip_bytes` (WIND_PIC) only the outer header ids and the inner code/sub. `log` records are ignored.
+- Report: PASS, or the first divergence (packet index, trace line, expected vs actual step/conn/code/inner/sub,
+  first differing byte with a hex window, preceding records); `--all-diffs N` keeps going. Panics raised in
+  ported code (C# exceptions, usually caught by a ported try/catch) are listed with their step.
+- Status: rust/crates/fighting/REPLAY_STATUS.md.

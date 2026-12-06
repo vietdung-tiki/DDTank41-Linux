@@ -66,6 +66,11 @@ impl AppSettings {
         }
     }
 
+    /// Every (lower-cased key, value) pair.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+
     pub fn get_i64(&self, key: &str, default: i64) -> i64 {
         self.raw(key).and_then(|v| v.trim().parse().ok()).unwrap_or(default)
     }

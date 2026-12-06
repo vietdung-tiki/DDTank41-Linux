@@ -29,6 +29,15 @@ impl Language {
         Language { sentences }
     }
 
+    /// Number of entries (LanguageMgr.Load succeeds only with at least one).
+    pub fn len(&self) -> usize {
+        self.sentences.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sentences.is_empty()
+    }
+
     /// LanguageMgr.GetTranslation(id, args): string.Format with {0}, {1}...; the id itself when unknown.
     pub fn t(&self, id: &str, args: &[&dyn std::fmt::Display]) -> String {
         match self.sentences.get(id) {

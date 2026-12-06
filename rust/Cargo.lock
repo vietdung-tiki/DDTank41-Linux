@@ -388,6 +388,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fighting"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "ddt-core",
+ "game-logic",
+ "rand 0.8.8",
+ "rsa",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"

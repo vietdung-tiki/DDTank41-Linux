@@ -7,6 +7,9 @@ use crate::prelude::*;
 
 /// C#: IGamePlayer.cs:8
 pub trait GamePlayer {
+    /// For C# downcasts of an `IGamePlayer` to its concrete class (Fighting's
+    /// `(PlayerDetail as ProxyPlayer)`, Fighting.Server/Games/GameMgr.cs:234).
+    fn as_any(&self) -> &dyn Any;
     /// C#: IGamePlayer.cs:11 `bool IsViewer`
     fn is_viewer(&self) -> bool;
     fn set_is_viewer(&self, value: bool);

@@ -156,7 +156,7 @@ impl MapMgr {
     /// C#: MapMgr.cs:167
     pub fn init_server_map(servermap: &mut NetDict<i32, Vec<i32>>) -> bool {
         // C#: MapBussiness.GetAllServerMap() = SP_Maps_Server_All
-        let all_server_map: Vec<ServerMapInfo> = super::read_proc(ddt_core::DbName::Player, "SP_Maps_Server_All")
+        let all_server_map: Vec<ServerMapInfo> = super::read_proc(super::bussiness::CROSS_DB, "SP_Maps_Server_All")
             .iter()
             .map(|r| ServerMapInfo { server_id: r.i32("ServerID"), open_map: r.str("OpenMap"), is_special: r.i32("IsSpecial") })
             .collect();
@@ -180,7 +180,7 @@ impl MapMgr {
     pub fn load_map(maps: &mut NetDict<i32, &'static MapPoint>, map_infos: &mut NetDict<i32, MapTemplate>) -> bool {
         let r = crate::try_catch(|| {
             // C#: MapBussiness.GetAllMap() = SP_Maps_All
-            let all_map: Vec<MapInfo> = super::read_proc(ddt_core::DbName::Player, "SP_Maps_All")
+            let all_map: Vec<MapInfo> = super::read_proc(super::bussiness::CROSS_DB, "SP_Maps_All")
                 .iter()
                 .map(|r| MapInfo {
                     back_music: r.str("BackMusic"),

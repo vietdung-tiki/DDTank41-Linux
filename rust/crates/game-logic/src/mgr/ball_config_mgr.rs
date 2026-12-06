@@ -26,7 +26,7 @@ impl BallConfigMgr {
     pub fn load_from_database() -> NetDict<i32, &'static BallConfigInfo> {
         let mut list: NetDict<i32, &'static BallConfigInfo> = NetDict::new();
         // C#: ProduceBussiness.GetAllBallConfig() = [SP_Ball_Config_All]
-        for r in super::read_proc(ddt_core::DbName::Player, "SP_Ball_Config_All") {
+        for r in super::read_proc(super::bussiness::CROSS_DB, "SP_Ball_Config_All") {
             let b = BallConfigInfo {
                 common: r.i32("Common"),
                 template_id: r.i32("TemplateID"),

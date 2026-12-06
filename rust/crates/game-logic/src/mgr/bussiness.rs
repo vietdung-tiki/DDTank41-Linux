@@ -27,9 +27,11 @@ pub fn set_db(db: Arc<dyn BattleDb>) {
     *DB.write().unwrap() = Some(db);
 }
 
-/// Installs `ConfigurationManager.AppSettings` (key -> value).
+/// Installs `ConfigurationManager.AppSettings` (key -> value). Keys are matched
+/// case-insensitively, like .NET's AppSettings.
 pub fn set_app_settings(settings: HashMap<String, String>) {
-    *APP_SETTINGS.write().unwrap() = Some(settings);
+    let lower = settings.into_iter().map(|(k, v)| (k.to_ascii_lowercase(), v)).collect();
+    *APP_SETTINGS.write().unwrap() = Some(lower);
 }
 
 /// Runs a stored procedure (Err when it fails or no database is installed: the C# caller's catch).
@@ -105,5 +107,5 @@ pub fn consortia_rich_add(consortia_id: i32, riches: &mut i32) -> bool {
 
 /// C#: `ConfigurationManager.AppSettings[key]` (PVPGame statics, "DoubleEvent"); null when absent.
 pub fn app_setting(key: &str) -> Option<String> {
-    APP_SETTINGS.read().unwrap().as_ref().and_then(|s| s.get(key).cloned())
+    APP_SETTINGS.read().unwrap().as_ref().and_then(|s| s.get(&key.to_ascii_lowercase()).cloned())
 }

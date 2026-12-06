@@ -72,7 +72,7 @@ impl BallMgr {
     pub fn load_balls() -> NetDict<i32, &'static BallInfo> {
         let mut dictionary: NetDict<i32, &'static BallInfo> = NetDict::new();
         // C#: ProduceBussiness.GetAllBall() = SP_Ball_All
-        for r in super::read_proc(ddt_core::DbName::Player, "SP_Ball_All") {
+        for r in super::read_proc(super::bussiness::CROSS_DB, "SP_Ball_All") {
             let ball_info = BallInfo {
                 amount: r.i32("Amount"),
                 id: r.i32("ID"),
