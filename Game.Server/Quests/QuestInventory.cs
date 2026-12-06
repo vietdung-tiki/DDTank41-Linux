@@ -337,7 +337,6 @@ namespace Game.Server.Quests
                                 overdueItems.Add(item);
                             }
                         }
-                        bool fightPropUnlocked = false;
                         foreach (ItemInfo item in propBg)
                         {
                             if (item.TemplateID == 11408)
@@ -352,17 +351,7 @@ namespace Game.Server.Quests
                                 }
                                 continue;
                             }
-                            if (this.UnlockFightProp(item.TemplateID))
-                            {
-                                fightPropUnlocked = true;
-                            }
-                        }
-                        if (fightPropUnlocked)
-                        {
-                            // openFunction only changes the byte array: write it back to WeaklessGuildProgressStr,
-                            // which is what is saved and sent to the fight server, and tell the client now.
-                            m_player.UpdateWeaklessGuildProgress();
-                            m_player.Out.SendWeaklessGuildProgress(m_player.PlayerCharacter);
+                            this.UnlockFightProp(item.TemplateID);
                         }
                         foreach (ItemInfo item in farmBg)
                         {
@@ -701,56 +690,13 @@ namespace Game.Server.Quests
 
         private static bool IsFightPropUnlock(int templateId)
         {
-            return FightPropStep(templateId) != 0;
-        }
-
-        /// <summary>The prop bar step a quest reward unlocks (see UnlockFightProp); 0 for none.</summary>
-        private static Step FightPropStep(int templateId)
-        {
             switch (templateId)
             {
-                case 10001: return Step.PICK_TWO_TWENTY;
-                case 10003: return Step.POP_WIN;
-                case 10004: return Step.FIFTY_OPEN;
-                case 10005: return Step.FORTY_OPEN;
-                case 10006: return Step.THIRTY_OPEN;
-                case 10007: return Step.POP_TWO_TWENTY;
-                case 10008: return Step.GAIN_TEN_PERSENT;
-                case 10024: return Step.PICK_ONE;
-                case 10025: return Step.PLANE_OPEN;
-                default: return 0;
-            }
-        }
-
-        /// <summary>
-        /// At login: unlocks again the prop bar items of every finished quest that rewards them (no gifts). Until
-        /// 2026-12-06 finishing such a quest set the step in the byte array only, so it was never saved; this
-        /// repairs those players. The caller writes the array back to WeaklessGuildProgressStr.
-        /// </summary>
-        public void ReapplyFightPropUnlocks()
-        {
-            lock (this.m_lock)
-            {
-                foreach (QuestInfo quest in QuestMgr.GetAllQuests())
-                {
-                    if (quest.CanRepeat || !this.IsQuestFinish(quest.ID))
-                    {
-                        continue;
-                    }
-                    List<QuestAwardInfo> awards = QuestMgr.GetQuestGoods(quest);
-                    if (awards == null)
-                    {
-                        continue;
-                    }
-                    foreach (QuestAwardInfo award in awards)
-                    {
-                        Step step = FightPropStep(award.RewardItemID);
-                        if (step != 0)
-                        {
-                            m_player.PlayerCharacter.openFunction(step);
-                        }
-                    }
-                }
+                case 10001: case 10003: case 10004: case 10005: case 10006:
+                case 10007: case 10008: case 10024: case 10025:
+                    return true;
+                default:
+                    return false;
             }
         }
 
