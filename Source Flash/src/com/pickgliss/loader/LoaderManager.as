@@ -167,7 +167,9 @@ package com.pickgliss.loader
             param1.dispatchEvent(new LoaderEvent(LoaderEvent.COMPLETE,param1));
             return;
          }
-         var _loc3_:ByteArray = LoaderSavingManager.loadCachedFile(param1.url,true);
+         // Only loaders that can start from bytes: BaseLoader.loadFromBytes does nothing, a cache hit for any
+         // other loader (a byte loader of a file a DisplayLoader cached) would never complete.
+         var _loc3_:ByteArray = param1 is DisplayLoader || param1 is CompressTextLoader || param1 is TextLoader ? LoaderSavingManager.loadCachedFile(param1.url,true) : null;
          if(_loc3_)
          {
             param1.loadFromBytes(_loc3_);
@@ -260,22 +262,43 @@ package com.pickgliss.loader
       
       private static var _assetHashes:Object;
       
-      /** Content hashes of the /flash files, from <ASSET_HASHES> in config.xml (see Tank.Web/AssetHashes.cs). */
-      public static function setAssetHashes(param1:String, param2:XMLList) : void
+      private static var _requestBase:String;
+      
+      private static var _requestHashes:Object;
+      
+      /**
+       * Content hashes of the /flash files, from <ASSET_HASHES> in config.xml (see Tank.Web/AssetHashes.cs), and of
+       * the static /Request XML (<REQUEST_HASHES>, the templates loaded at login) when its base is given.
+       */
+      public static function setAssetHashes(param1:String, param2:XMLList, param3:String = null, param4:XMLList = null) : void
       {
-         var _loc3_:XML = null;
          _assetBase = param1 == null ? null : param1.toLowerCase();
-         _assetHashes = new Object();
-         for each(_loc3_ in param2)
+         _assetHashes = hashTable(param2);
+         if(param3 != null)
          {
-            _assetHashes[String(_loc3_.@p)] = String(_loc3_.@h);
+            _requestBase = param3.toLowerCase();
+            _requestHashes = hashTable(param4);
          }
       }
       
-      /** ?h=<content hash> for a file of the Flash site: the server lets browsers keep it for good. */
+      private static function hashTable(param1:XMLList) : Object
+      {
+         var _loc2_:XML = null;
+         var _loc3_:Object = new Object();
+         if(param1 != null)
+         {
+            for each(_loc2_ in param1)
+            {
+               _loc3_[String(_loc2_.@p)] = String(_loc2_.@h);
+            }
+         }
+         return _loc3_;
+      }
+      
+      /** ?h=<content hash> for a file of the Flash site (or a /Request XML): the server lets browsers keep it for good. */
       public static function assetHash(param1:String) : String
       {
-         if(_assetHashes == null || !_assetBase || param1 == null)
+         if(param1 == null)
          {
             return null;
          }
@@ -285,12 +308,17 @@ package com.pickgliss.loader
          {
             _loc2_ = _loc2_.substr(0,_loc3_);
          }
-         if(_loc2_.indexOf(_assetBase) != 0)
+         if(_assetHashes != null && _assetBase && _loc2_.indexOf(_assetBase) == 0)
          {
-            return null;
+            _loc2_ = _loc2_.substr(_assetBase.length);
+            return Boolean(_assetHashes.hasOwnProperty(_loc2_)) ? String(_assetHashes[_loc2_]) : null;
          }
-         _loc2_ = _loc2_.substr(_assetBase.length);
-         return Boolean(_assetHashes.hasOwnProperty(_loc2_)) ? String(_assetHashes[_loc2_]) : null;
+         if(_requestHashes != null && _requestBase && _loc2_.indexOf(_requestBase) == 0)
+         {
+            _loc2_ = _loc2_.substr(_requestBase.length);
+            return Boolean(_requestHashes.hasOwnProperty(_loc2_)) ? String(_requestHashes[_loc2_]) : null;
+         }
+         return null;
       }
       
       private function fixedVariablesURL(param1:String, param2:int, param3:URLVariables) : String

@@ -101,6 +101,9 @@ package
             ComponentSetting.LANGUAGE = this._config[0].LANGUAGE.@value;
             this._requestPath = this._config[0].REQUEST_PATH.@value;
             LayerManager.Instance.setup(StageReferance.stage);
+            // Content hashes before 2.png and xml.png are requested, so they load as ?h=<hash> too (cached for good,
+            // also by the Android AIR app) instead of ?lv=<version>; ConfigParaser sets them again later.
+            LoaderManager.setAssetHashes(this._config[0].FLASHSITE.@value,config..ASSET_HASHES.A,this._config[0].REQUEST_PATH.@value,config..REQUEST_HASHES.A);
             UIModuleLoader.Instance.setup(this._config[0].FLASHSITE.@value,this._config[0].BACKUP_FLASHSITE.@value);
             if(Boolean(param("user")))
             {

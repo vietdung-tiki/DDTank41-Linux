@@ -260,7 +260,14 @@ package ddt.data
          {
             if(LoaderManager.hasOwnProperty("setAssetHashes"))
             {
-               LoaderManager["setAssetHashes"](_loc4_.FLASHSITE,param1.ASSET_HASHES.A);
+               if(LoaderManager["setAssetHashes"].length >= 4)
+               {
+                  LoaderManager["setAssetHashes"](_loc4_.FLASHSITE,param1.ASSET_HASHES.A,_loc4_.REQUEST_PATH,param1.REQUEST_HASHES.A);
+               }
+               else
+               {
+                  LoaderManager["setAssetHashes"](_loc4_.FLASHSITE,param1.ASSET_HASHES.A);
+               }
             }
          }
          catch(e:Error)

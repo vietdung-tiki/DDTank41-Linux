@@ -1065,10 +1065,17 @@ package ddt.loader
       
       private function _setStageRightMouse() : void
       {
-         // No context menu in Adobe AIR on Android (customItems is null there).
+         // No context menu in Adobe AIR on Android (customItems is null there), and AIR on a desktop (adl, used to
+         // test the Android app) has no builtInItems: either stopped the loading queue at 13/13.
          if(ContextMenu.isSupported)
          {
-            LayerManager.Instance.getLayerByType(LayerManager.STAGE_BOTTOM_LAYER).contextMenu = this.creatRightMenu();
+            try
+            {
+               LayerManager.Instance.getLayerByType(LayerManager.STAGE_BOTTOM_LAYER).contextMenu = this.creatRightMenu();
+            }
+            catch(e:Error)
+            {
+            }
          }
          if(ExternalInterface.available && !DesktopManager.Instance.isDesktop)
          {

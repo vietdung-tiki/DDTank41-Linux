@@ -3,6 +3,7 @@ package com.pickgliss.loader
    import flash.events.Event;
    import flash.net.URLVariables;
    import flash.utils.ByteArray;
+   import flash.utils.setTimeout;
    
    public class CompressTextLoader extends BaseLoader
    {
@@ -25,9 +26,26 @@ package com.pickgliss.loader
          removeEvent();
          _loader.close();
          var _loc2_:ByteArray = _loader.data;
-         _loc2_.uncompress();
-         _loc2_.position = 0;
-         this._deComressedText = _loc2_.readUTFBytes(_loc2_.bytesAvailable);
+         // the Android AIR app keeps it when the URL has ?h= (a /Request template listed in config.xml)
+         LoaderSavingManager.keepHashed(_url,_loc2_);
+         this.analyzeBytes(_loc2_);
+      }
+      
+      /** From the AIR app's copy (LoaderManager.startLoad): no request at all. */
+      override public function loadFromBytes(param1:ByteArray) : void
+      {
+         super.loadFromBytes(param1);
+         var _loc2_:ByteArray = new ByteArray();
+         _loc2_.writeBytes(param1);
+         // after the caller's own listeners, as a download would be
+         setTimeout(this.analyzeBytes,1,_loc2_);
+      }
+      
+      private function analyzeBytes(param1:ByteArray) : void
+      {
+         param1.uncompress();
+         param1.position = 0;
+         this._deComressedText = param1.readUTFBytes(param1.bytesAvailable);
          if(analyzer)
          {
             analyzer.analyzeCompleteCall = fireCompleteEvent;
