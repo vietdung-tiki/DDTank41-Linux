@@ -318,7 +318,16 @@ namespace Game.Server.RingStation.Battle
         {
             lock (m_queueLock)
             {
-                m_queueTail = m_queueTail.ContinueWith(_ => AsynProcessPacket(pkg), System.Threading.Tasks.TaskScheduler.Default);
+                m_queueTail = m_queueTail.ContinueWith(_ =>
+                {
+                    // a slow handler holds every later packet (the bots' GAME_LOAD too): make it visible
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    AsynProcessPacket(pkg);
+                    if (watch.ElapsedMilliseconds > 2000)
+                    {
+                        Console.WriteLine("RingStation: packet {0} took {1}ms, the packets after it waited", pkg.Code, watch.ElapsedMilliseconds);
+                    }
+                }, System.Threading.Tasks.TaskScheduler.Default);
             }
         }
 

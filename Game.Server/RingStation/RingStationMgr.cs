@@ -1102,7 +1102,7 @@ namespace Game.Server.RingStation
             {
                 VirtualGamePlayer rp = new VirtualGamePlayer
                 {
-                    NickName = _names[rand.Next(_names.Length)] + npcId + x,
+                    NickName = _names[rand.Next(_names.Length)] + Math.Abs(npcId) + x,
                     GP = player.PlayerCharacter.GP > MaxValue ? MaxValue : Convert.ToInt32(player.PlayerCharacter.GP),
                     Grade = player.PlayerCharacter.Grade,
                     Attack = player.PlayerCharacter.Attack, // full Attack: Attack/10 is part of the turn delay

@@ -223,18 +223,7 @@ namespace Fighting.Server.Rooms
                     }
                     else if (red.startWithNpc && !red.isAutoBot)
                     {
-                        bool flag = false;
-                        foreach (ProxyRoom proxyRoom_1_2 in waitMatchRoomUnsafe)
-                        {
-                            if (proxyRoom_1_2 != red && proxyRoom_1_2.PlayerCount == red.WantedBotCount && !proxyRoom_1_2.IsPlaying && proxyRoom_1_2.isAutoBot && red.NpcId == proxyRoom_1_2.NpcId)
-                            {
-                                flag = true;
-                                Console.WriteLine("Start fight with AutoBot No.{0}. RoomType: {1}, GameType: {2}", red.NpcId, red.RoomType, red.GameType);
-                                StartMatchGame(red, proxyRoom_1_2);
-                                break;
-                            }
-                        }
-                        if (!flag)
+                        if (!TryStartWithBotsUnsafe(red, waitMatchRoomUnsafe))
                         {
                             red.PickUpNPCTotal++;
                             Console.WriteLine("Fight with AutoBot No.{0} - Step: {1} is error no room", red.NpcId, red.PickUpNPCTotal);
@@ -330,6 +319,12 @@ namespace Fighting.Server.Rooms
 
         private static void StartMatchGame(ProxyRoom proxyRoom_0, ProxyRoom proxyRoom_1)
         {
+            StartMatchGame(proxyRoom_0, null, proxyRoom_1);
+        }
+
+        /// <summary><paramref name="allies"/>: an AutoBot room whose bots join <paramref name="proxyRoom_0"/>'s side, or null.</summary>
+        private static void StartMatchGame(ProxyRoom proxyRoom_0, ProxyRoom allies, ProxyRoom proxyRoom_1)
+        {
             int mapIndex = MapMgr.GetMapIndex(0, 0, serverId);
             eGameType gameType = eGameType.Free;
             eRoomType roomType = eRoomType.Match;
@@ -337,16 +332,54 @@ namespace Fighting.Server.Rooms
             {
                 gameType = proxyRoom_0.GameType;
             }
-            BaseGame game = GameMgr.StartBattleGame(proxyRoom_0.GetPlayers(), proxyRoom_0, proxyRoom_1.GetPlayers(), proxyRoom_1, mapIndex, roomType, gameType, 2);
+            List<IGamePlayer> red = proxyRoom_0.GetPlayers();
+            if (allies != null)
+            {
+                red.AddRange(allies.GetPlayers());
+            }
+            BaseGame game = GameMgr.StartBattleGame(red, proxyRoom_0, allies, proxyRoom_1.GetPlayers(), proxyRoom_1, mapIndex, roomType, gameType, 2);
             if (game != null)
             {
                 proxyRoom_1.StartGame(game);
+                allies?.StartGame(game);
                 proxyRoom_0.StartGame(game);
                 if (game.GameType == eGameType.Guild)
                 {
                     proxyRoom_0.Client.SendConsortiaAlly(proxyRoom_0.GetPlayers()[0].PlayerCharacter.ConsortiaID, proxyRoom_1.GetPlayers()[0].PlayerCharacter.ConsortiaID, game.Id);
                 }
             }
+        }
+
+        /// <summary>
+        /// Starts <paramref name="red"/> (waiting for its requested AutoBot rooms) once they are all there: the enemy
+        /// bots (NpcId, WantedBotCount players) and, when asked for, the ally bots (AllyNpcId, AllyBotCount players).
+        /// </summary>
+        private static bool TryStartWithBotsUnsafe(ProxyRoom red, IEnumerable<ProxyRoom> rooms)
+        {
+            ProxyRoom enemies = null;
+            ProxyRoom allies = null;
+            foreach (ProxyRoom bot in rooms)
+            {
+                if (bot == red || !bot.isAutoBot || bot.IsPlaying || bot.Game != null)
+                {
+                    continue;
+                }
+                if (enemies == null && bot.NpcId == red.NpcId && bot.PlayerCount == red.WantedBotCount)
+                {
+                    enemies = bot;
+                }
+                else if (allies == null && red.AllyBotCount > 0 && bot.NpcId == red.AllyNpcId && bot.PlayerCount == red.AllyBotCount)
+                {
+                    allies = bot;
+                }
+            }
+            if (enemies == null || (red.AllyBotCount > 0 && allies == null))
+            {
+                return false;
+            }
+            Console.WriteLine("Start fight with AutoBot No.{0}{3}. RoomType: {1}, GameType: {2}", red.NpcId, red.RoomType, red.GameType, allies != null ? " and " + red.AllyBotCount + " ally bots" : "");
+            StartMatchGame(red, allies, enemies);
+            return true;
         }
 
         public static void StartWithNpcUnsafe(ProxyRoom room)
@@ -368,12 +401,16 @@ namespace Fighting.Server.Rooms
             return !room.startWithNpc && !room.isAutoBot && !room.IsCrossZone && room.RoomType == eRoomType.Match && room.NpcId > 0 && room.GameType != eGameType.Guild;
         }
 
-        /// <summary>Asks the game server to create an AutoBot room for <paramref name="red"/> to fight.</summary>
+        /// <summary>Asks the game server to create an AutoBot room for <paramref name="red"/> to fight (and one of its ally bots).</summary>
         private static void RequestAutoBotUnsafe(ProxyRoom red)
         {
             red.startWithNpc = true;
             red.Client.SendBeginFightNpc(red.selfId, (int)red.RoomType, (int)red.GameType, red.NpcId, red.WantedBotCount);
-            Console.WriteLine("Call AutoBot No.{0}", red.NpcId);
+            if (red.AllyBotCount > 0)
+            {
+                red.Client.SendBeginFightNpc(red.selfId, (int)red.RoomType, (int)red.GameType, red.AllyNpcId, red.AllyBotCount);
+            }
+            Console.WriteLine("Call AutoBot No.{0}{1}", red.NpcId, red.AllyBotCount > 0 ? " with " + red.AllyBotCount + " ally bots" : "");
         }
 
         /// <summary>With AutoBotWaitSeconds = 0, a room that starts searching gets its bot requested immediately.</summary>
@@ -400,13 +437,16 @@ namespace Fighting.Server.Rooms
         /// </summary>
         public static void StartBotWithWaitingRoomUnsafe(ProxyRoom bot)
         {
-            foreach (ProxyRoom red in GetWaitMatchRoomUnsafe())
+            List<ProxyRoom> waiting = GetWaitMatchRoomUnsafe();
+            foreach (ProxyRoom red in waiting)
             {
-                if (red != bot && !red.isAutoBot && red.startWithNpc && !red.IsPlaying && red.NpcId == bot.NpcId && red.WantedBotCount == bot.PlayerCount)
+                if (red != bot && !red.isAutoBot && red.startWithNpc && !red.IsPlaying && (red.NpcId == bot.NpcId || (red.AllyBotCount > 0 && red.AllyNpcId == bot.NpcId)))
                 {
-                    Console.WriteLine("Start fight with AutoBot No.{0}. RoomType: {1}, GameType: {2}", red.NpcId, red.RoomType, red.GameType);
-                    StartMatchGame(red, bot);
-                    return;
+                    // the other bot room (enemies or allies) may not be there yet: then its own arrival starts it
+                    if (TryStartWithBotsUnsafe(red, waiting))
+                    {
+                        return;
+                    }
                 }
             }
         }

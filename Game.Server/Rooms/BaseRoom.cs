@@ -62,6 +62,12 @@ namespace Game.Server.Rooms
         /// </summary>
         public int BotCount;
 
+        /// <summary>
+        /// Bots on the room's own side in a match (the room's "Đồng đội: N bot" button, sent with GAME_START after
+        /// BotCount). Sent to the fight server packed into BotCount, see FightServerConnector.SendAddRoom.
+        /// </summary>
+        public int AllyBotCount;
+
         public bool isWithinLeageTime;
 
         public bool isOpenBoss;
