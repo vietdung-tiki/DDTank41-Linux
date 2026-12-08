@@ -109,9 +109,31 @@ impl AssetHashes {
 
     /// <ASSET_HASHES> for config.xml: every file except config.xml and *.bak, paths lower-cased.
     pub fn config_element(&self) -> String {
-        let mut xml = String::from("<ASSET_HASHES>\n");
         let mut files = Vec::new();
         walk(&self.root, &mut files);
+        self.element("ASSET_HASHES", files)
+    }
+
+    /// <REQUEST_HASHES> for config.xml: the *.xml directly under the root (C#: ConfigElement("REQUEST_HASHES",
+    /// "*.xml", TopDirectoryOnly); the pattern is case-sensitive on Linux).
+    pub fn top_xml_element(&self, name: &str) -> String {
+        let mut files = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&self.root) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if !p.is_dir() && p.file_name().map_or(false, |n| n.to_string_lossy().ends_with(".xml")) {
+                    files.push(p);
+                }
+            }
+        }
+        self.element(name, files)
+    }
+
+    /// C# AssetHashes.ConfigElement(name, ...): files that differ only by case give one lower-cased path and are
+    /// left out (the listed hash could be the other file's); the rest in enumeration order.
+    fn element(&self, name: &str, files: Vec<PathBuf>) -> String {
+        let mut order: Vec<String> = Vec::new();
+        let mut hashes: HashMap<String, Option<String>> = HashMap::new();
         for path in files {
             let rel = match path.strip_prefix(&self.root) {
                 Ok(r) => r.to_string_lossy().replace('\\', "/").to_lowercase(),
@@ -120,11 +142,22 @@ impl AssetHashes {
             if rel == "config.xml" || rel.ends_with(".bak") {
                 continue;
             }
-            if let Some(h) = self.get(&path) {
+            match hashes.get_mut(&rel) {
+                Some(h) => *h = None,
+                None => {
+                    // Get(path) of an unreadable file is null in C# too: the entry is then skipped
+                    hashes.insert(rel.clone(), self.get(&path));
+                    order.push(rel);
+                }
+            }
+        }
+        let mut xml = format!("<{}>\n", name);
+        for rel in order {
+            if let Some(Some(h)) = hashes.get(&rel) {
                 xml.push_str(&format!("<A p=\"{}\" h=\"{}\"/>\n", security_escape(&rel), h));
             }
         }
-        xml.push_str("</ASSET_HASHES>\n");
+        xml.push_str(&format!("</{}>\n", name));
         xml
     }
 }

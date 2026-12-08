@@ -127,9 +127,10 @@ pub fn find_game(id: i32) -> Option<Rc<BaseGame>> {
     with(|s| s.m_games.get(&id).cloned())
 }
 
-/// C#: GameMgr.cs:199
+/// C#: GameMgr.cs StartBattleGame(red, roomRed, roomRedAllies, blue, roomBlue, ...): `room_red_allies` (an AutoBot
+/// room, or None) plays on the red side; its players are in `red`. The C# overload without it passes null.
 #[allow(clippy::too_many_arguments)]
-pub fn start_battle_game(red: &[Rc<dyn GamePlayer>], room_red: &Rc<ProxyRoom>, blue: &[Rc<dyn GamePlayer>], room_blue: &Rc<ProxyRoom>, map_index: i32, room_type: ERoomType, game_type: EGameType, time_type: i32) -> Option<Rc<BaseGame>> {
+pub fn start_battle_game(red: &[Rc<dyn GamePlayer>], room_red: &Rc<ProxyRoom>, room_red_allies: Option<&Rc<ProxyRoom>>, blue: &[Rc<dyn GamePlayer>], room_blue: &Rc<ProxyRoom>, map_index: i32, room_type: ERoomType, game_type: EGameType, time_type: i32) -> Option<Rc<BaseGame>> {
     let r = game_logic::try_catch(|| {
         let server_id = with(|s| s.m_server_id);
         let map = MapMgr::clone_map(MapMgr::get_map_index(map_index, room_type.0 as u8, server_id))?;
@@ -140,7 +141,8 @@ pub fn start_battle_game(red: &[Rc<dyn GamePlayer>], room_red: &Rc<ProxyRoom>, b
         });
         let rr: Rc<dyn BattleRoom> = room_red.clone();
         let rb: Rc<dyn BattleRoom> = room_blue.clone();
-        let game = new_battle_game(id, red, rr, blue, rb, map, room_type, game_type, time_type);
+        let ra: Option<Rc<dyn BattleRoom>> = room_red_allies.map(|a| a.clone() as Rc<dyn BattleRoom>);
+        let game = new_battle_game(id, red, rr, ra, blue, rb, map, room_type, game_type, time_type);
         with(|s| {
             // Dictionary.Add throws on a duplicate key
             if !s.m_games.try_add(game.id(), game.clone()) {

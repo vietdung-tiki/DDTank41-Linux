@@ -78,6 +78,8 @@ pub struct App {
     pub sessions: Arc<SessionStore>,
     pub registry: Registry,
     pub assets: AssetHashes,
+    /// hashes of the Tank.Request templates: <REQUEST_HASHES> in config.xml
+    pub request_hashes: AssetHashes,
     pub lang: Language,
     /// Tank.Request PlayerManager: one-time game passwords registered by CreateLogin.aspx.
     pub players: LoginTable,

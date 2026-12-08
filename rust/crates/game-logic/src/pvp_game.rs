@@ -782,9 +782,10 @@ impl BaseGame {
     pub fn start_loading(&self) {
         if self.game_state() == EGameState::Prepared {
             self.clear_wait_timer();
-            self.send_start_loading(60);
+            // 20 s to load (was 60), as in C#
+            self.send_start_loading(20);
             self.vane_loading();
-            let a: Rc<dyn IAction> = crate::actions::wait_player_loading_action::WaitPlayerLoadingAction::new(&self.me(), 61000);
+            let a: Rc<dyn IAction> = crate::actions::wait_player_loading_action::WaitPlayerLoadingAction::new(&self.me(), 21000);
             self.add_action(&a);
             self.game_state.set(EGameState::Loading);
         }

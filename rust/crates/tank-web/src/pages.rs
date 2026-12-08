@@ -29,7 +29,9 @@ pub async fn config_xml(app: &App) -> Resp {
     let re = regex::Regex::new("<SITE value=\"[^\"]*\"").unwrap();
     xml = re.replace_all(&xml, format!("<SITE value=\"{base}/resource/\"").as_str()).into_owned();
     if let Some(end) = xml.find("</config>") {
-        xml.insert_str(end, &app.assets.config_element());
+        // the templates loaded at login too (?h= on /Request/*.xml), so the Android app keeps them
+        let hashes = app.assets.config_element() + &app.request_hashes.top_xml_element("REQUEST_HASHES");
+        xml.insert_str(end, &hashes);
     }
     Resp::typed("text/xml; charset=utf-8", xml).header("Cache-Control", "no-cache")
 }

@@ -62,6 +62,7 @@ async fn main() -> anyhow::Result<()> {
         db: Db::new(&settings)?,
         lang: legacy::Language::load(&lang_path),
         assets: statics::AssetHashes::new(&web.flash_root),
+        request_hashes: statics::AssetHashes::new(&web.request_root),
         players: legacy::LoginTable::new(timeout),
         loading: legacy::LoginTable::new(timeout),
         sessions: Arc::new(session::SessionStore::default()),

@@ -257,21 +257,7 @@ fn pick_up_rooms(_long_2: i64) {
             if red.pick_up_count.get() >= auto_bot_wait_ticks() && can_request_auto_bot(red) {
                 request_auto_bot_unsafe(red);
             } else if red.start_with_npc.get() && !red.is_auto_bot() {
-                let mut flag = false;
-                for proxy_room_1_2 in wait_match_room_unsafe.iter() {
-                    if !Rc::ptr_eq(proxy_room_1_2, red)
-                        && proxy_room_1_2.player_count.get() == red.wanted_bot_count()
-                        && !proxy_room_1_2.is_playing.get()
-                        && proxy_room_1_2.is_auto_bot()
-                        && red.npc_id() == proxy_room_1_2.npc_id()
-                    {
-                        flag = true;
-                        console_line(&format!("Start fight with AutoBot No.{}. RoomType: {}, GameType: {}", red.npc_id(), red.room_type.get().0, red.game_type.get().0));
-                        start_match_game(red, proxy_room_1_2);
-                        break;
-                    }
-                }
-                if !flag {
+                if !try_start_with_bots_unsafe(red, &wait_match_room_unsafe) {
                     red.pick_up_npc_total.set(red.pick_up_npc_total.get() + 1);
                     console_line(&format!("Fight with AutoBot No.{} - Step: {} is error no room", red.npc_id(), red.pick_up_npc_total.get()));
                     if red.pick_up_npc_total.get() > 3 {
@@ -338,8 +324,14 @@ fn clear_auto_bot_rooms() {
     }
 }
 
-/// C#: ProxyRoomMgr.cs:331
+/// C#: ProxyRoomMgr.cs StartMatchGame(proxyRoom_0, proxyRoom_1) = StartMatchGame(proxyRoom_0, null, proxyRoom_1)
 fn start_match_game(proxy_room_0: &Rc<ProxyRoom>, proxy_room_1: &Rc<ProxyRoom>) {
+    start_match_game_with(proxy_room_0, None, proxy_room_1);
+}
+
+/// C#: ProxyRoomMgr.cs StartMatchGame(proxyRoom_0, allies, proxyRoom_1): `allies` is an AutoBot room whose bots join
+/// proxyRoom_0's side, or None.
+fn start_match_game_with(proxy_room_0: &Rc<ProxyRoom>, allies: Option<&Rc<ProxyRoom>>, proxy_room_1: &Rc<ProxyRoom>) {
     let server_id = with(|s| s.server_id);
     let map_index = MapMgr::get_map_index(0, 0, server_id);
     let mut game_type = EGameType::Free;
@@ -347,9 +339,16 @@ fn start_match_game(proxy_room_0: &Rc<ProxyRoom>, proxy_room_1: &Rc<ProxyRoom>) 
     if proxy_room_0.game_type.get() == proxy_room_1.game_type.get() {
         game_type = proxy_room_0.game_type.get();
     }
-    let game = game_mgr::start_battle_game(&proxy_room_0.get_players(), proxy_room_0, &proxy_room_1.get_players(), proxy_room_1, map_index, room_type, game_type, 2);
+    let mut red = proxy_room_0.get_players();
+    if let Some(a) = allies {
+        red.extend(a.get_players());
+    }
+    let game = game_mgr::start_battle_game(&red, proxy_room_0, allies, &proxy_room_1.get_players(), proxy_room_1, map_index, room_type, game_type, 2);
     if let Some(game) = game {
         proxy_room_1.start_game(&game);
+        if let Some(a) = allies {
+            a.start_game(&game);
+        }
         proxy_room_0.start_game(&game);
         if game.game_type() == EGameType::Guild {
             let c1 = proxy_room_0.get_players()[0].player_character().consortia_id.get();
@@ -357,6 +356,32 @@ fn start_match_game(proxy_room_0: &Rc<ProxyRoom>, proxy_room_1: &Rc<ProxyRoom>) 
             proxy_room_0.client().send_consortia_ally(c1, c2, game.id());
         }
     }
+}
+
+/// C#: ProxyRoomMgr.cs TryStartWithBotsUnsafe: starts `red` (waiting for its requested AutoBot rooms) once they are
+/// all there: the enemy bots (NpcId, WantedBotCount players) and, when asked for, the ally bots (AllyNpcId,
+/// AllyBotCount players).
+fn try_start_with_bots_unsafe(red: &Rc<ProxyRoom>, rooms: &[Rc<ProxyRoom>]) -> bool {
+    let mut enemies: Option<&Rc<ProxyRoom>> = None;
+    let mut allies: Option<&Rc<ProxyRoom>> = None;
+    for bot in rooms.iter() {
+        if Rc::ptr_eq(bot, red) || !bot.is_auto_bot() || bot.is_playing.get() || bot.game().is_some() {
+            continue;
+        }
+        if enemies.is_none() && bot.npc_id() == red.npc_id() && bot.player_count.get() == red.wanted_bot_count() {
+            enemies = Some(bot);
+        } else if allies.is_none() && red.ally_bot_count.get() > 0 && bot.npc_id() == red.ally_npc_id() && bot.player_count.get() == red.ally_bot_count.get() {
+            allies = Some(bot);
+        }
+    }
+    let enemies = match enemies {
+        Some(e) if !(red.ally_bot_count.get() > 0 && allies.is_none()) => e,
+        _ => return false,
+    };
+    let with_allies = if allies.is_some() { format!(" and {} ally bots", red.ally_bot_count.get()) } else { String::new() };
+    console_line(&format!("Start fight with AutoBot No.{}{}. RoomType: {}, GameType: {}", red.npc_id(), with_allies, red.room_type.get().0, red.game_type.get().0));
+    start_match_game_with(red, allies, enemies);
+    true
 }
 
 /// C#: ProxyRoomMgr.cs:352
@@ -382,7 +407,11 @@ fn can_request_auto_bot(room: &ProxyRoom) -> bool {
 fn request_auto_bot_unsafe(red: &ProxyRoom) {
     red.start_with_npc.set(true);
     red.client().send_begin_fight_npc(red.self_id.get(), red.room_type.get().0, red.game_type.get().0, red.npc_id(), red.wanted_bot_count());
-    console_line(&format!("Call AutoBot No.{}", red.npc_id()));
+    if red.ally_bot_count.get() > 0 {
+        red.client().send_begin_fight_npc(red.self_id.get(), red.room_type.get().0, red.game_type.get().0, red.ally_npc_id(), red.ally_bot_count.get());
+    }
+    let with_allies = if red.ally_bot_count.get() > 0 { format!(" with {} ally bots", red.ally_bot_count.get()) } else { String::new() };
+    console_line(&format!("Call AutoBot No.{}{}", red.npc_id(), with_allies));
 }
 
 /// C#: ProxyRoomMgr.cs:380
@@ -394,11 +423,13 @@ pub fn request_auto_bot_if_no_wait_unsafe(room: &ProxyRoom) {
 
 /// C#: ProxyRoomMgr.cs:401
 pub fn start_bot_with_waiting_room_unsafe(bot: &Rc<ProxyRoom>) {
-    for red in get_wait_match_room_unsafe().iter() {
-        if !Rc::ptr_eq(red, bot) && !red.is_auto_bot() && red.start_with_npc.get() && !red.is_playing.get() && red.npc_id() == bot.npc_id() && red.wanted_bot_count() == bot.player_count.get() {
-            console_line(&format!("Start fight with AutoBot No.{}. RoomType: {}, GameType: {}", red.npc_id(), red.room_type.get().0, red.game_type.get().0));
-            start_match_game(red, bot);
-            return;
+    let waiting = get_wait_match_room_unsafe();
+    for red in waiting.iter() {
+        if !Rc::ptr_eq(red, bot) && !red.is_auto_bot() && red.start_with_npc.get() && !red.is_playing.get() && (red.npc_id() == bot.npc_id() || (red.ally_bot_count.get() > 0 && red.ally_npc_id() == bot.npc_id())) {
+            // the other bot room (enemies or allies) may not be there yet: then its own arrival starts it
+            if try_start_with_bots_unsafe(red, &waiting) {
+                return;
+            }
         }
     }
 }

@@ -447,7 +447,9 @@ impl ServerClient {
         room.self_id.set(num22);
         room.avg_level.set(num21);
         room.start_with_npc.set(pick_up_with_npc);
-        room.bot_count.set(bot_count);
+        // Game.Server packs the enemy bots in the low byte and the ally bots (on the room's side) in the next one
+        room.bot_count.set(bot_count & 0xFF);
+        room.ally_bot_count.set(((bot_count >> 8) & 0xFF).min(0i32.max(4 - room.player_count.get())));
         room.room_type.set(ERoomType(num18));
         room.game_type.set(EGameType(num19));
         room.is_cross_zone.set(flag);

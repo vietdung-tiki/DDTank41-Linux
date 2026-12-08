@@ -42,6 +42,8 @@ pub struct ProxyRoom {
     pub player_count: Cell<i32>,
     /// C#: 102 `BotCount`
     pub bot_count: Cell<i32>,
+    /// C#: ProxyRoom.AllyBotCount -- bots asked to play on this room's side (0 = none)
+    pub ally_bot_count: Cell<i32>,
 }
 
 impl ProxyRoom {
@@ -84,6 +86,7 @@ impl ProxyRoom {
             fight_power: Cell::new(0),
             m_game: RefCell::new(None),
             bot_count: Cell::new(0),
+            ally_bot_count: Cell::new(0),
         });
         // C#: `if (GameType == eGameType.EliteGameScore) GetEliteGameType();` -- GameType is still
         // its default (Free) inside the constructor, so this never runs.
@@ -133,13 +136,17 @@ impl ProxyRoom {
     pub fn zone_id(&self) -> i32 {
         self.m_zone_id
     }
-    /// C#: ProxyRoom.cs:105 `WantedBotCount`
+    /// C#: ProxyRoom.cs `WantedBotCount`: by default one bot per player of its side (players + ally bots), at most 4
     pub fn wanted_bot_count(&self) -> i32 {
         if self.bot_count.get() > 0 {
             self.bot_count.get()
         } else {
-            self.player_count.get()
+            (self.player_count.get() + self.ally_bot_count.get()).min(4)
         }
+    }
+    /// C#: ProxyRoom.cs `AllyNpcId`: NpcId of the AutoBot room asked for as this room's allies
+    pub fn ally_npc_id(&self) -> i32 {
+        -self.npc_id()
     }
     /// C#: ProxyRoom.cs:107 `Game`
     pub fn game(&self) -> Option<Rc<BaseGame>> {
@@ -219,7 +226,7 @@ impl BattleRoom for ProxyRoom {
     fn send_to_all(&self, pkg: &mut Packet, except: Option<&Rc<dyn GamePlayer>>) {
         ProxyRoom::send_to_all(self, pkg, except)
     }
-    fn remove_player(&self, gp: &Rc<dyn GamePlayer>) {
-        ProxyRoom::remove_player(self, gp);
+    fn remove_player(&self, gp: &Rc<dyn GamePlayer>) -> bool {
+        ProxyRoom::remove_player(self, gp)
     }
 }

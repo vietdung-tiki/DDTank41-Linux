@@ -250,10 +250,13 @@ async fn handle(app: Arc<App>, peer: SocketAddr, req: Request<Body>) -> Resp {
                 }
             }
         }
+        // /Request: like /flash (the server rewrites the templates, e.g. daily rankings), revalidated unless ?h= is current.
         if let Some(rel) = rel_of("/Request") {
             if let Some(file) = statics::resolve(&app.web.request_root, &rel) {
                 if let Some(r) = serve_file(&file, false, req.headers()).await {
-                    return r.header("Cache-Control", "no-cache");
+                    let h = query_h.as_deref().map(|h| if h.len() > 12 { &h[..12] } else { h }).unwrap_or("");
+                    let current = !h.is_empty() && app.assets.get(&file).as_deref() == Some(h);
+                    return r.header("Cache-Control", if current { statics::IMMUTABLE } else { "no-cache" });
                 }
             }
         }
