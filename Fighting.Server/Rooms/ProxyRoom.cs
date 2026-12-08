@@ -101,8 +101,12 @@ namespace Fighting.Server.Rooms
         /// <summary>Bots the host asked to fight (0 = as many as the room's players).</summary>
         public int BotCount;
 
-        /// <summary>The size of the AutoBot room this room fights.</summary>
-        public int WantedBotCount => BotCount > 0 ? BotCount : PlayerCount;
+        /// <summary>Bots asked to play on this room's side (0 = none).</summary>
+        public int AllyBotCount;
+        /// <summary>The size of the AutoBot room this room fights: by default one bot per player of its side.</summary>
+        public int WantedBotCount => BotCount > 0 ? BotCount : System.Math.Min(PlayerCount + AllyBotCount, 4);
+        /// <summary>NpcId of the AutoBot room asked for as this room's allies (the enemy one has NpcId).</summary>
+        public int AllyNpcId => -NpcId;
 
         public BaseGame Game=> m_game;
 

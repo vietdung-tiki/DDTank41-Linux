@@ -198,6 +198,12 @@ namespace Fighting.Server.Games
 
         public static BattleGame StartBattleGame(List<IGamePlayer> red, ProxyRoom roomRed, List<IGamePlayer> blue, ProxyRoom roomBlue, int mapIndex, eRoomType roomType, eGameType gameType, int timeType)
         {
+			return StartBattleGame(red, roomRed, null, blue, roomBlue, mapIndex, roomType, gameType, timeType);
+        }
+
+        /// <summary>A battle where <paramref name="roomRedAllies"/> (an AutoBot room, or null) plays on the red side; its players are in <paramref name="red"/>.</summary>
+        public static BattleGame StartBattleGame(List<IGamePlayer> red, ProxyRoom roomRed, ProxyRoom roomRedAllies, List<IGamePlayer> blue, ProxyRoom roomBlue, int mapIndex, eRoomType roomType, eGameType gameType, int timeType)
+        {
 			try
 			{
 				Map map = MapMgr.CloneMap(MapMgr.GetMapIndex(mapIndex, (byte)roomType, m_serverId));
@@ -205,7 +211,7 @@ namespace Fighting.Server.Games
 				{
 					return null;
 				}
-				BattleGame game = new BattleGame(m_gameId++, red, roomRed, blue, roomBlue, map, roomType, gameType, timeType);
+				BattleGame game = new BattleGame(m_gameId++, red, roomRed, roomRedAllies, blue, roomBlue, map, roomType, gameType, timeType);
 				lock (m_games)
 				{
 					m_games.Add(game.Id, game);

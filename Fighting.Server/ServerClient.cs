@@ -367,7 +367,9 @@ namespace Fighting.Server
 			room.selfId = num22;
 			room.AvgLevel = num21;
 			room.startWithNpc = pickUpWithNPC;
-			room.BotCount = botCount;
+			// Game.Server packs the enemy bots in the low byte and the ally bots (on the room's side) in the next one
+			room.BotCount = botCount & 0xFF;
+			room.AllyBotCount = Math.Min((botCount >> 8) & 0xFF, Math.Max(0, 4 - room.PlayerCount));
 			room.RoomType = (eRoomType)num18;
 			room.GameType = (eGameType)num19;
 			room.IsCrossZone = flag;

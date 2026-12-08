@@ -645,7 +645,8 @@ namespace Game.Server.Battle
             gSPacketIn.WriteBoolean(room.StartWithNpc);
             gSPacketIn.WriteBoolean(val: false);
             gSPacketIn.WriteBoolean(room.isCrosszone);
-            gSPacketIn.WriteInt(room.BotCount);
+            // enemy bots in the low byte, ally bots in the next one (Fighting.Server ServerClient unpacks them)
+            gSPacketIn.WriteInt(room.BotCount | (room.AllyBotCount << 8));
             List<GamePlayer> players = room.GetPlayers();
             gSPacketIn.WriteInt(players.Count);
             foreach (GamePlayer item in players)

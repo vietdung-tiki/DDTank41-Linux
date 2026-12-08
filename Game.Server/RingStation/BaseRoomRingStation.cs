@@ -69,12 +69,27 @@ namespace Game.Server.RingStation
             }
         }
 
+        /// <summary>Packets the bots send before the fight server told this room its game (66).</summary>
+        private readonly List<GSPacketIn> m_early = new List<GSPacketIn>();
+
+        /// <summary>
+        /// The fight server starts loading (GAME_LOAD) before it sends this room its game (66), and the bots
+        /// answer GAME_LOAD at once: an answer sent while m_game is still null is kept and sent by StartGame,
+        /// or the bot stays at loading 0 and the match ends with no damage.
+        /// </summary>
         internal void SendTCP(GSPacketIn pkg)
         {
-            if (m_game != null)
+            AbstractGame game;
+            lock (m_early)
             {
-                BattleServer.Server.SendToGame(m_game.Id, pkg);
+                game = m_game;
+                if (game == null)
+                {
+                    m_early.Add(pkg);
+                    return;
+                }
             }
+            BattleServer.Server.SendToGame(game.Id, pkg);
         }
 
         Timer addrom = new Timer();
@@ -103,7 +118,17 @@ namespace Game.Server.RingStation
 
         public void StartGame(AbstractGame game)
         {
-            m_game = game;
+            List<GSPacketIn> early;
+            lock (m_early)
+            {
+                m_game = game;
+                early = new List<GSPacketIn>(m_early);
+                m_early.Clear();
+            }
+            foreach (GSPacketIn pkg in early)
+            {
+                BattleServer.Server.SendToGame(game.Id, pkg);
+            }
         }
 
         public bool IsPlaying { get; set; }

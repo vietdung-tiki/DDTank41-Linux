@@ -6,6 +6,7 @@ package com.pickgliss.loader
    import flash.events.NetStatusEvent;
    import flash.net.SharedObject;
    import flash.net.SharedObjectFlushStatus;
+   import flash.system.ApplicationDomain;
    import flash.utils.ByteArray;
    import flash.utils.Timer;
    import flash.utils.getTimer;
@@ -42,6 +43,10 @@ package com.pickgliss.loader
       private static var _shape:Shape = new Shape();
       
       private static var _retryCount:int = 0;
+      
+      private static var _airCache:Object;
+      
+      private static var _airChecked:Boolean;
        
       
       public function LoaderSavingManager()
@@ -61,6 +66,11 @@ package com.pickgliss.loader
       
       public static function get cacheAble() : Boolean
       {
+         // The Android AIR app keeps the files (airCache): no "allow Flash Player storage" window in the hall.
+         if(airCache)
+         {
+            return true;
+         }
          return _cacheFile;
       }
       
@@ -280,12 +290,48 @@ package com.pickgliss.loader
          return false;
       }
       
+      /** air.AssetCache of the Android AIR app (VD/ddtank-android/air), which loads this client into a child domain
+       *  of its own: files loaded as ?h=<content hash> are kept on the phone and read back on the next login. */
+      private static function get airCache() : Object
+      {
+         if(!_airChecked)
+         {
+            _airChecked = true;
+            try
+            {
+               if(ApplicationDomain.currentDomain.hasDefinition("air.AssetCache"))
+               {
+                  _airCache = ApplicationDomain.currentDomain.getDefinition("air.AssetCache");
+               }
+            }
+            catch(e:Error)
+            {
+               _airCache = null;
+            }
+         }
+         return _airCache;
+      }
+      
       public static function loadCachedFile(param1:String, param2:Boolean) : ByteArray
       {
          var _loc3_:String = null;
          var _loc4_:int = 0;
          var _loc5_:ByteArray = null;
          var _loc6_:SharedObject = null;
+         if(airCache)
+         {
+            try
+            {
+               _loc5_ = airCache.read(param1);
+            }
+            catch(e:Error)
+            {
+               _loc5_ = null;
+            }
+            // The app's copy or nothing: the SharedObject copies below are kept by path, without the hash, and
+            // would hand back an old 2.png or UI module after the server updated it.
+            return _loc5_;
+         }
          if(_files)
          {
             _loc3_ = getPath(param1);
@@ -317,9 +363,47 @@ package com.pickgliss.loader
          return null;
       }
       
+      /** keepHashed for a text download (TextLoader). */
+      public static function keepHashedText(param1:String, param2:String) : void
+      {
+         if(airCache && param2 != null)
+         {
+            var _loc3_:ByteArray = new ByteArray();
+            _loc3_.writeUTFBytes(param2);
+            keepHashed(param1,_loc3_);
+         }
+      }
+      
+      /** Keeps a file only in the Android AIR app (by its ?h= URL); nothing in a browser. */
+      public static function keepHashed(param1:String, param2:ByteArray) : void
+      {
+         if(airCache)
+         {
+            try
+            {
+               airCache.write(param1,param2);
+            }
+            catch(e:Error)
+            {
+            }
+         }
+      }
+      
       public static function cacheFile(param1:String, param2:ByteArray, param3:Boolean) : void
       {
          var _loc4_:String = null;
+         if(airCache)
+         {
+            try
+            {
+               // Kept on the phone by the app (when the URL has ?h=): no SharedObject copy, see loadCachedFile.
+               airCache.write(param1,param2);
+            }
+            catch(e:Error)
+            {
+            }
+            return;
+         }
          if(_files)
          {
             _loc4_ = getPath(param1);

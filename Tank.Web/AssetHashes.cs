@@ -50,17 +50,36 @@ namespace Tank.Web
         /// <summary>&lt;ASSET_HASHES&gt; for config.xml: every file except config.xml itself and backups, paths lower-cased.</summary>
         public string ConfigElement()
         {
-            StringBuilder xml = new StringBuilder("<ASSET_HASHES>\n");
-            foreach (string path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            return ConfigElement("ASSET_HASHES", "*", SearchOption.AllDirectories);
+        }
+
+        /// <summary>
+        /// The element <paramref name="name"/> listing the files matching <paramref name="pattern"/>, e.g.
+        /// &lt;REQUEST_HASHES&gt; for the static XML of Tank.Request (the templates the client loads at login).
+        /// </summary>
+        public string ConfigElement(string name, string pattern, SearchOption option)
+        {
+            // Files that differ only by case (Tank.Request has some) give one lower-cased path: left out, as the
+            // listed hash could be the other file's.
+            var hashes = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string path in Directory.EnumerateFiles(root, pattern, option))
             {
                 string relative = Path.GetRelativePath(root, path).Replace('\\', '/').ToLowerInvariant();
                 if (relative == "config.xml" || relative.EndsWith(".bak"))
                 {
                     continue;
                 }
-                xml.Append("<A p=\"").Append(SecurityElement.Escape(relative)).Append("\" h=\"").Append(Get(path)).Append("\"/>\n");
+                hashes[relative] = hashes.ContainsKey(relative) ? null : Get(path);
             }
-            return xml.Append("</ASSET_HASHES>\n").ToString();
+            StringBuilder xml = new StringBuilder("<").Append(name).Append(">\n");
+            foreach (var (relative, hash) in hashes)
+            {
+                if (hash != null)
+                {
+                    xml.Append("<A p=\"").Append(SecurityElement.Escape(relative)).Append("\" h=\"").Append(hash).Append("\"/>\n");
+                }
+            }
+            return xml.Append("</").Append(name).Append(">\n").ToString();
         }
     }
 }

@@ -97,7 +97,8 @@ namespace Tank.Web
                 Directory.CreateDirectory(settings.ResourceCacheRoot);
                 ServeStatic(app, "/resource", settings.ResourceCacheRoot, contentTypes, serveUnknownFileTypes: true);
             }
-            ServeStatic(app, "/Request", settings.RequestRoot, contentTypes);
+            // Like /flash: the templates are rewritten by the server (daily ranking lists...), revalidated unless ?h= is current.
+            ServeStatic(app, "/Request", settings.RequestRoot, contentTypes, revalidate: true);
             ServeStatic(app, "", settings.SiteRoot, contentTypes);
 
             // Optionally fetch /resource/ files that are not available locally from an upstream site.
@@ -144,9 +145,13 @@ namespace Tank.Web
 
         private static AssetHashes assetHashes;
 
+        /// <summary>Hashes of the Tank.Request XML (templates): listed as &lt;REQUEST_HASHES&gt; in config.xml.</summary>
+        private static AssetHashes requestHashes;
+
         private static void MapHandlers(WebApplication app, WebSettings settings)
         {
             assetHashes = new AssetHashes(settings.FlashRoot);
+            requestHashes = new AssetHashes(settings.RequestRoot);
             Assembly assembly = typeof(Program).Assembly;
             int count = 0;
             foreach (var (path, handler) in LegacyHandlerMap.Scan(settings.RequestRoot, "/Request/", assembly))
@@ -183,7 +188,8 @@ namespace Tank.Web
                 int end = xml.IndexOf("</config>", StringComparison.Ordinal);
                 if (end >= 0)
                 {
-                    xml = xml.Insert(end, assetHashes.ConfigElement());
+                    // The templates loaded at login too (?h= on /Request/*.xml), so the Android app keeps them.
+                    xml = xml.Insert(end, assetHashes.ConfigElement() + requestHashes.ConfigElement("REQUEST_HASHES", "*.xml", SearchOption.TopDirectoryOnly));
                 }
                 context.Response.Headers.CacheControl = "no-cache";
                 context.Response.ContentType = "text/xml; charset=utf-8";

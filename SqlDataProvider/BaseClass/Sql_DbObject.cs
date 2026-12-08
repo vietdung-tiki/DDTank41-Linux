@@ -511,6 +511,31 @@ namespace SqlDataProvider.BaseClass
             }
         }
 
+        /// <summary>A SQL statement with parameters (@name in the text, SqlParameter("@name", value) here).</summary>
+        public DataTable GetDataTableBySqlcomm(string TableName, string Sqlcomm, SqlParameter[] SqlParameters)
+        {
+            using MySqlConnection conn = Open();
+            if (conn == null)
+            {
+                return new DataTable(TableName);
+            }
+            try
+            {
+                using MySqlCommand cmd = new MySqlCommand(Sqlcomm, conn);
+                foreach (SqlParameter p in SqlParameters ?? Array.Empty<SqlParameter>())
+                {
+                    cmd.Parameters.AddWithValue(p.ParameterName, ToDb(p.Value));
+                }
+                using CoercingDataReader reader = new CoercingDataReader(cmd.ExecuteReader(), null);
+                return Load(reader, TableName);
+            }
+            catch (MySqlException ex)
+            {
+                ApplicationLog.WriteError("Sql " + Sqlcomm + ": " + ex.Message.Trim());
+                return new DataTable(TableName);
+            }
+        }
+
         public DataTable GetDataTableBySqlcomm(string TableName, string Sqlcomm, int StartRecordNo, int PageSize)
         {
             return Page(GetDataTableBySqlcomm(TableName, Sqlcomm), StartRecordNo, PageSize);

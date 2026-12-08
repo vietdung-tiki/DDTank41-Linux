@@ -46,11 +46,16 @@
 #                  browser caching: files of the Flash site are loaded as ?h=<content hash> (the hashes come in
 #                  <ASSET_HASHES> of config.xml, see Tank.Web/AssetHashes.cs) and cached for good; text/XML
 #                  requests lose the per-session ?rnd= and are revalidated with the server's ETag (304).
+#   com.pickgliss.loader.LoaderSavingManager (also in DDT_Loading.swf and 1.png)
+#                  when the Android AIR app's air.AssetCache is there, SWFs loaded as ?h=<hash> are read from and
+#                  saved to the phone through it (the game's own SharedObject cache stays off), so a login only
+#                  downloads files whose hash changed.
 #
 # DDT_Loading.swf also gets classes from "Source Flash/src-loading" (decompiled from DDT_Loading.swf, whose loader
 # classes differ from the 2.png copies in src), for the Android AIR app (VD/ddtank-android/air), which logs in by
 # itself and loads DDT_Loading.swf into its own application sandbox:
-#   DDT_Loading    reads user/key/config from Loading.airParams when the app set it, else from the page as before.
+#   DDT_Loading    reads user/key/config from Loading.airParams when the app set it, else from the page as before;
+#                  sets the content hashes of config.xml right away, so 2.png and xml.png load as ?h=<hash> too.
 #   com.pickgliss.loader.{DisplayLoader,ModuleLoader}
 #                  SWF bytes (2.png, UI modules) loaded with allowCodeImport, which AIR requires.
 #
@@ -90,6 +95,8 @@ CLASSES=(
   com.pickgliss.ui.controls.Frame
   com.pickgliss.loader.LoaderManager
   com.pickgliss.loader.CompressTextLoader
+  com.pickgliss.loader.TextLoader
+  com.pickgliss.loader.LoaderSavingManager
   ddt.data.ConfigParaser
 )
 
@@ -98,6 +105,8 @@ CLASSES=(
 LOADING_CLASSES=(
   com.pickgliss.loader.LoaderManager
   com.pickgliss.loader.CompressTextLoader
+  com.pickgliss.loader.TextLoader
+  com.pickgliss.loader.LoaderSavingManager
 )
 
 AIR_LOADING_CLASSES=(

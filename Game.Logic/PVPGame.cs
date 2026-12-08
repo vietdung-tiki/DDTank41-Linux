@@ -870,9 +870,10 @@ namespace Game.Logic
             if (base.GameState == eGameState.Prepared)
             {
                 ClearWaitTimer();
-                SendStartLoading(60);
+                // 20 s to load (was 60): a player still loading after that is dropped and the match goes on
+                SendStartLoading(20);
                 VaneLoading();
-                AddAction(new WaitPlayerLoadingAction(this, 61000));
+                AddAction(new WaitPlayerLoadingAction(this, 21000));
                 m_gameState = eGameState.Loading;
             }
         }

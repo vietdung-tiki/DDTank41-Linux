@@ -18,6 +18,15 @@ namespace Fighting.Server.Games
 
         public ProxyRoom Red=> m_roomRed;
 
+        /// <summary>AutoBot room whose bots play on the red side (the red room's ally bots), or null.</summary>
+        private ProxyRoom m_roomRedAllies;
+
+        public BattleGame(int id, List<IGamePlayer> red, ProxyRoom roomRed, ProxyRoom roomRedAllies, List<IGamePlayer> blue, ProxyRoom roomBlue, Map map, eRoomType roomType, eGameType gameType, int timeType)
+			: this(id, red, roomRed, blue, roomBlue, map, roomType, gameType, timeType)
+        {
+			m_roomRedAllies = roomRedAllies;
+        }
+
         public BattleGame(int id, List<IGamePlayer> red, ProxyRoom roomRed, List<IGamePlayer> blue, ProxyRoom roomBlue, Map map, eRoomType roomType, eGameType gameType, int timeType)
 			: base(id, roomBlue.RoomId, red, blue, map, roomType, gameType, timeType)
         {
@@ -35,6 +44,10 @@ namespace Fighting.Server.Games
 			{
 				m_roomBlue.SendToAll(pkg, except);
 			}
+			if (m_roomRedAllies != null)
+			{
+				m_roomRedAllies.SendToAll(pkg, except);
+			}
         }
 
         public override void SendToTeam(GSPacketIn pkg, int team, IGamePlayer except)
@@ -42,6 +55,7 @@ namespace Fighting.Server.Games
 			if (team == 1)
 			{
 				m_roomRed.SendToAll(pkg, except);
+				m_roomRedAllies?.SendToAll(pkg, except);
 			}
 			else
 			{
@@ -60,7 +74,10 @@ namespace Fighting.Server.Games
 				case 3:
 				case 5:
 				case 7:
-					m_roomRed.RemovePlayer(gp);
+					if (!m_roomRed.RemovePlayer(gp))
+					{
+						m_roomRedAllies?.RemovePlayer(gp);
+					}
 					break;
 				case 2:
 				case 4:

@@ -129,11 +129,15 @@ package ddt.manager
       /** Bots to fight in a match room, chosen with the room's bot button (0 = as many as the room's players). */
       public static var matchBotCount:int = 0;
       
+      /** Bots playing on the room's side (the room's "Đồng đội" button), 0 = none. */
+      public static var matchAllyBotCount:int = 0;
+      
       public static function sendGameStart() : void
       {
          var _loc1_:PackageOut = new PackageOut(ePackageType.GAME_ROOM);
          _loc1_.writeInt(GameRoomPackageType.GAME_START);
          _loc1_.writeInt(matchBotCount);
+         _loc1_.writeInt(matchAllyBotCount);
          sendPackage(_loc1_);
       }
       

@@ -22,6 +22,8 @@ namespace Game.Server.GameRoom.Handle
                 {
                     currentRoom.BotCount = Math.Clamp(packet.ReadInt(), 0, 4);
                 }
+                // then the ally bot count (clients from before it send nothing: no ally bots)
+                currentRoom.AllyBotCount = packet.DataLeft >= 4 ? Math.Clamp(packet.ReadInt(), 0, 3) : 0;
                 if (currentRoom.AvgLevel == 0)
                 {
                     currentRoom.UpdateAvgLevel();

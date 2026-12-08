@@ -91,6 +91,11 @@ package room.view.roomView
       
       private var _botTxt:TextField;
       
+      /** "Đồng đội: N bot": bots on the room's own side (GameInSocketOut.matchAllyBotCount). */
+      private var _allyBtn:Sprite;
+      
+      private var _allyTxt:TextField;
+      
       private var _botBtnEnabled:Boolean;
       
       public function MatchRoomView(param1:RoomInfo)
@@ -107,6 +112,7 @@ package room.view.roomView
          this._bigMapInfoPanel.addEventListener(RoomEvent.TWEENTY_SEC,this.__onTweentySec);
          this._crossZoneBtn.addEventListener(MouseEvent.CLICK,this.__crossZoneClick);
          this._botBtn.addEventListener(MouseEvent.CLICK,this.__botClick);
+         this._allyBtn.addEventListener(MouseEvent.CLICK,this.__allyClick);
          this._timerII.addEventListener(TimerEvent.TIMER,this.__onTimer);
          addEventListener(Event.ADDED_TO_STAGE,this.__loadWeakGuild);
          EliteGameController.Instance.addEventListener(EliteGameEvent.READY_TIME_OVER,this.__eliteTimeHandler);
@@ -125,6 +131,7 @@ package room.view.roomView
          this._bigMapInfoPanel.removeEventListener(RoomEvent.TWEENTY_SEC,this.__onTweentySec);
          this._crossZoneBtn.removeEventListener(MouseEvent.CLICK,this.__crossZoneClick);
          this._botBtn.removeEventListener(MouseEvent.CLICK,this.__botClick);
+         this._allyBtn.removeEventListener(MouseEvent.CLICK,this.__allyClick);
          this._timerII.removeEventListener(TimerEvent.TIMER,this.__onTimer);
          removeEventListener(Event.ADDED_TO_STAGE,this.__loadWeakGuild);
          EliteGameController.Instance.removeEventListener(EliteGameEvent.READY_TIME_OVER,this.__eliteTimeHandler);
@@ -309,30 +316,51 @@ package room.view.roomView
          return _loc1_ < 1 ? int(1) : int(_loc1_);
       }
       
-      /** The bot count in effect: the chosen one, else one bot per player in the room. */
+      /** The bot count in effect: the chosen one, else one bot per player on the room's side (ally bots too). */
       private function effectiveBotCount() : int
       {
-         return GameInSocketOut.matchBotCount > 0 ? int(GameInSocketOut.matchBotCount) : int(Math.min(this.roomPlayerCount(),4));
+         return GameInSocketOut.matchBotCount > 0 ? int(GameInSocketOut.matchBotCount) : int(Math.min(this.roomPlayerCount() + this.effectiveAllyBotCount(),4));
+      }
+      
+      /** Most ally bots: a side has at most 4 players. */
+      private function maxAllyBots() : int
+      {
+         return Math.max(0,4 - this.roomPlayerCount());
+      }
+      
+      private function effectiveAllyBotCount() : int
+      {
+         return Math.min(GameInSocketOut.matchAllyBotCount,this.maxAllyBots());
       }
       
       private function createBotButton() : void
       {
          this._botBtn = new Sprite();
-         this._botBtn.buttonMode = true;
-         this._botBtn.useHandCursor = true;
-         this._botBtn.mouseChildren = false;
-         this._botTxt = new TextField();
-         this._botTxt.defaultTextFormat = new TextFormat("Arial",13,16777215,true);
-         this._botTxt.autoSize = TextFieldAutoSize.LEFT;
-         this._botTxt.selectable = false;
-         this._botTxt.x = 8;
-         this._botTxt.y = 3;
-         this._botBtn.addChild(this._botTxt);
+         this._botTxt = this.botButton(this._botBtn);
          // above the invite / cross-zone buttons, under the viewer box
          this._botBtn.x = this._crossZoneBtn.x - 50;
          this._botBtn.y = this._crossZoneBtn.y - 28;
-         addChild(this._botBtn);
+         this._allyBtn = new Sprite();
+         this._allyTxt = this.botButton(this._allyBtn);
+         // left of it on the same row (above it is the viewer box, which covers it): placed in updateBotButton
+         this._allyBtn.y = this._botBtn.y;
          this.updateBotButton();
+      }
+      
+      private function botButton(param1:Sprite) : TextField
+      {
+         param1.buttonMode = true;
+         param1.useHandCursor = true;
+         param1.mouseChildren = false;
+         var _loc2_:TextField = new TextField();
+         _loc2_.defaultTextFormat = new TextFormat("Arial",13,16777215,true);
+         _loc2_.autoSize = TextFieldAutoSize.LEFT;
+         _loc2_.selectable = false;
+         _loc2_.x = 8;
+         _loc2_.y = 3;
+         param1.addChild(_loc2_);
+         addChild(param1);
+         return _loc2_;
       }
       
       private function updateBotButton() : void
@@ -341,14 +369,21 @@ package room.view.roomView
          {
             return;
          }
-         this._botTxt.text = "Đấu với: " + this.effectiveBotCount() + " bot";
-         var _loc1_:Number = this._botTxt.width + 16;
-         this._botBtn.graphics.clear();
-         this._botBtn.graphics.lineStyle(1,this._botBtnEnabled ? uint(16763955) : uint(8421504));
-         this._botBtn.graphics.beginFill(this._botBtnEnabled ? uint(1393749) : uint(4210752),0.9);
-         this._botBtn.graphics.drawRoundRect(0,0,_loc1_,24,8,8);
-         this._botBtn.graphics.endFill();
-         this._botBtn.alpha = this._botBtnEnabled ? Number(1) : Number(0.7);
+         this.drawBotButton(this._botBtn,this._botTxt,"Đấu với: " + this.effectiveBotCount() + " bot");
+         this.drawBotButton(this._allyBtn,this._allyTxt,"Đồng đội: " + this.effectiveAllyBotCount() + " bot");
+         this._allyBtn.x = this._botBtn.x - (this._allyTxt.width + 16) - 6;
+      }
+      
+      private function drawBotButton(param1:Sprite, param2:TextField, param3:String) : void
+      {
+         param2.text = param3;
+         var _loc4_:Number = param2.width + 16;
+         param1.graphics.clear();
+         param1.graphics.lineStyle(1,this._botBtnEnabled ? uint(16763955) : uint(8421504));
+         param1.graphics.beginFill(this._botBtnEnabled ? uint(1393749) : uint(4210752),0.9);
+         param1.graphics.drawRoundRect(0,0,_loc4_,24,8,8);
+         param1.graphics.endFill();
+         param1.alpha = this._botBtnEnabled ? Number(1) : Number(0.7);
       }
       
       private function __botClick(param1:MouseEvent) : void
@@ -359,6 +394,17 @@ package room.view.roomView
          }
          SoundManager.instance.play("008");
          GameInSocketOut.matchBotCount = this.effectiveBotCount() % 4 + 1;
+         this.updateBotButton();
+      }
+      
+      private function __allyClick(param1:MouseEvent) : void
+      {
+         if(!this._botBtnEnabled)
+         {
+            return;
+         }
+         SoundManager.instance.play("008");
+         GameInSocketOut.matchAllyBotCount = this.effectiveAllyBotCount() >= this.maxAllyBots() ? 0 : this.effectiveAllyBotCount() + 1;
          this.updateBotButton();
       }
       

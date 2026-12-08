@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Configuration;
+using System.Globalization;
+using System.Linq;
+using System.Text;
 using System.Net;
 using System.Reflection;
 using Bussiness;
@@ -180,6 +183,82 @@ namespace GameAdmin.Web
             return html;
         }
 
+        /// <summary>
+        /// The item list of the send-mail page with a filter: items whose name contains <paramref name="Keyword"/>
+        /// (case and Vietnamese accents ignored) or whose TemplateID is the keyword. CategoryID 0 searches every
+        /// category. An empty keyword lists the category as Load_ItemIcon does.
+        /// </summary>
+        public static string Load_ItemIconFilter(int CategoryID, string Keyword, int page_number, bool show_smartpaginator)
+        {
+            string keyword = (Keyword ?? "").Trim();
+            ItemTemplateInfo[] items;
+            if (keyword.Length == 0 && CategoryID > 0)
+            {
+                using ProduceBussiness business = new ProduceBussiness();
+                items = business.GetSingleCategory(CategoryID);
+            }
+            else
+            {
+                IEnumerable<ItemTemplateInfo> all = ItemMgr.GetAllTemplates();
+                if (all == null || !all.Any())
+                {
+                    using ProduceBussiness business = new ProduceBussiness();
+                    all = business.GetAllGoods();
+                }
+                string folded = FoldText(keyword);
+                bool isId = int.TryParse(keyword, out int id);
+                items = all
+                    .Where(item => CategoryID <= 0 || item.CategoryID == CategoryID)
+                    .Where(item => folded.Length == 0 || (isId && item.TemplateID == id) || FoldText(item.Name).Contains(folded))
+                    .OrderBy(item => isId && item.TemplateID == id ? 0 : 1)
+                    .ThenBy(item => item.TemplateID)
+                    .ToArray();
+            }
+            string title = keyword.Length == 0 ? "List Item" : "Tìm \"" + Encode(keyword) + "\": " + items.Length + " item";
+            string html = "<div style=\"font-size: 18px; font-weight: bold; color: #003366; margin: 3px 3px 3px 3px; height: 25px;\">" + title + "</div><div style=\"min-height: 407px; width: 100%\">";
+            if (items.Length == 0)
+            {
+                html += "<p style=\"margin: 10px\">Không tìm thấy item nào.</p>";
+            }
+            else
+            {
+                html += "<table>" + IconGrid(items, page_number, 16, 4, item => item.TemplateID + ", " + item.MaxCount, keyword.Length > 0) + "</table>";
+            }
+            html += "</div><span style=\"font-size:12px; color:#FF0000\">Tips: Click vào Items bạn cần, chương trình sẻ tự động thêm Item vào Item đính kèm.</span>";
+            if (show_smartpaginator)
+            {
+                html += items.Length > 16
+                    ? Paginator(items.Length, 4, 16, "loading_ItemIcon(" + CategoryID + ", newPage, false);")
+                    : "<script type=\"text/javascript\">$('#show_smartpaginator').empty();</script>";
+            }
+            return html;
+        }
+
+        /// <summary>Lower case without Vietnamese accents, for searching: "Đá Cường Hoá" -> "da cuong hoa".</summary>
+        private static string FoldText(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder(text.Length);
+            foreach (char c in text.Normalize(NormalizationForm.FormD))
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                {
+                    sb.Append(c == 'đ' || c == 'Đ' ? 'd' : char.ToLowerInvariant(c));
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The Users page: one page of characters (read-only). Order: id, new, last, grade, power, money, gold, online.</summary>
+        public static object GetUsers(string Keyword, string Order, int Page, bool OnlineOnly)
+        {
+            using UsersBussiness business = new UsersBussiness();
+            return business.Search(Keyword, Order, Page, OnlineOnly);
+        }
+
         public static string Load_ItemIcon2(int Slot, int page_number, bool show_smartpaginator)
         {
             using ProduceBussiness business = new ProduceBussiness();
@@ -232,7 +311,8 @@ namespace GameAdmin.Web
         }
 
         /// <param name="clickArgs">arguments of the call_addItems(...) click handler for an item</param>
-        private static string IconGrid(ItemTemplateInfo[] items, int page, int perPage, int perRow, Func<ItemTemplateInfo, string> clickArgs)
+        /// <param name="captions">write the item name and ID under each icon</param>
+        private static string IconGrid(ItemTemplateInfo[] items, int page, int perPage, int perRow, Func<ItemTemplateInfo, string> clickArgs, bool captions = false)
         {
             int i = Math.Max(perPage * page - perPage, 0);
             int end = Math.Min(perPage * page, items.Length);
@@ -255,6 +335,11 @@ namespace GameAdmin.Web
                     else
                     {
                         html += ">" + ItemHtml.IconBox(ItemHtml.Icon(ItemHtml.IconUrl(item), "alt=\"\""));
+                    }
+                    if (captions)
+                    {
+                        html += "<div style=\"font-size: 11px; line-height: 13px; width: 95px; overflow: hidden; word-wrap: break-word;\">"
+                            + Encode(item.Name) + "<br /><span style=\"color: #666666\">" + id + "</span></div>";
                     }
                     html += "</td>";
                 }
