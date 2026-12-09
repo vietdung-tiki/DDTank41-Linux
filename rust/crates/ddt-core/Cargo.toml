@@ -13,3 +13,11 @@ tracing.workspace = true
 quick-xml.workspace = true
 parking_lot.workspace = true
 md-5 = "0.10"
+rsa = "0.9"
+base64 = "0.22"
+mime_guess = { version = "2", optional = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"], optional = true }
+
+[features]
+# Shared HTTP-host pieces (static files, Center SOAP client): Tank.Web and GameAdmin.Web.
+web = ["dep:mime_guess", "dep:reqwest"]

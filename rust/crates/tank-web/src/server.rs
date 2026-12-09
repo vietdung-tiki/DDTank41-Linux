@@ -279,31 +279,12 @@ async fn handle(app: Arc<App>, peer: SocketAddr, req: Request<Body>) -> Resp {
 
 /// A static file with Last-Modified / ETag and conditional GET (StaticFileMiddleware).
 async fn serve_file(file: &std::path::Path, unknown_ok: bool, headers: &HeaderMap) -> Option<Resp> {
-    let ct = match statics::content_type(file) {
-        Some(ct) => ct,
-        None if unknown_ok => "application/octet-stream".to_string(),
-        None => return None,
-    };
-    let meta = tokio::fs::metadata(file).await.ok()?;
-    let modified = meta.modified().ok();
-    let last_modified = modified.map(statics::http_date).unwrap_or_default();
-    let secs = modified.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-    let etag = format!("\"{:x}\"", secs ^ meta.len());
-    let inm = headers.get("if-none-match").and_then(|v| v.to_str().ok());
-    let ims = headers.get("if-modified-since").and_then(|v| v.to_str().ok());
-    let not_modified = match inm {
-        Some(v) => v.split(',').any(|t| t.trim() == etag || t.trim() == "*"),
-        None => ims.map(|v| v == last_modified).unwrap_or(false),
-    };
-    let mut r = if not_modified {
-        let mut r = Resp::status(304);
-        r.content_type = None;
-        r
-    } else {
-        Resp::bytes(&ct, tokio::fs::read(file).await.ok()?)
-    };
-    r.headers.push(("Last-Modified".into(), last_modified));
-    r.headers.push(("ETag".into(), etag));
-    r.headers.push(("Accept-Ranges".into(), "bytes".into()));
-    Some(r)
+    let header = |n: &str| headers.get(n).and_then(|v| v.to_str().ok());
+    let f = ddt_core::web::statics::serve_file(file, unknown_ok, header("if-none-match"), header("if-modified-since")).await?;
+    Some(Resp {
+        status: StatusCode::from_u16(f.status).unwrap_or(StatusCode::OK),
+        content_type: f.content_type,
+        headers: f.headers,
+        body: f.body,
+    })
 }

@@ -3,10 +3,15 @@
 
 pub mod config;
 pub mod db;
+pub mod html;
 pub mod lang;
 pub mod net;
 pub mod packet;
 pub mod netfmt;
+pub mod player;
+pub mod rsa_xml;
+#[cfg(feature = "web")]
+pub mod web;
 pub mod xml;
 pub mod zlib;
 

@@ -1,0 +1,21 @@
+//! Road.Service / Game.Server in Rust. Phase 1 (docs/rust/GAMESERVER_PLAN.md): configuration,
+//! Game.Base networking with the client cipher, the links to Center (LoginServerConnector) and to
+//! the Fighting servers (BattleMgr / FightServerConnector), the LOGIN packet and GamePlayer.Login
+//! up to the hall. See docs/rust/ROAD_STATUS.md for what is ported and what is stubbed.
+
+pub mod bag;
+pub mod battle;
+pub mod center;
+pub mod client;
+pub mod config;
+pub mod connector;
+pub mod handlers;
+pub mod item;
+pub mod mail;
+pub mod shop;
+pub mod out;
+pub mod player;
+pub mod props;
+pub mod props_default;
+pub mod save;
+pub mod world;

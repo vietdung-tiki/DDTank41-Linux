@@ -1,0 +1,22 @@
+[package]
+name = "game-admin"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ddt-core = { path = "../ddt-core", features = ["web"] }
+game-logic = { path = "../game-logic" }
+anyhow.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+quick-xml.workspace = true
+mysql_async.workspace = true
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+regex = "1"
+sha2 = "0.10"
+percent-encoding = "2"
+form_urlencoded = "1"
+unicode-normalization = "0.1"

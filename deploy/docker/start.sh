@@ -11,7 +11,9 @@
 # Ports inside the container (all 162xx): 16200 Tank.Web, 16201 GameAdmin.Web, 16202 game server,
 # 16203 center, 16204 fighting, 16205/16206 center WCF (net.tcp/http).
 #   DDTANK_RUFFLE_URL, DDTANK_RESOURCE_UPSTREAM
-#   DDTANK_WEB_IMPL, DDTANK_CENTER_IMPL  "rust" runs the Rust port of Tank.Web / Center (default dotnet)
+#   DDTANK_WEB_IMPL, DDTANK_CENTER_IMPL, DDTANK_FIGHT_IMPL, DDTANK_ROAD_IMPL, DDTANK_ADMIN_IMPL  "rust" runs
+#                                  the Rust port of Tank.Web / Center / Fighting.Service / Road.Service
+#                                  (phase 1: login + hall only) / GameAdmin.Web (default dotnet)
 #   DDTANK_SOCKET_HOST             game server address given to clients (default 127.0.0.1); set it to the
 #                                  public IP so native clients (the AIR app) can connect to 16202
 set -euo pipefail
@@ -60,6 +62,8 @@ settings() {
       add IP 0.0.0.0
       add LoginServerPort $CENTER
       add CenterServiceAddress "$CENTER_ADDRESS"
+      # The Rust Road calls Center over its SOAP/HTTP endpoint (same contract as net.tcp).
+      add CenterServiceHttpAddress "http://127.0.0.1:$CENTER_HTTP/CenterService/"
       ;;
     Tank.Web)
       add Web.Urls "http://0.0.0.0:$WEB"
@@ -86,6 +90,8 @@ settings() {
     GameAdmin.Web)
       add Admin.Urls "http://0.0.0.0:$ADMIN"
       add CenterServiceAddress "$CENTER_ADDRESS"
+      # The Rust GameAdmin.Web calls Center over its SOAP/HTTP endpoint (same contract as net.tcp).
+      add CenterServiceHttpAddress "http://127.0.0.1:$CENTER_HTTP/CenterService/"
       add Admin.Root "$SITE/GameAdmin"
       add Admin.Password "${DDTANK_ADMIN_PASSWORD:-}"
       add Resource "$PUBLIC/resource/"
@@ -142,15 +148,30 @@ if [ "${DDTANK_CENTER_IMPL:-dotnet}" = rust ]; then
 else
   start center Center.Service   "GameServer is now open for connections"
 fi
-start fighting Fighting.Service "GameServer is now open for connections"
-start road     Road.Service     "GameServer is now open for connections"
+if [ "${DDTANK_FIGHT_IMPL:-dotnet}" = rust ]; then
+  # Same settings files as the .NET Fighting.Service; map/, bomb/ and Languages/ resolve against its folder.
+  start fighting Fighting.Service "GameServer is now open for connections" /app/ddtank-rs/fighting Fighting.Service.dll.config appSettings.local.config
+else
+  start fighting Fighting.Service "GameServer is now open for connections"
+fi
+if [ "${DDTANK_ROAD_IMPL:-dotnet}" = rust ]; then
+  # Same settings files as the .NET Road.Service; battle.xml and Languages/ resolve against its folder.
+  start road   Road.Service     "GameServer is now open for connections" /app/ddtank-rs/road Road.Service.dll.config appSettings.local.config
+else
+  start road   Road.Service     "GameServer is now open for connections"
+fi
 if [ "${DDTANK_WEB_IMPL:-dotnet}" = rust ]; then
   # Same settings files as the .NET Tank.Web; relative paths resolve against /app/Tank.Web.
   start web    Tank.Web         "Tank.Web listening" /app/ddtank-rs/tank-web Tank.Web.dll.config appSettings.local.config
 else
   start web    Tank.Web         "Tank.Web listening"
 fi
-start admin    GameAdmin.Web    "GameAdmin listening"
+if [ "${DDTANK_ADMIN_IMPL:-dotnet}" = rust ]; then
+  # Same settings files as the .NET GameAdmin.Web; LanguagePath resolves against /app/GameAdmin.Web.
+  start admin  GameAdmin.Web    "GameAdmin listening" /app/ddtank-rs/game-admin GameAdmin.Web.dll.config appSettings.local.config
+else
+  start admin  GameAdmin.Web    "GameAdmin listening"
+fi
 echo "All services are running: $PUBLIC/index.htm (logs in $LOGS)"
 
 # Show the logs in "docker compose logs", and stop everything when one server exits.

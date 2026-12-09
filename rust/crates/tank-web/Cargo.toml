@@ -4,7 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
-ddt-core = { path = "../ddt-core" }
+ddt-core = { path = "../ddt-core", features = ["web"] }
 anyhow.workspace = true
 tokio.workspace = true
 chrono.workspace = true

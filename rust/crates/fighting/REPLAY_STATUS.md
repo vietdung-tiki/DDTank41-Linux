@@ -10,6 +10,14 @@ $HOME/.cache/ddt-wp-target/debug/fight-replay <traces dir> --db <scratchpad>/fig
 
 Result 2026-12-06: **20/20 PASS** (byte-identical outputs; WIND_PIC compared on header ids and inner code/sub only).
 
+Re-run 2026-12-08 after the C# 20 s loading wait (PVPGame) and the ally-bot / early-packet changes: traces
+regenerated, **20/20 PASS**, same packet and panic counts as below. Not covered by the harness: ally bots
+(bot_count >> 8 from Road) and the Game.Server early-packet queue (BaseRoomRingStation, not ported yet).
+
+Re-run 2026-12-09 (after road phase 2a/2b): **20/20 PASS** against `traces-20261208/`. An earlier 0/20 came from replaying the
+old Dec-5 traces (recorded with the 60 s loading wait) instead of the Dec-8 set; there is no DB drift. `first_diff` in
+`replay.rs` now skips the checksum bytes when it reports a mismatch (the comparison is unchanged).
+
 | trace | result | caught panics (= C# exceptions) |
 |---|---|---|
 | seed1 | PASS (207 packets) | 0 |

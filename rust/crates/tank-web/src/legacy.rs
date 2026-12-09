@@ -181,21 +181,8 @@ pub fn url_decode(s: &str) -> String {
     percent_encoding::percent_decode_str(&s).decode_utf8_lossy().into_owned()
 }
 
-/// WebUtility.HtmlEncode.
-pub fn html_encode(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
+/// WebUtility.HtmlEncode (shared: ddt_core::html).
+pub use ddt_core::html::html_encode;
 
 /// BaseInterface.RequestContent: GET a URL and return (up to 2560 bytes of) the body as text.
 pub async fn request_content(app: &App, url: &str) -> anyhow::Result<String> {

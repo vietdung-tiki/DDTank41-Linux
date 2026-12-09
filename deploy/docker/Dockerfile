@@ -15,14 +15,30 @@ RUN set -e; \
     done; \
     find /app -name '*.pdb' -delete
 
-# The Rust ports (rust/): Tank.Web and Center. Used instead of the .NET ones when DDTANK_WEB_IMPL=rust /
-# DDTANK_CENTER_IMPL=rust.
-FROM rust:1-bookworm AS rust-build
+# The Rust ports (rust/): Tank.Web, Center, Fighting.Service and GameAdmin.Web. Used instead of the .NET ones
+# when DDTANK_WEB_IMPL=rust / DDTANK_CENTER_IMPL=rust / DDTANK_FIGHT_IMPL=rust / DDTANK_ADMIN_IMPL=rust.
+# Built on the build machine's platform and cross-compiled to the image's (an amd64 image built on an arm64 Mac
+# would otherwise compile under qemu, many times slower).
+FROM --platform=$BUILDPLATFORM rust:1-bookworm AS rust-build
+ARG TARGETARCH
 WORKDIR /src
+RUN case "$TARGETARCH" in amd64) t=x86_64; d=amd64;; arm64) t=aarch64; d=arm64;; *) echo "unsupported $TARGETARCH"; exit 1;; esac \
+    && echo "$t-unknown-linux-gnu" > /triple \
+    && if [ "$(dpkg --print-architecture)" != "$d" ]; then \
+         apt-get update && apt-get install -y --no-install-recommends gcc-$(echo $t | tr _ -)-linux-gnu libc6-dev-$d-cross \
+         && rm -rf /var/lib/apt/lists/*; fi \
+    && rustup target add "$t-unknown-linux-gnu"
 COPY rust/ ./
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release -p tank-web -p center && mkdir /out && cp target/release/tank-web target/release/center /out/
+    T=$(cat /triple); A=${T%%-*}; U=$(echo "$T" | tr a-z- A-Z_) \
+    && if [ "$(uname -m)" != "$A" ]; then \
+         export CARGO_TARGET_${U}_LINKER=$A-linux-gnu-gcc CC_$(echo "$T" | tr - _)=$A-linux-gnu-gcc \
+                AR_$(echo "$T" | tr - _)=$A-linux-gnu-ar; fi \
+    && cargo build --release --target "$T" -p tank-web -p center -p fighting -p game-admin -p game-server \
+         --bin tank-web --bin center --bin fighting --bin game-admin --bin road \
+    && mkdir /out && cp target/$T/release/tank-web target/$T/release/center target/$T/release/fighting \
+         target/$T/release/game-admin target/$T/release/road /out/
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 # fontconfig + Liberation fonts: SkiaSharp draws the wind numbers and captchas with "Arial" (Liberation Sans here).

@@ -314,12 +314,16 @@ name = "ddt-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "flate2",
  "md-5",
+ "mime_guess",
  "mysql_async",
  "parking_lot",
  "quick-xml",
+ "reqwest",
+ "rsa",
  "tokio",
  "tracing",
 ]
@@ -490,6 +494,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-admin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "ddt-core",
+ "form_urlencoded",
+ "game-logic",
+ "mysql_async",
+ "percent-encoding",
+ "quick-xml",
+ "regex",
+ "reqwest",
+ "sha2",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "game-logic"
 version = "0.1.0"
 dependencies = [
@@ -497,6 +523,25 @@ dependencies = [
  "chrono",
  "ddt-core",
  "tracing",
+]
+
+[[package]]
+name = "game-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "ddt-core",
+ "game-logic",
+ "mysql_async",
+ "parking_lot",
+ "quick-xml",
+ "rand 0.8.8",
+ "reqwest",
+ "rsa",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2086,6 +2131,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "untrusted"

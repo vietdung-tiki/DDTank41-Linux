@@ -1,0 +1,27 @@
+[package]
+name = "game-server"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ddt-core = { path = "../ddt-core", features = ["web"] }
+game-logic = { path = "../game-logic" }
+anyhow.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+mysql_async.workspace = true
+quick-xml.workspace = true
+rsa = "0.9"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+
+[[bin]]
+name = "road"
+path = "src/bin/road.rs"
+
+[[bin]]
+name = "road-proxy"
+path = "src/bin/road_proxy.rs"

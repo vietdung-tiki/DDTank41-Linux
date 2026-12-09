@@ -25,8 +25,12 @@ $HOME/.cache/ddt-wp-target/debug/fight-replay <dir or trace.jsonl> --db <db.conf
 ```
 
 ## Open issues / next steps
-- `fighting` binary not yet run against a real Road (only the replay exercised the core); deploy hook
-  `DDTANK_FIGHT_IMPL=rust` (plan phase 5) not done.
+- 2026-12-08: `fighting` run against a real Road on the local test stack (`DDTANK_FIGHT_IMPL=rust`, start.sh /
+  Dockerfile): PvP vs AutoBot played to the end (load, shots, win, reward cards), and a match with 1 ally bot
+  (`Call AutoBot No.3003 with 1 ally bots` -> Road creates 1 + 2 bots). No panics or errors in fighting.log.
+  Not deployed to dnd yet (the hook defaults to dotnet).
+- Known (C# too, not a port bug): when the first match after login does not finish loading on the client, the
+  next match starts with 0 blood.
 - More coverage: generate more/larger traces (more seeds, `--players 4`, longer games) with the C# harness and replay them.
 - WIND_PIC PNGs are not rendered like SkiaSharp (bytes skipped by the comparison by design).
 - `ItemInfo.IsUsed` is not ported; the 48 packet writes false (true for every item the battle creates).

@@ -540,4 +540,27 @@ impl R {
     pub fn columns(&self) -> &[String] {
         &self.cols.names
     }
+
+    /// Replaces a column's value (the in-memory object a C# setter would change). An unknown
+    /// column is logged and ignored.
+    pub fn set(&mut self, name: &str, v: impl Into<P>) {
+        match self.cols.index.get(&name.to_ascii_lowercase()) {
+            Some(&i) => self.row.place(i, to_db(v.into(), "")),
+            None => tracing::warn!("set: column {name} not in result ({:?})", self.cols.names),
+        }
+    }
+
+    /// A column as a procedure parameter (the value as read, NULL kept).
+    pub fn p(&self, name: &str) -> P {
+        match self.value(name) {
+            None | Some(Value::NULL) => P::Null,
+            Some(Value::Int(i)) => P::Int(*i),
+            Some(Value::UInt(u)) => P::Int(*u as i64),
+            Some(Value::Float(f)) => P::F64(*f as f64),
+            Some(Value::Double(f)) => P::F64(*f),
+            Some(Value::Bytes(b)) => P::Bytes(b.clone()),
+            Some(v @ Value::Date(..)) => value_dt(v).map(P::Dt).unwrap_or(P::Null),
+            Some(Value::Time(..)) => P::Null,
+        }
+    }
 }

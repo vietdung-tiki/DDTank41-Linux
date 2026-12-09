@@ -94,6 +94,11 @@ impl Packet {
         self.buf[..self.length].to_vec()
     }
 
+    /// The bytes as received (header included), without rewriting the header.
+    pub fn to_bytes_raw(&self) -> Vec<u8> {
+        self.buf[..self.length.min(self.buf.len())].to_vec()
+    }
+
     // ---- readers (PacketIn) ----
 
     fn take(&mut self, n: usize) -> Result<&[u8]> {
@@ -300,6 +305,119 @@ impl Framer {
     }
 }
 
+// ---------------------------------------------------------------------------------- client crypto
+
+/// StreamProcessor.KEY: the key both directions of a client connection start with
+/// (BaseClient.resetKey); UserLoginHandler replaces it with the 8 bytes the client sent (setKey).
+pub const CLIENT_KEY: [u8; 8] = [174, 191, 86, 120, 171, 205, 239, 241];
+
+/// PacketIn.CopyTo3: the cipher of everything a client connection sends. The key evolves with
+/// every byte and carries over from packet to packet.
+#[derive(Clone)]
+pub struct SendCipher {
+    pub key: [u8; 8],
+}
+
+impl Default for SendCipher {
+    fn default() -> Self {
+        SendCipher { key: CLIENT_KEY }
+    }
+}
+
+impl SendCipher {
+    pub fn encrypt(&mut self, plain: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(plain.len());
+        for (i, &b) in plain.iter().enumerate() {
+            if i == 0 {
+                out.push(b ^ self.key[0]);
+            } else {
+                let k = &mut self.key[i % 8];
+                *k = (k.wrapping_add(out[i - 1])) ^ (i as u8);
+                out.push((b ^ *k).wrapping_add(out[i - 1]));
+            }
+        }
+        out
+    }
+}
+
+/// StreamProcessor.decryptBytes: decrypts `n` bytes at `cur` with `key` (mutated) to look for the
+/// header. Bytes past the buffer read as 0 (C# reads stale bytes of its 8 KB buffer).
+fn decrypt_probe(buf: &[u8], cur: usize, n: usize, key: &mut [u8; 8]) -> Vec<u8> {
+    let at = |i: usize| buf.get(i).copied().unwrap_or(0);
+    let mut out = vec![0u8; n];
+    for j in 0..n {
+        if j == 0 {
+            out[0] = at(cur) ^ key[0];
+        } else {
+            key[j % 8] = key[j % 8].wrapping_add(at(cur + j - 1)) ^ (j as u8);
+            out[j] = at(cur + j).wrapping_sub(at(cur + j - 1)) ^ key[j % 8];
+        }
+    }
+    out
+}
+
+/// StreamProcessor.ReceiveBytes for an encrypted (client) connection, plus PacketIn.CopyFrom3.
+/// Call [`push`](Self::push), then [`next`](Self::next) until it gives `Ok(None)`; the key may be
+/// changed between two packets (UserLoginHandler calls setKey while the rest of the buffer waits).
+pub struct CryptFramer {
+    buf: Vec<u8>,
+    pub key: [u8; 8],
+}
+
+impl Default for CryptFramer {
+    fn default() -> Self {
+        CryptFramer { buf: Vec::new(), key: CLIENT_KEY }
+    }
+}
+
+impl CryptFramer {
+    pub fn push(&mut self, data: &[u8]) {
+        self.buf.extend_from_slice(data);
+    }
+
+    /// Bytes waiting (an incomplete packet).
+    pub fn pending(&self) -> usize {
+        self.buf.len()
+    }
+
+    pub fn next(&mut self) -> Result<Option<Packet>, BadPacket> {
+        let len = self.buf.len();
+        if len < HDR_SIZE {
+            return Ok(None);
+        }
+        let mut probe_key = self.key;
+        let mut cur = 0;
+        let mut size = 0usize;
+        while cur + 4 < len {
+            let h = decrypt_probe(&self.buf, cur, 8, &mut probe_key);
+            if u16::from_be_bytes([h[0], h[1]]) == HEADER {
+                size = u16::from_be_bytes([h[2], h[3]]) as usize;
+                break;
+            }
+            cur += 1;
+        }
+        if !((size == 0 || size >= HDR_SIZE) && size <= MAX_SIZE) {
+            self.buf.clear();
+            return Err(BadPacket);
+        }
+        if size == 0 || len - cur < size {
+            // C# keeps the bytes from the probe position (or the last byte when nothing matched)
+            let keep = if size == 0 { cur.min(len.saturating_sub(1)) } else { cur };
+            self.buf.drain(..keep);
+            return Ok(None);
+        }
+        let src = &self.buf[cur..cur + size];
+        let mut plain = vec![0u8; size];
+        plain[0] = src[0] ^ self.key[0];
+        for j in 1..size {
+            self.key[j % 8] = self.key[j % 8].wrapping_add(src[j - 1]) ^ (j as u8);
+            plain[j] = src[j].wrapping_sub(src[j - 1]) ^ self.key[j % 8];
+        }
+        self.buf.drain(..cur + size);
+        Ok(Packet::parse(&plain).ok())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -347,5 +465,29 @@ mod tests {
         data.extend(&b);
         let got = Framer::default().push(&data).unwrap();
         assert_eq!(got.iter().map(|p| p.code).collect::<Vec<_>>(), vec![1, 2]);
+    }
+
+    #[test]
+    fn client_crypto_roundtrip() {
+        let mut send = SendCipher::default();
+        let mut recv = CryptFramer::default();
+        let mut a = Packet::new(1);
+        a.write_string("hello");
+        let mut b = Packet::new(2);
+        b.write(&[7u8; 40]);
+        let mut wire = send.encrypt(&a.to_bytes());
+        wire.extend(send.encrypt(&b.to_bytes()));
+        recv.push(&wire[..30]);
+        let mut p = recv.next().unwrap().unwrap();
+        assert_eq!(p.code, 1);
+        assert_eq!(p.read_string().unwrap(), "hello");
+        assert!(recv.next().unwrap().is_none());
+        recv.push(&wire[30..]);
+        assert_eq!(recv.next().unwrap().unwrap().code, 2);
+        // a new key on both sides
+        send.key = [1, 2, 3, 4, 5, 6, 7, 8];
+        recv.key = [1, 2, 3, 4, 5, 6, 7, 8];
+        recv.push(&send.encrypt(&Packet::new(9).to_bytes()));
+        assert_eq!(recv.next().unwrap().unwrap().code, 9);
     }
 }

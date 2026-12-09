@@ -199,7 +199,9 @@ fn same(exp: &Rec, conn: i32, bytes: &[u8]) -> bool {
 
 fn first_diff(a: &[u8], b: &[u8]) -> usize {
     let n = a.len().min(b.len());
-    (0..n).find(|&i| a[i] != b[i]).unwrap_or(n)
+    // checksums (outer 4..6, inner 24..26) only echo a later difference: report the content byte
+    let skip = |i: usize| (4..6).contains(&i) || (24..26).contains(&i);
+    (0..n).find(|&i| a[i] != b[i] && !skip(i)).or_else(|| (0..n).find(|&i| a[i] != b[i])).unwrap_or(n)
 }
 
 fn hex_window(b: &[u8], at: usize) -> String {

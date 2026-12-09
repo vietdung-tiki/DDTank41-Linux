@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use anyhow::{anyhow, bail, Result};
 use base64::Engine;
 use chrono::{Duration, Local, NaiveDateTime, Timelike};
-use ddt_core::{md5_hex, DbName, El, P, R};
+use ddt_core::{md5_hex, DbName, El, P};
 use rand::Rng;
 use rsa::{BigUint, Pkcs1v15Encrypt, RsaPrivateKey};
 
@@ -236,179 +236,20 @@ fn decrypted_text(src: &[u8]) -> Result<String> {
 }
 
 // ---------------------------------------------------------------- PlayerInfo (InitPlayerInfo)
+// Shared with GameAdmin.Web: ddt_core::player.
 
-#[derive(Debug, Clone, Default)]
-struct PlayerInfo {
-    id: i32,
-    user_name: Option<String>,
-    nick_name: String,
-    grade: i32,
-    repute: i32,
-    sex: bool,
-    win: i32,
-    total: i32,
-    escape: i32,
-    consortia_name: Option<String>,
-    rename: bool,
-    type_vip: i32,
-    vip_level: i32,
-    consortia_rename: bool,
-    chairman_name: Option<String>,
-    is_first: i32,
-    consortia_id: i32,
-    duty_name: Option<String>,
-    gp: i32,
-    style: String,
-    gold: i32,
-    colors: String,
-    attack: i32,
-    defence: i32,
-    agility: i32,
-    luck: i32,
-    hide: i32,
-    offer: i32,
-    skin: Option<String>,
-    repute_offer: i32,
-    consortia_honor: i32,
-    consortia_level: i32,
-    consortia_repute: i32,
-    money: i32,
-    money_lock: i32,
-    anti_addiction: i32,
-    is_married: bool,
-    spouse_id: i32,
-    spouse_name: Option<String>,
-    marry_info_id: i32,
-    is_created_marry_room: bool,
-    is_got_ring: bool,
-    nimbus: i32,
-    fight_power: i32,
-    answer_site: i32,
-    weakless_guild_progress_str: Option<String>,
-}
+use ddt_core::player::{init_player_info, PlayerInfo};
 
-/// Columns InitPlayerInfo casts directly ((int)reader["X"]...): a NULL there throws.
-const STRICT_COLUMNS: &[&str] = &[
-    "Password", "IsConsortia", "Agility", "Attack", "hp", "ConsortiaID", "Defence", "Gold", "GP", "Grade", "UserID", "Luck", "Money",
-    "NickName", "Sex", "State", "Hide", "Repute", "Offer", "Win", "Total", "Escape", "IsBanChat", "ReputeOffer", "ConsortiaRepute",
-    "ConsortiaLevel", "StoreLevel", "ShopLevel", "SmithLevel", "ConsortiaHonor", "RichesOffer", "RichesRob", "AntiAddiction", "DutyLevel",
-    "Right", "AddDayGP", "AddDayOffer", "AddWeekGP", "AddWeekOffer", "ConsortiaRiches", "CheckCount", "IsMarried", "SpouseID",
-    "MarryInfoID", "IsCreatedMarryRoom", "DayLoginCount", "SelfMarryRoomID", "IsGotRing", "Rename", "ConsortiaRename", "IsFirst",
-    "Nimbus", "LastAward", "GiftToken", "QuestSite", "FightPower", "LastFindDate", "AnswerSite", "Medal", "ChatCount",
-    "SpaPubGoldRoomLimit", "LastSpaDate", "FightLabPermission", "SpaPubMoneyRoomLimit", "IsInSpaPubGoldToday", "IsInSpaPubMoneyToday",
-    "AchievementPoint", "LastWeekly", "LastWeeklyVersion", "BadgeID", "typeVIP", "VIPLevel", "VIPExp", "VIPExpireDay",
-    "VIPNextLevelDaysNeeded", "LastVIPPackTime", "CanTakeVipReward", "WeaklessGuildProgressStr", "IsOldPlayer", "LastDate", "VIPLastDate",
-    "Score", "OptionOnOff", "isOldPlayerHasValidEquitAtLogin", "badLuckNumber", "OnlineTime", "luckyNum", "lastLuckyNumDate",
-    "lastLuckNum", "IsShowConsortia", "NewDay", "Honor", "BoxGetDate", "AlreadyGetBox", "BoxProgression", "GetBoxLevel", "IsRecharged",
-    "IsGetAward", "apprenticeshipState", "masterID", "graduatesCount", "evolutionGrade", "evolutionExp", "hardCurrency", "EliteScore",
-    "LastGetEgg", "IsFistGetPet", "LastRefreshPet", "petScore", "accumulativeLoginDays", "accumulativeAwardDays", "honorId",
-    "damageScores", "totemId", "myHonor", "MaxBuyHonor", "necklaceExp", "necklaceExpAdd",
-];
-
-/// Columns read with a null check or ToString(): they must exist but may be NULL.
-const LENIENT_COLUMNS: &[&str] = &[
-    "Colors", "Style", "UserName", "ConsortiaName", "Skin", "DutyName", "ChairmanName", "SpouseName", "PasswordTwo", "PvePermission",
-    "PasswordQuestion1", "PasswordQuestion2", "masterOrApprentices", "honourOfMaster", "freezesDate", "charmGP",
-    "ShopFinallyGottenTime", "MoneyLock",
-];
-
-/// PlayerBussiness.InitPlayerInfo: fails where the C# casts would throw.
-fn init_player_info(r: &R) -> Result<PlayerInfo> {
-    for c in STRICT_COLUMNS {
-        if !r.has(c) || r.is_null(c) {
-            bail!("InitPlayerInfo: column {c} is missing or NULL");
-        }
-    }
-    for c in LENIENT_COLUMNS {
-        if !r.has(c) {
-            bail!("InitPlayerInfo: column {c} is missing");
-        }
-    }
-    if r.dt("LastFindDate").date() == Local::now().date_naive() && (!r.has("FailedPasswordAttemptCount") || r.is_null("FailedPasswordAttemptCount")) {
-        bail!("InitPlayerInfo: FailedPasswordAttemptCount is NULL");
-    }
-    Ok(PlayerInfo {
-        id: r.i32("UserID"),
-        user_name: Some(r.str("UserName")),
-        nick_name: r.str("NickName"),
-        grade: r.i32("Grade"),
-        repute: r.i32("Repute"),
-        sex: r.bool("Sex"),
-        win: r.i32("Win"),
-        total: r.i32("Total"),
-        escape: r.i32("Escape"),
-        consortia_name: Some(r.str("ConsortiaName")),
-        rename: r.bool("Rename"),
-        type_vip: r.i32("typeVIP"),
-        vip_level: r.i32("VIPLevel"),
-        consortia_rename: r.bool("ConsortiaRename"),
-        chairman_name: Some(r.str("ChairmanName")),
-        is_first: r.i32("IsFirst"),
-        consortia_id: r.i32("ConsortiaID"),
-        duty_name: Some(r.str("DutyName")),
-        gp: r.i32("GP"),
-        style: r.str("Style"),
-        gold: r.i32("Gold"),
-        colors: r.str("Colors"),
-        attack: r.i32("Attack"),
-        defence: r.i32("Defence"),
-        agility: r.i32("Agility"),
-        luck: r.i32("Luck"),
-        hide: r.i32("Hide"),
-        offer: r.i32("Offer"),
-        skin: Some(r.str("Skin")),
-        repute_offer: r.i32("ReputeOffer"),
-        consortia_honor: r.i32("ConsortiaHonor"),
-        consortia_level: r.i32("ConsortiaLevel"),
-        consortia_repute: r.i32("ConsortiaRepute"),
-        money: r.i32("Money"),
-        money_lock: if r.is_null("MoneyLock") { 0 } else { r.i32("MoneyLock") },
-        anti_addiction: r.i32("AntiAddiction"),
-        is_married: r.bool("IsMarried"),
-        spouse_id: r.i32("SpouseID"),
-        spouse_name: Some(r.str("SpouseName")),
-        marry_info_id: r.i32("MarryInfoID"),
-        is_created_marry_room: r.bool("IsCreatedMarryRoom"),
-        is_got_ring: r.bool("IsGotRing"),
-        nimbus: r.i32("Nimbus"),
-        fight_power: r.i32("FightPower"),
-        answer_site: r.i32("AnswerSite"),
-        weakless_guild_progress_str: Some(r.str("WeaklessGuildProgressStr")),
-    })
-}
-
-/// A procedure returning players read with InitPlayerInfo. `Err` where GetReader failed (the C#
-/// then dereferences a null reader); rows after one that fails to read are dropped with the error.
 async fn read_players(app: &App, proc_: &str, params: &[(&str, P)]) -> Result<(Vec<PlayerInfo>, Option<anyhow::Error>)> {
-    let rows = app.db.call(DbName::Player, proc_, params).await?;
-    let mut out = Vec::new();
-    for r in rows.rows() {
-        match init_player_info(r) {
-            Ok(p) => out.push(p),
-            Err(e) => return Ok((out, Some(e))),
-        }
-    }
-    Ok((out, None))
+    ddt_core::player::read_players(&app.db, proc_, params).await
 }
 
-/// PlayerBussiness.GetUserSingleByNickName (rethrows any error).
 async fn get_user_single_by_nick_name(app: &App, nick: &str) -> Result<Option<PlayerInfo>> {
-    let rows = app.db.call(DbName::Player, "SP_Users_SingleByNickName", &[("@NickName", nick.into())]).await?;
-    match rows.rows().first() {
-        Some(r) => Ok(Some(init_player_info(r)?)),
-        None => Ok(None),
-    }
+    ddt_core::player::get_user_single_by_nick_name(&app.db, nick).await
 }
 
-/// PlayerBussiness.GetUserSingleByUserName (errors give null).
 async fn get_user_single_by_user_name(app: &App, user: &str) -> Option<PlayerInfo> {
-    match read_players(app, "SP_Users_SingleByUserName", &[("@UserName", user.into())]).await {
-        Ok((list, _)) => list.into_iter().next(),
-        Err(e) => {
-            tracing::error!("GetUserSingleByUserName: {e:#}");
-            None
-        }
-    }
+    ddt_core::player::get_user_single_by_user_name(&app.db, user).await
 }
 
 // ================================================================ Tank.Flash
