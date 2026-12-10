@@ -4933,7 +4933,7 @@ proc: BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
   SET p_ReturnValue = 0;
   SET p_SenderID = 0;
-  SELECT `SenderID`, `Sender`, `ReceiverID`, `Receiver`, `Title`, `money`, IFNULL(`Annex1`, CAST(0 AS CHAR)), IFNULL(`Annex2`, CAST(0 AS CHAR)), `Type`, IFNULL(`Annex3`, CAST(0 AS CHAR)), IFNULL(`Annex4`, CAST(0 AS CHAR)), IFNULL(`Annex5`, CAST(0 AS CHAR)) INTO p_SenderID, v_Sender, v_ReceiverID, v_Receiver, v_Title, v_Money, v_Annex1, v_Annex2, v_Type, v_Annex3, v_Annex4, v_Annex5 FROM `User_Messages` WHERE `ID` = p_ID AND `ReceiverID` = p_UserID AND `IsExist` = 1 LIMIT 1;
+  SELECT `SenderID`, `Sender`, `ReceiverID`, `Receiver`, `Title`, `money`, IFNULL(NULLIF(`Annex1`, ''), CAST(0 AS CHAR)), IFNULL(NULLIF(`Annex2`, ''), CAST(0 AS CHAR)), `Type`, IFNULL(NULLIF(`Annex3`, ''), CAST(0 AS CHAR)), IFNULL(NULLIF(`Annex4`, ''), CAST(0 AS CHAR)), IFNULL(NULLIF(`Annex5`, ''), CAST(0 AS CHAR)) INTO p_SenderID, v_Sender, v_ReceiverID, v_Receiver, v_Title, v_Money, v_Annex1, v_Annex2, v_Type, v_Annex3, v_Annex4, v_Annex5 FROM `User_Messages` WHERE `ID` = p_ID AND `ReceiverID` = p_UserID AND `IsExist` = 1 LIMIT 1;
   IF v_Type IS NULL OR v_Type = 0 THEN
     SET p_ReturnValue = 3;
     LEAVE proc;

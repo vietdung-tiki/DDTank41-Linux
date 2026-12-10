@@ -63,7 +63,7 @@ fn main() {
 
 /// GameServer.Start (the components phase 1 needs, in the C# order).
 async fn start(settings: AppSettings) -> anyhow::Result<()> {
-    let config = GameServerConfig::load(&settings);
+    let mut config = GameServerConfig::load(&settings);
     let listener = tokio::net::TcpListener::bind(format!("{}:{}", config.ip.trim(), config.port)).await;
     if let Err(e) = &listener {
         tracing::error!("InitSocket: {e}");
@@ -71,13 +71,18 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
     init_component(listener.is_ok(), &format!("InitSocket Port: {}", config.port))?;
     let listener = listener?;
     let db = Db::new(&settings)?;
+    config.load_service_single(&db).await;
     // ItemMgr.Init: SP_Items_All (cross-zone DB)
     let items = db.call(DbName::Game, "SP_Items_All", &[]).await;
     init_component(items.is_ok(), "ItemMgr Init")?;
     let mut templates = HashMap::new();
     let mut suit_ids = HashMap::new();
     let mut template_rows = HashMap::new();
+    let mut template_order = Vec::new();
     for r in items?.rows() {
+        if !template_rows.contains_key(&r.i32("TemplateID")) {
+            template_order.push(r.i32("TemplateID"));
+        }
         template_rows.entry(r.i32("TemplateID")).or_insert_with(|| r.clone());
         if r.i32("SuitId") > 0 {
             suit_ids.insert(r.i32("TemplateID"), r.i32("SuitId"));
@@ -121,6 +126,7 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         templates,
         suit_ids,
         template_rows,
+        template_order,
         shop_items,
         shop_show_ids,
         game_props,
@@ -131,6 +137,7 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         center: parking_lot::Mutex::new(None),
         login: parking_lot::Mutex::new(HashMap::new()),
         players: parking_lot::Mutex::new(HashMap::new()),
+        rng: parking_lot::Mutex::new(ddt_core::net::NetRandom::new(game_server::world::rng_seed())),
     });
     // RankMgr.Init: UpdateRank + rank dates now, then every hour
     world.reload_ranks().await;
@@ -147,6 +154,10 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         });
     }
     let battles = battle::setup();
+    // RoomMgr.Setup + GameMgr.Setup (the room task needs the battle servers: started here)
+    game_server::rooms::start(world.clone(), battles.clone(), world.config.max_room_count);
+    init_component(true, "RoomMgr.Setup")?;
+    init_component(true, "GameMgr.Start()")?;
     init_component(true, "BattleMgr Setup")?;
     // InitGlobalTimer: the ping check (players + Center) every PingCheckInterval minutes
     {
@@ -196,6 +207,9 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
     init_component(true, "Init Global Timers")?;
     init_component(center::init_login_server(&world).await, "Login To CenterServer")?;
     battle::start(&battles);
+    init_component(game_server::ring::start(&battles), "AutoBot Init")?;
+    // RobotManager.Init: no robots (countBot = 0, countRoom = 0)
+    init_component(true, "RobotManager Start")?;
     tokio::spawn(client::listen(world.clone(), listener));
     init_component(true, "base.Start()")?;
     tracing::info!("GameServer is now open for connections!");

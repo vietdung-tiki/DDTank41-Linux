@@ -196,6 +196,7 @@ async fn run(
         let _ = tx.send(Vec::new());
     });
     let mut f = CryptFramer::default();
+    f.max_size = 65535;
     let mut have_key = false;
     let mut buf = vec![0u8; 16384];
     loop {

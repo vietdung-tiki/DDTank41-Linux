@@ -12,6 +12,8 @@ pub struct GameServerConfig {
     pub server_name: String,
     pub area_id: i32,
     pub zone_id: i32,
+    pub zone_name: String,
+    pub max_room_count: i32,
     pub private_key: String,
     pub ping_check_interval: u64,
     pub db_save_interval: u64,
@@ -32,9 +34,28 @@ impl GameServerConfig {
             server_name: s.get("ServerName", "7Road"),
             area_id: int(s, "AreaID", 4) as i32,
             zone_id: int(s, "ZoneId", 4) as i32,
+            zone_name: s.get("ZoneName", ""),
+            max_room_count: int(s, "MaxRoomCount", 1000) as i32,
             private_key: s.get("PrivateKey", ""),
             ping_check_interval: int(s, "PingCheckInterval", 5).max(1) as u64,
             db_save_interval: int(s, "DBAutosaveInterval", 5).max(1) as u64,
+        }
+    }
+}
+
+impl GameServerConfig {
+    /// GameServerConfig.Load: ServiceBussiness.GetServiceSingle(ServerID) (SP_Service_Single)
+    /// overrides ServerName, MaxRoomCount, ZoneId and ZoneName.
+    pub async fn load_service_single(&mut self, db: &ddt_core::Db) {
+        let r = db.call(ddt_core::DbName::Player, "SP_Service_Single", &[("@ID", self.server_id.into())]).await;
+        match r.ok().and_then(|r| r.rows().first().cloned()) {
+            Some(r) => {
+                self.server_name = r.str("Name");
+                self.max_room_count = r.i32("Room");
+                self.zone_id = r.i32("ZoneId");
+                self.zone_name = r.str("ZoneName");
+            }
+            None => tracing::error!("Can't find server config,server id {}", self.server_id),
         }
     }
 }

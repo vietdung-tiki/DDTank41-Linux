@@ -330,3 +330,18 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     save_buffers(world, d).await;
     save_extra(world, d).await;
 }
+
+/// PlayerBussiness.AddGoods: SP_Users_Items_Add, the new ItemID back in the item.
+pub async fn add_goods(world: &World, item: &mut crate::item::ItemInfo) -> bool {
+    match world.db.call(ddt_core::DbName::Player, "SP_Users_Items_Add", &item.add_params()).await {
+        Ok(r) => {
+            item.item_id = r.out_i32("ItemID").unwrap_or(0);
+            item.dirty = false;
+            true
+        }
+        Err(e) => {
+            tracing::error!("SP_Users_Items_Add: {e:#}");
+            false
+        }
+    }
+}

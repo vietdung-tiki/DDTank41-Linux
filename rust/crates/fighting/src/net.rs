@@ -146,6 +146,7 @@ pub fn core_loop(rx: mpsc::Receiver<CoreEvent>) {
                 clients.insert(id, c);
             }
             Ok(CoreEvent::Data { id, bytes }) => {
+                dump_received(id, &bytes);
                 if let Some(c) = clients.get(&id).cloned() {
                     c.receive(&bytes);
                 }
@@ -210,5 +211,17 @@ fn console_command(cmd: &str, clients: &HashMap<u64, Rc<ServerClient>>) {
             println!("-------------------------------");
         }
         other => println!("unknown command: {other}"),
+    }
+}
+
+/// Test hook: with DDT_FIGHT_DUMP=<file>, every chunk read from a Road / RingStation link is
+/// appended as "<connection> <hex>" (to compare what two Road implementations send).
+fn dump_received(id: u64, bytes: &[u8]) {
+    use std::io::Write;
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(path) = PATH.get_or_init(|| std::env::var("DDT_FIGHT_DUMP").ok().filter(|s| !s.is_empty())) else { return };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let _ = writeln!(f, "{id} {hex}");
     }
 }

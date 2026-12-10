@@ -45,7 +45,7 @@ fn hert_addition(p1: f64, p2: f64) -> f64 {
 }
 
 /// GamePlayer.GetBaseBlood: slot 12 (necklace) Property1 + necklaceExpAdd, in percent.
-fn base_blood(d: &PlayerData) -> f64 {
+pub fn base_blood(d: &PlayerData) -> f64 {
     match d.equip.get(12) {
         Some(i) => (100.0 + i.template.map(|t| t.property1).unwrap_or(0) as f64 + d.row.i32("necklaceExpAdd") as f64) / 100.0,
         None => 1.0,
@@ -59,7 +59,7 @@ fn honor_rank(d: &PlayerData) -> Option<&crate::player::UserRank> {
 }
 
 /// GamePlayer.GetBaseAttack (cards and avatar collection not ported).
-fn base_attack(world: &World, d: &PlayerData) -> f64 {
+pub fn base_attack(world: &World, d: &PlayerData) -> f64 {
     let mut num2 = 0;
     if let Some(r) = honor_rank(d) {
         num2 += r.damage;
@@ -88,7 +88,7 @@ fn base_attack(world: &World, d: &PlayerData) -> f64 {
 }
 
 /// GamePlayer.GetBaseDefence (cards, pet guard and avatar collection not ported).
-fn base_defence(world: &World, d: &PlayerData) -> f64 {
+pub fn base_defence(world: &World, d: &PlayerData) -> f64 {
     let mut num = 0;
     if let Some(r) = honor_rank(d) {
         num += r.guard;
@@ -118,7 +118,7 @@ fn base_defence(world: &World, d: &PlayerData) -> f64 {
 }
 
 /// GamePlayer.UpdateFightPower.
-fn update_fight_power(world: &World, d: &mut PlayerData) {
+pub fn update_fight_power(world: &World, d: &mut PlayerData) {
     let r = &d.row;
     let hp = r.i32("hp");
     let num = r.i32("Attack") + r.i32("Defence") + r.i32("Agility") + r.i32("Luck");
@@ -181,11 +181,8 @@ fn user_nimbus(c: &ClientHandle, d: &mut PlayerData) {
 /// PlayerEquipInventory.UpdatePlayerProperties.
 pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut PlayerData) {
     let id = d.id();
-    // GetUserCardEuqip: the equipped cards (not ported: only reported)
-    let cards = rows(world, DbName::Player, "SP_Users_Items_Card_Equip", &[("@UserID", id.into())]).await;
-    if !cards.is_empty() {
-        tracing::warn!("UpdatePlayerProperties: player {id} has equipped cards (card properties not ported)");
-    }
+    // GetUserCardEuqip (SP_Users_Items_Card_Equip): read and unused, as in C#
+    let _ = rows(world, DbName::Player, "SP_Users_Items_Card_Equip", &[("@UserID", id.into())]).await;
     let mut v = [0i32; 4]; // attack, defence, agility, luck
     let mut hp = 0;
     let mut strengthen = 0;
@@ -229,6 +226,23 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
         world.tables.exercise(t.luk, "L"),
         world.tables.exercise(t.hp, "H"),
     ];
+    // CardBag.GetCards(0, 4): template + card values into the card sum, the CardUpdate rows of
+    // levels 1..=Level into the base sum (CardBuff is fight-only)
+    let mut card = [0i32; 4];
+    for c in &d.cards {
+        let Some(t) = world.template(c[1]) else { continue };
+        card[0] += t.attack + c[2];
+        card[1] += t.defence + c[3];
+        card[2] += t.agility + c[4];
+        card[3] += t.luck + c[5];
+        for lv in 1..=c[6] {
+            if let Some(u) = world.tables.card_updates.get(&(c[1], lv)) {
+                for k in 0..4 {
+                    v[k] += u[k];
+                }
+            }
+        }
+    }
     // m_player.Rank.AddBaseRankProperty: the loaded ranks (empty during LoadFromDatabase's pass)
     for r in d.ranks.iter().filter(|r| r.is_valid()) {
         v[0] += r.attack;
@@ -259,7 +273,7 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     v[3] += world.tables.totem_prop(totem, TOTEM_LUC);
     hp += world.tables.totem_prop(totem, TOTEM_BLO);
     for k in 0..4 {
-        v[k] += tx[k];
+        v[k] += tx[k] + card[k];
     }
     hp += tx[4];
     // UpdateBaseProperties

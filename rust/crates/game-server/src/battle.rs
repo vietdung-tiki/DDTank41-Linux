@@ -68,20 +68,19 @@ pub fn setup() -> Vec<Arc<BattleServer>> {
 
 /// BattleMgr.Start / BattleServer.Start.
 pub fn start(list: &[Arc<BattleServer>]) {
-    for s in list {
+    for (n, s) in list.iter().enumerate() {
         let s = s.clone();
-        tokio::spawn(async move { run(s).await });
+        tokio::spawn(async move { run(n, s).await });
     }
 }
 
-async fn run(server: Arc<BattleServer>) {
+async fn run(n: usize, server: Arc<BattleServer>) {
     let mut retries: Vec<Instant> = Vec::new();
     loop {
         let addr = format!("{}:{}", server.info.ip, server.info.port);
         let (tx, rx) = tokio::sync::oneshot::channel::<()>();
-        let on_packet: connector::Handler = Arc::new(|l: &Arc<Link>, p: Packet| {
-            tracing::debug!("{}: fighting packet {} ignored (len {})", l.name, p.code, p.len());
-        });
+        // FightServerConnector.OnRecvPacket: the room task handles them in arrival order
+        let on_packet: connector::Handler = Arc::new(move |_l: &Arc<Link>, p: Packet| crate::rooms::post(crate::rooms::Msg::Fight(n, p)));
         let r = connector::connect(&format!("battle{}", server.info.id), &addr, server.info.key.clone(), Box::new(Vec::new), on_packet, Box::new(move || {
             let _ = tx.send(());
         }))
@@ -90,6 +89,7 @@ async fn run(server: Arc<BattleServer>) {
             Ok(link) => {
                 *server.link.lock() = Some(link);
                 let _ = rx.await;
+                crate::rooms::post(crate::rooms::Msg::FightClosed(n));
                 tracing::warn!("Disconnect from battle server {}:{}", server.info.ip, server.info.port);
             }
             Err(e) => {

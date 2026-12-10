@@ -198,3 +198,121 @@ the ddtrs stack:
 - `server_list` row ID 5 "RsNative" in project_player34.
 - socat containers `ddtrs-fwd-in`/`ddtrs-fwd-out` expose Center/Fighting/SOAP as 26203/26204/26206.
 - Scripts are in scratchpad `native/` (`road.sh`, `fwd.sh`) and `road/` (`proxy.sh`, `inj.sh`, `pk.py`, `snap.sh`, `cmpact.py`, `dbsnap2.sh`, `scen-bag.sh`, `scen-buy.sh`).
+
+## Phase 2c, store / mail handlers / card properties (2026-12-10)
+
+Ported (crate `game-server`: `store.rs` new; `mail.rs`, `bag.rs`, `world.rs`, `item.rs`, `save.rs`, `props.rs`, `player.rs`,
+`client.rs`, `out.rs`, `handlers.rs`, `lib.rs`, `bin/road.rs`, `bin/road_proxy.rs`; `ddt-core/src/packet.rs` changed):
+
+- **World:**
+  - Strengthen tables (SP_Item_Strengthen_All, StrengthenGoods), fusion table (SP_Fusion_All; key = sorted FusionTypes), CardUpdateInfo.
+  - `template_order`: ItemMgr order, needed for GetGoodsbyFusionTypeandLevel's first match.
+  - `rng`: `NetRandom` with RandomSafe semantics (`Next(1,50)` warm-up draws). Seeded from env `DDT_ROAD_SEED`, else the clock.
+    C# compose/fusion use a plain `new Random()` and can't be seeded without code changes, so the checks below use cases that always succeed.
+- **Store handlers (`store.rs`):**
+  - 59 strengthen: rate, luck and VIP stones, warrior check, GainEquip clone, OpenHole, sys notice from +10, novice event.
+    The consortia smith bonus is not ported and sends ItemStrengthenHandler.Fail.
+  - 58 compose. Quirk kept: the slot-0 item is consumed even when it is not a luck stone.
+  - 78 fusion, plus the 76 preview. Quirk kept: 1-3 items throws in C#, so there is no answer.
+  - 77 overdue: SendItemToMail when the equip bag is full.
+  - 79 store item: reads only.
+  - 122 StoreClearItem / `ClearStoreBag`, also run at login: store items go back to the prop bag (first empty slot) or the
+    equip bag (from slot 31). The rest goes through PlayerInventory.SendAllItemsToMail: sender "Hệ thống", type 13,
+    the bag's own ItemIDs, and the C# `i*5+j` indexing quirk, so only the first 5 items are mailed.
+- **Mail handlers (`mail.rs`):**
+  - 112 delete: SP_Mail_Delete failed in MariaDB (empty-string Annex read into an INT variable, error 1366; SQL Server converts '' to 0). Fixed in Database/mariadb/Project_Player34.routines.sql with NULLIF(`AnnexN`, '') and applied to the ddtrs test DB; existing DBs (dnd) need the procedure re-created.
+  - 113 take attachments: paid type >100 mails and mails to another player are not ported.
+  - 114 read.
+  - 116 send: IsLimitMail, nick lookup, money and items, 117 to both sides.
+- **Bag:** MoveFromStore with a full bag now mails the item clone (ItemOverdue + 117). C# only reaches this branch for the
+  equip bag with toPlace < 31: every other bag returns early when it has no free slot.
+- **Fixes found by the diffs:**
+  - Items added outside Begin/Commit carry the previous UserID in their 64 (`bag::commit_added`).
+  - Answers built with packet.Clone() echo the ClientID, which C# sets to the player id on receive (`client.rs`).
+  - road-proxy s2c frame limit raised to 65535, because 64 packets exceed 8 KB.
+- **Properties:** cards are now counted, as in UpdatePlayerProperties: CardBag places 0-4, template + card values, and
+  CardUpdate levels 1..=Level.
+
+**Verification.** The same injected actions ran against C# and Rust Road from the same snapshot (scratchpad `road/`:
+`run.sh <name> <scenario> [base]` with optional `PRE=<sql>`, `snap3.sh`, `cmpact2.py`, `dbdiff.sh`):
+
+| Scenario | Packets | DB |
+|---|---|---|
+| store (3 strengthens 1109+11023, compose 25% luck, compose fail, fusion preview + 4×11001 fusion, empty strengthen) | identical except 64 date bytes and C#-only quest 229 | identical except Repute (startup re-rank) and AntiAddiction |
+| mail (read ×2, take attachments ×2, delete ×3, send to RsTest2 / unknown nick / self, take money) | identical except C#'s extra 117 relays | identical except SendDate, Repute, AntiAddiction |
+| buy (2b scenario re-run, RemoveDate fix) | identical except 64 dates | identical except login counters and SendDate: RemoveDate fixed |
+| card login (card 314101 Lv3 at place 1) | every 1/15/38/67/167 identical (1 differs only in login count and dates) | FightPower 1550 → 1555 in both |
+| full equip bag + store item at login, then prop item → store, 122 ×2 | identical except 64 date bytes. At login C# sends an extra 117 before the store 64 | identical except SendDate and AntiAddiction |
+
+fight-replay still passes: 20/20 against traces-20261208/.
+
+Not ported / known gaps:
+- **Properties:**
+  - Pets (PetBag, PetFightProperty, eat pets).
+  - Gems and holes (LoadGemStone, grade > 19).
+  - Gold equip: GoldEquip overrides TemplateID, Pic and stats.
+  - Suits, avatar collection, totem, rank properties.
+  - Card buff (CardBuff, the MaxLevel+1000 set bonus).
+- **Store:** the consortia strengthen bonus, plus the quest/event hooks of strengthen, compose and fusion (229/178 in C#).
+- **Mail:** paid mails (type > 100), taking attachments from a mail addressed to someone else.
+- **Bag:**
+  - Consortia bag capacity (ConsortiaMgr StoreLevel × 10).
+  - ShowCheckCode.
+  - Same-bag toPlace -1 for non-equip items.
+  - RemoveMedal.
+  - ClearCaddyBag: the caddy bag is not loaded.
+  - ItemEmbedBackOut (it also calls ClearStoreBag).
+- **C#-only 117 relays:** C# sends one extra 117 after each BagFullSendToMail and SendAllItemsToMail. The Center is Rust in
+  both runs, so the extra one comes from the C# Road side. Not reproduced.
+
+## Phase 3, rooms + PvP vs bot (2026-12-10)
+
+Ported (crate `game-server`: `rooms.rs`, `fight.rs`, `ring.rs` new; `battle.rs`, `handlers.rs`, `player.rs`, `config.rs`,
+`props.rs`, `mail.rs`, `lib.rs`, `bin/road.rs` changed; `fighting/src/net.rs` got a test hook):
+
+- **RoomMgr (`rooms.rs`)** is one tokio task fed by one channel (`rooms::post`).
+  - It receives the client's 94/91/82, Enter/ExitWaitingRoom (16/21), Quit, every Fighting packet (in link order), the RingStation link, and a 400 ms ClearRooms tick.
+  - Actions that C# queues from inside an action (the ExitRoomAction from the `CurrentRoom` setter, CancelPickup, StopProxyGame, UpdatePlayerState) run after the current message.
+  - Room state lives in the task (BaseRoom fields, plus per-player CurrentRoom, Index, Team, IsViewer, GamePlayerId and TempGameId).
+  - `GamePlayer.player_state` holds ePlayerState for the room lists.
+  - Handlers never wait for the task while holding a data lock. The task does lock player data, so there is no deadlock.
+- **GAME_ROOM subs:** 0 create, 1 login/enter (room id or quick join, password, viewer), 2 setup change, 3 kick (KickProtect buffer 11), 5 leave, 6 team, 7 start (BotCount 0-4 and AllyBotCount 0-3), 9 room list, 10 places/view, 11 pickup cancel, 12 pickup style, 15 ready state.
+- **Waiting room:** add, remove, SendUpdateRoom (Online players get match rooms, Away players get dungeons), SendUpdateCurrentRoom.
+- **StartGameAction (Match):**
+  - PickUpNpcId = RingStation NextRoomId.
+  - BattleMgr.AddRoom sends the 64 SendAddRoom, built in `fight.rs` with the full player block: stats, base attack/defence/agility/blood, weapon, gold block, second weapon, healstone, GP/offer plus, apprentice/spouse bonuses, buffers, VIP and league fields.
+- **Fighting handlers:**
+  - Relays: 32 send to user, 33 game id, 34 disconnect, 65/66/67/68 rooms and games.
+  - Player effects: 35 game over (Win/Total), 36 use prop (+ reply 36), 38 gold, 39 AddGP (with the Level setter: SP_DailyRecordInfo_Add, event 1, grade 6/8 gifts, max-level clamp), 40, 42 ConsortiaFight (SP_Consortia_Single ×2, SP_Consortia_Riches_Add, Offer +3 / RichesRob), 44/45 remove gold/money, 48 AddTemplate (BatleTypeGet; fight bag), 49 RemoveGP, 50/51 offer, 52 rob riches, 73 healstone, 74 money, 75 gift token, 85 prestige (the grade < 20 message), 86 rest count, 88 FightNPC.
+  - 91 GameData goes to the game (code 2). The 98 answer is sent when no game exists.
+- **RingStation (`ring.rs`):**
+  - A second link to battle server 4 with key "1,7road".
+  - CreateAutoBot copies the player's stats as C# does.
+  - The outfit picker uses shop-sold templates with a Pic. Weapons must fire normal bombs (SP_Ball_All / SP_Ball_Config_All).
+  - The bots' TankHandle handlers: 91/6 BOT_COMMAND, 91/103 loading 100, 91/100, 94/5, 83.
+  - BaseRoomRingStation's early-packet queue is flushed by 66.
+  - RobotManager has no robots, as in C#.
+- **Config:** SP_Service_Single overrides ServerName / MaxRoomCount / ZoneId / ZoneName, as in GameServerConfig.Load. This also changes the Center login key to "4,Gà Sát Thủ", as in C#.
+- **Test hook:** `DDT_FIGHT_DUMP=<file>` makes the Rust Fighting append every chunk it reads from Road/Ring links (`fighting/src/net.rs`).
+
+**Verification.** Same injected actions on C# and Rust Road (Rust Fighting in both), from snapshot pre3. Scenario
+`road/scen-pvp.sh`: create Match room, start, bot game to the end. The tools are `road/run.sh`, `p3/fdump.py` and `p3/p64.py`.
+- **Client packets** (94/3/18/21) from login to the first game packet: identical except the random room id. C# sends the
+  type-2 message "Đã tìm thấy đối thủ" before the first 91 and Rust just after it. It comes from Fighting, so only the ordering between the two links differs.
+- **64 to Fighting:** identical field by field except two Rust bugs found by the diff and fixed afterwards:
+  - C# always writes the gold block, because `ItemInfo.GoldEquip` falls back to the item's template: template id + goldBeginTime + goldValidDate.
+  - GamePlayer.ZoneId/ZoneName are ServerID/ServerName (4), not the service ZoneId (1001).
+  - Re-run on a rebuilt image with both fixes (`road/scen-64.sh`): the human-room 64 is byte-identical to C# (595 bytes) except the random room id (bytes 2-3).
+- **Game end, both won vs AutoBot 3001:**
+  - Win/Total +1, Offer +3 and RichesRob +1 (ConsortiaFight) in both.
+  - Money, GiftToken and GP equal the in-game reward message in both: Rust 536 xu / 106 lễ kim; C# 681 / 105. The rewards are random per match.
+  - Messages 3 match (the grade < 20 prestige message, the reward message).
+- **FightPower:** the Rust run saved 1649, not because of AddGP. The user equipped items by hand after the match (49 at t=319 s/327 s), and the 67 with 1649 follows those moves. The AddGP-time 67s carry 1550, as in C#. Not a bug.
+- fight-replay still passes: 20/20 against traces-20261208/.
+
+Not ported / known gaps:
+- **Game modes:** Freedom rooms and PvE (Road-side Game.Logic: GameMgr.StartPVPGame / StartPVEGame) answer like a failed start. Also missing: 82 mission start, world boss, labyrinth floors, dungeon boss pay, captcha, dungeon tickets (map 13).
+- **Player data:** pets (room 94/4 pet block, 64 pet), gold equipment (GoldEquipMgr), fight buffs, card buffs.
+- **Events:** GameOver/KillingLiving quest and achievement events, AddMedal, league money/prestige data (BattleData), active money, FindConsortiaAlly, guild fights (SP_Consortia_Fight).
+- **Packets:** UpdateProperties' 67 broadcast to the other room players.
+- **Not tested:** two-human PvP. Only PvP vs bot was run end to end.

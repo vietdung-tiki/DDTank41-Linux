@@ -177,6 +177,11 @@ async fn on_disconnect(world: &Arc<World>, client: &Arc<ClientHandle>) {
 
 /// PacketProcessor.HandlePacket.
 async fn handle_packet(world: &Arc<World>, client: &Arc<ClientHandle>, framer: &mut CryptFramer, mut pkg: Packet) {
+    // GameClient.OnRecvPacket: a logged-in player's packets carry his id (echoed by the handlers
+    // that answer with packet.Clone())
+    if let Some(p) = client.player() {
+        pkg.client_id = p.id;
+    }
     match pkg.code {
         1 => {
             if let Err(e) = user_login(world, client, framer, &mut pkg).await {

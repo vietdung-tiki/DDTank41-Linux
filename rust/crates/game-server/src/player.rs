@@ -150,6 +150,10 @@ pub struct PlayerData {
     pub second_weapon: Option<i32>,
     /// PlayerProp.Current["Texp"] (attack, defence, agility, luck, hp).
     pub prop_texp: [i32; 5],
+    /// CardBag (capacity 100) slots 0-4 as UpdatePlayerProperties reads them (GetCards(0, 4)):
+    /// (Place, TemplateID, Attack+AttackReset, Defence+DefenceReset, Agility+AgilityReset,
+    /// Luck+LuckReset, Level). Empty until CardInventory.LoadFromDatabase (after the store bag).
+    pub cards: Vec<[i32; 7]>,
 }
 
 impl PlayerData {
@@ -236,6 +240,8 @@ pub struct GamePlayer {
     pub data: tokio::sync::Mutex<Option<PlayerData>>,
     pub ping_start: AtomicI64,
     pub ping_time: AtomicI64,
+    /// PlayerState (ePlayerState: 1 Online/Manual, 2 Away), set by UserEnterSceneHandler.
+    pub player_state: AtomicI32,
     /// Copies of PlayerCharacter members read from sync code (logs, ping, Center).
     nick: Mutex<Option<String>>,
     consortia: AtomicI32,
@@ -256,6 +262,7 @@ impl GamePlayer {
             data: tokio::sync::Mutex::new(None),
             ping_start: AtomicI64::new(0),
             ping_time: AtomicI64::new(0),
+            player_state: AtomicI32::new(1),
             nick: Mutex::new(None),
             consortia: AtomicI32::new(0),
             anti_addiction: AtomicI32::new(0),
@@ -300,7 +307,8 @@ impl GamePlayer {
     /// GamePlayer.Quit: leave the waiting room, State = 0, SaveIntoDatabase, then
     /// WorldMgr.RemovePlayer (Center hears SendUserOffline).
     pub async fn quit(&self, world: &World) {
-        crate::handlers::exit_waiting_room(world, self.id);
+        // CurrentRoom.RemovePlayerUnsafe or WaitingRoom.RemovePlayer
+        crate::rooms::quit(self.id).await;
         {
             let mut g = self.data.lock().await;
             if let Some(d) = g.as_mut() {
@@ -709,6 +717,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         main_weapon: None,
         second_weapon: None,
         prop_texp: [0; 5],
+        cards: Vec::new(),
         row,
     };
     // m_battle.UpdateLeagueGrade (saved at once)
@@ -747,6 +756,23 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     commit(client, id, &mut d.bank);
     load_bag(world, &mut d.store, id).await;
     commit(client, id, &mut d.store);
+    // CardInventory.LoadFromDatabase (SP_GetSingleUserCard, AddCardTo by Place: the first card of
+    // a place wins). Its card-slot packets are not ported; the equipped slots feed the stats.
+    for r in rows(world, DbName::Player, "SP_GetSingleUserCard", &[("@UserID", id.into())]).await {
+        let place = r.i32("Place");
+        if (0..5).contains(&place) && !d.cards.iter().any(|c| c[0] == place) {
+            d.cards.push([
+                place,
+                r.i32("TemplateID"),
+                r.i32("Attack") + r.i32("AttackReset"),
+                r.i32("Defence") + r.i32("DefenceReset"),
+                r.i32("Agility") + r.i32("AgilityReset"),
+                r.i32("Luck") + r.i32("LuckReset"),
+                r.i32("Level"),
+            ]);
+        }
+    }
+    d.cards.sort_by_key(|c| c[0]);
     // CardInventory, QuestInventory (SendUpdateQuests 178), AchievementInventory (228/229),
     // EventLiveInventory: not ported (phase 5).
     d.achievements = rows(world, DbName::Player, "SP_Achievement_Data_All", &[("@UserID", id.into())])
@@ -839,10 +865,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     // grade > 19: LoadGemStone (phase 5)
     load_pve_permission(world, client, &mut d);
     d.row.set("State", 1);
-    // ClearStoreBag / ClearCaddyBag: store items go back to the bags (not ported)
-    if d.store.items.iter().any(|i| i.is_some()) {
-        tracing::warn!("ClearStoreBag: store bag of {id} is not empty (not ported)");
-    }
+    crate::store::clear_store_bag(world, client, &mut d).await;
+    // ClearCaddyBag: the caddy bag is not loaded (phase 5)
     d.vip_next_level_days_needed = vip_next_level_days_needed(d.row.i32("VIPLevel"), d.row.i32("VIPExp"));
     // totemId > TotemMgr.MaxTotem() is clamped
     let max_totem = world.tables.totems.keys().copied().max().unwrap_or(0);

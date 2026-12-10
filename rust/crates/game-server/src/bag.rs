@@ -3,7 +3,7 @@
 //!
 //! | code | C# handler | here |
 //! |---|---|---|
-//! | 49 | UserChangeItemPlaceHandler (CHANGE_PLACE_GOODS) | all branches; consortia capacity, ShowCheckCode, mail on a full bag not ported (logged) |
+//! | 49 | UserChangeItemPlaceHandler (CHANGE_PLACE_GOODS) | all branches incl. MoveFromStore full bag -> mail; consortia capacity (ConsortiaMgr StoreLevel) and ShowCheckCode not ported (logged) |
 //! | 124 | ArrangeBagHandler | full |
 //! | 127 | ItemReclaimHandler (REClAIM_GOODS, sell) | full except RemoveMedal (11408) |
 //!
@@ -19,7 +19,7 @@ use crate::client::ClientHandle;
 use crate::item::ItemInfo;
 use crate::player::{commit, commit_equip, PlayerData};
 use crate::world::World;
-use crate::{out, props, save};
+use crate::{mail, out, props, save};
 
 pub const EQUIP: i32 = 0;
 pub const STORE: i32 = 12;
@@ -57,8 +57,22 @@ pub async fn commit_bag(world: &World, client: &Arc<ClientHandle>, d: &mut Playe
     }
 }
 
+/// Commit of a PlayerInventory.AddItemTo outside Begin/CommitChanges: the base AddItemTo sends
+/// the GRID_GOODS at once, before the override sets UserID, so the packet carries the item's
+/// previous UserID (0 for a new item).
+pub async fn commit_added(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData, bt: i32, place: i32, old_user_id: i32) {
+    let owner = d.bag(bt).map(|b| b.user_id).unwrap_or(0);
+    if let Some(i) = d.bag_mut(bt).and_then(|b| b.items.get_mut(place as usize)).and_then(|x| x.as_mut()) {
+        i.user_id = old_user_id;
+    }
+    commit_bag(world, client, d, bt).await;
+    if let Some(i) = d.bag_mut(bt).and_then(|b| b.items.get_mut(place as usize)).and_then(|x| x.as_mut()) {
+        i.user_id = owner;
+    }
+}
+
 /// Equip.isAvatar (by TemplateID, as the C#).
-fn is_avatar(template_id: i32) -> bool {
+pub fn is_avatar(template_id: i32) -> bool {
     matches!(template_id, 1..=6 | 13 | 15)
 }
 
@@ -196,7 +210,7 @@ fn is_pass_check_code(world: &World, d: &PlayerData) -> bool {
 
 /// Takes an item out of `from` and adds it to `to` at `place`; the item goes back (no change
 /// recorded) when it does not fit. C# AddItemTo first, TakeOutItem second.
-fn transfer(d: &mut PlayerData, from: i32, place: i32, to: i32, to_place: i32) -> bool {
+pub fn transfer(d: &mut PlayerData, from: i32, place: i32, to: i32, to_place: i32) -> bool {
     let fits = d.bag(to).map(|b| to_place >= 0 && to_place < b.capacity && b.is_empty(to_place)).unwrap_or(false);
     if !fits {
         return false;
@@ -207,7 +221,7 @@ fn transfer(d: &mut PlayerData, from: i32, place: i32, to: i32, to_place: i32) -
 
 /// StackItemToAnother in `to` for the item at `from`/`place`; on success the item leaves `from`
 /// (TakeOutItem, or RemoveItem when `remove`) with IsExist = false and RemoveType 26.
-fn stack_to_another(d: &mut PlayerData, from: i32, place: i32, to: i32, how: Removal) -> bool {
+pub fn stack_to_another(d: &mut PlayerData, from: i32, place: i32, to: i32, how: Removal) -> bool {
     let Some(item) = d.bag(from).and_then(|b| b.get(place)).cloned() else { return false };
     if !d.bag_mut(to).map(|b| b.stack_item_to_another(&item)).unwrap_or(false) {
         return false;
@@ -233,7 +247,7 @@ fn stack_to_another(d: &mut PlayerData, from: i32, place: i32, to: i32, how: Rem
 }
 
 #[derive(Clone, Copy)]
-enum Removal {
+pub enum Removal {
     TakeOut,
     Remove,
     /// RemoveItem(item, eItemRemoveType): not saved (AbstractInventory's overload).
@@ -241,7 +255,7 @@ enum Removal {
 }
 
 /// GamePlayer.GetItemInventory(template) = GetInventory(template.BagType).
-fn item_bag_type(_world: &World, item: &ItemInfo) -> i32 {
+pub fn item_bag_type(_world: &World, item: &ItemInfo) -> i32 {
     template_bag_type(item.category())
 }
 
@@ -337,7 +351,11 @@ pub async fn change_place(world: &World, client: &Arc<ClientHandle>, d: &mut Pla
             move_item(world, client, d, bag_type, place, to_place, count);
             // OnNewGearEvent: quests (phase 5)
         } else if bag_type == STORE {
-            move_from_store(world, client, d, &item, place, to_place, to_bag_type, &mut early);
+            if let Some(clone) = move_from_store(world, d, &item, place, to_place, to_bag_type) {
+                let full = tr(world, "UserChangeItemPlaceHandler.full", &[]);
+                crate::store::send_item_to_mail(world, client, d, &clone, &full, &full, mail::MAIL_TYPE_ITEM_OVERDUE).await;
+                mail::send_mail_response(world, d.id(), mail::MAIL_RESP_RECEIVER);
+            }
             save_now.extend([to_bag_type, bag_type]);
         } else if bag_type == CONSORTIA || bag_type == BANK {
             let occupied = d.bag(to_bag_type).map(|b| !b.is_empty(to_place)).unwrap_or(false);
@@ -381,14 +399,15 @@ pub async fn change_place(world: &World, client: &Arc<ClientHandle>, d: &mut Pla
 
 /// UserChangeItemPlaceHandler.MoveFromStore.
 #[allow(clippy::too_many_arguments)]
-fn move_from_store(world: &World, client: &ClientHandle, d: &mut PlayerData, item: &ItemInfo, place: i32, mut to_slot: i32, bag_t: i32, _early: &mut Vec<i32>) {
+/// Returns the clone to mail when the target bag is full (the caller sends it: async).
+fn move_from_store(world: &World, d: &mut PlayerData, item: &ItemInfo, place: i32, mut to_slot: i32, bag_t: i32) -> Option<ItemInfo> {
     if item_bag_type(world, item) != bag_t {
-        return;
+        return None;
     }
     let (begin, cap) = d.bag(bag_t).map(|b| (b.begin_slot, b.capacity)).unwrap_or((0, 0));
     if to_slot < begin || to_slot > cap {
         if stack_to_another(d, STORE, place, bag_t, Removal::Typed) {
-            return;
+            return None;
         }
         match d.temp_places.remove(&item.item_id) {
             Some(s) => to_slot = s,
@@ -396,15 +415,20 @@ fn move_from_store(world: &World, client: &ClientHandle, d: &mut PlayerData, ite
         }
     }
     if stack_to_another(d, STORE, place, bag_t, Removal::TakeOut) || transfer(d, STORE, place, bag_t, to_slot) {
-        return;
+        return None;
     }
     to_slot = d.bag(bag_t).map(|b| b.find_first_empty_slot(b.begin_slot)).unwrap_or(-1);
     if transfer(d, STORE, place, bag_t, to_slot) {
-        return;
+        return None;
     }
-    // bag full: SendItemToMail(clone) + RemoveItem + SendMailResponse
-    let _ = client;
-    tracing::warn!("MoveFromStore: full bag -> mail not ported (item {} stays in the store)", item.item_id);
+    // bag full: storeBag.RemoveItem(item); SendItemToMail(item.Clone()) (ItemID 0 -> AddGoods)
+    let mut clone = item.clone();
+    clone.item_id = 0;
+    clone.dirty = true;
+    if let Some(b) = d.bag_mut(STORE) {
+        b.remove_at(place);
+    }
+    Some(clone)
 }
 
 /// UserChangeItemPlaceHandler.MoveToStore.

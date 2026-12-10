@@ -12,6 +12,8 @@
 //! | 218 | UserGetGiftHandler (registered after PlayerGiftHandler) | SendGetUserGift |
 //! | 49, 124, 127 | bag handlers | `bag.rs` |
 //! | 44 | UserBuyItemHandler | `shop.rs` |
+//! | 58, 59, 77, 78, 79, 122 | store handlers (compose, strengthen, overdue, fusion, store item, clear store) | `store.rs` |
+//! | 112, 113, 114, 116 | mail delete / take attachments / read / send | `mail.rs` |
 //! | 176, 179, 181 | QuestAdd / QuestFinish / QuestCheck | ignored (quests are phase 5) |
 
 use std::sync::Arc;
@@ -60,14 +62,18 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
             if scene != 1 && scene != 2 {
                 println!("UserEnterScene: typeScene {scene}");
             }
-            // PlayerState Manual/Away: kept for rooms (phase 3)
+            // PlayerState = (ePlayerState)typeScene
+            player.player_state.store(scene, std::sync::atomic::Ordering::Relaxed);
             let g = player.data.lock().await;
             let Some(d) = g.as_ref() else { return Ok(true) };
             // BeginChanges / CommitChanges -> OnPropertiesChanged
             props::on_properties_changed(client, d);
-            enter_waiting_room(world, client, d);
+            drop(g);
+            crate::rooms::post(crate::rooms::Msg::EnterWaitingRoom(player.id));
         }
-        21 => exit_waiting_room(world, player.id),
+        21 => crate::rooms::post(crate::rooms::Msg::ExitWaitingRoom(player.id)),
+        // GAME_ROOM, GAME_CMD, GAME_MISSION_START: the room task
+        94 | 91 | 82 => crate::rooms::post(crate::rooms::Msg::Client(player.id, pkg.clone())),
         161 => {
             pkg.read_bool()?;
             pkg.read_int()?;
@@ -96,14 +102,24 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 out::send_get_user_gift(client, num, charm, &gifts);
             }
         }
-        44 | 49 | 124 | 127 => {
+        44 | 49 | 124 | 127 | 58 | 59 | 77 | 78 | 79 | 112 | 113 | 114 | 116 | 122 => {
             let mut g = player.data.lock().await;
             let Some(d) = g.as_mut() else { return Ok(true) };
             match pkg.code {
                 44 => crate::shop::buy(world, client, d, pkg).await?,
                 49 => crate::bag::change_place(world, client, d, pkg).await?,
                 124 => crate::bag::arrange(world, client, d, pkg).await?,
-                _ => crate::bag::reclaim(world, client, d, pkg).await?,
+                127 => crate::bag::reclaim(world, client, d, pkg).await?,
+                58 => crate::store::compose(world, client, d, pkg).await?,
+                59 => crate::store::strengthen(world, client, d, pkg).await?,
+                77 => crate::store::overdue(world, client, d, pkg).await?,
+                78 => crate::store::fusion_handler(world, client, d, pkg).await?,
+                79 => crate::store::store_item(d, pkg)?,
+                122 => crate::store::clear_item(world, client, d).await?,
+                112 => crate::mail::delete(world, client, d, pkg).await?,
+                113 => crate::mail::get_attach(world, client, d, pkg).await?,
+                114 => crate::mail::update(world, client, d, pkg).await?,
+                _ => crate::mail::send(world, client, d, pkg).await?,
             }
         }
         176 | 179 | 181 => {
@@ -112,54 +128,6 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
         _ => return Ok(false),
     }
     Ok(true)
-}
-
-/// EnterWaitingRoomAction: AddPlayer (SendSceneAddPlayer to the player and to everyone else in the
-/// hall), the room list, then the others' SendSceneAddPlayer to the player.
-fn enter_waiting_room(world: &World, client: &ClientHandle, d: &crate::player::PlayerData) {
-    let id = d.id();
-    let others: Vec<i32> = {
-        let mut w = world.waiting_room.lock();
-        if w.contains(&id) {
-            // already there: SendUpdateRoom + SendSceneUpdate
-            drop(w);
-            out::send_update_room_list_empty(client);
-            let mut p = out::scene_add_player(d);
-            client.send(&mut p.clone());
-            for o in world.waiting_room.lock().iter().filter(|&&o| o != id) {
-                if let Some(c) = world.client_of(*o) {
-                    c.send(&mut p);
-                }
-            }
-            send_others(world, client, id);
-            return;
-        }
-        let others = w.clone();
-        w.push(id);
-        others
-    };
-    let p = out::scene_add_player(d);
-    client.send(&mut p.clone());
-    for o in &others {
-        if let Some(c) = world.client_of(*o) {
-            c.send(&mut p.clone());
-        }
-    }
-    out::send_update_room_list_empty(client);
-    send_others(world, client, id);
-}
-
-/// The other hall players' SendSceneAddPlayer to `client`. Their PlayerData may be locked (their
-/// own handler running): try_lock, skip when busy.
-fn send_others(world: &World, client: &ClientHandle, id: i32) {
-    let ids: Vec<i32> = world.waiting_room.lock().iter().copied().filter(|&o| o != id).collect();
-    for o in ids {
-        let Some(p) = world.client_of(o).and_then(|c| c.player()) else { continue };
-        let pkt = p.data.try_lock().ok().and_then(|g| g.as_ref().map(out::scene_add_player));
-        if let Some(mut pkt) = pkt {
-            client.send(&mut pkt);
-        }
-    }
 }
 
 /// RoomMgr.ExitWaitingRoom -> BaseWaitingRoom.RemovePlayer: SendSceneRemovePlayer to the player

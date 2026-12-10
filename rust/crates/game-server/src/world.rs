@@ -59,7 +59,22 @@ pub struct Tables {
     pub totems: HashMap<i32, Totem>,
     /// PveInfoMgr: (ID, LevelLimits) in SP_PveInfos_All order.
     pub pve_infos: Vec<(i32, i32)>,
+    /// StrengthenMgr._strengthens: StrengthenLevel -> (Rock, Rock1, Rock2, Rock3).
+    pub strengthens: HashMap<i32, [i32; 4]>,
+    /// StrengthenMgr._Strengthens_Goods in SP order: (ID, Level, CurrentEquip, GainEquip, OrginEquip).
+    pub strengthen_goods: Vec<[i32; 5]>,
+    /// FusionMgr._fusions: sorted non-zero Item1..4 concatenated -> Reward (first row wins).
+    pub fusions: HashMap<String, i32>,
+    /// CardMgr.list_0 (SP_Get_CardUpdateInfo): (Id, Level) -> (Attack, Defend, Agility, Lucky),
+    /// first row wins as the C# list search.
+    pub card_updates: HashMap<(i32, i32), [i32; 4]>,
 }
+
+/// StrengthenGoodsInfo column indices in `Tables::strengthen_goods`.
+pub const SG_LEVEL: usize = 1;
+pub const SG_CURRENT: usize = 2;
+pub const SG_GAIN: usize = 3;
+pub const SG_ORGIN: usize = 4;
 
 impl Tables {
     pub async fn load(db: &Db) -> Tables {
@@ -92,6 +107,24 @@ impl Tables {
             );
         }
         t.pve_infos = rows(db, "SP_PveInfos_All").await.iter().map(|r| (r.i32("ID"), r.i32("LevelLimits"))).collect();
+        for r in rows(db, "SP_Item_Strengthen_All").await {
+            t.strengthens.entry(r.i32("StrengthenLevel")).or_insert([r.i32("Rock"), r.i32("Rock1"), r.i32("Rock2"), r.i32("Rock3")]);
+        }
+        for r in rows(db, "SP_Item_StrengthenGoodsInfo_All").await {
+            let id = r.i32("ID");
+            if !t.strengthen_goods.iter().any(|g| g[0] == id) {
+                t.strengthen_goods.push([id, r.i32("Level"), r.i32("CurrentEquip"), r.i32("GainEquip"), r.i32("OrginEquip")]);
+            }
+        }
+        for r in rows(db, "SP_Get_CardUpdateInfo").await {
+            t.card_updates.entry((r.i32("Id"), r.i32("Level"))).or_insert([r.i32("Attack"), r.i32("Defend"), r.i32("Agility"), r.i32("Lucky")]);
+        }
+        for r in rows(db, "SP_Fusion_All").await {
+            let mut l = [r.i32("Item1"), r.i32("Item2"), r.i32("Item3"), r.i32("Item4")];
+            l.sort();
+            let key: String = l.iter().filter(|&&x| x != 0).map(|x| x.to_string()).collect();
+            t.fusions.entry(key).or_insert(r.i32("Reward"));
+        }
         t
     }
 
@@ -142,6 +175,18 @@ impl Tables {
         v
     }
 
+    /// StrengthenMgr.FindStrengthenGoodsInfo(level, templateId).
+    pub fn find_strengthen_goods(&self, level: i32, template_id: i32) -> Option<[i32; 5]> {
+        self.strengthen_goods.iter().find(|g| g[SG_LEVEL] == level && g[SG_CURRENT] == template_id).copied()
+    }
+
+    /// StrengthenMgr.FindRealStrengthenGoodInfo: FindTransferInfo(templateId) (Gain or Current
+    /// equip), then FindStrengthenGoodsInfo(level, its OrginEquip).
+    pub fn find_real_strengthen_goods(&self, level: i32, template_id: i32) -> Option<[i32; 5]> {
+        let t = self.strengthen_goods.iter().find(|g| g[SG_GAIN] == template_id || g[SG_CURRENT] == template_id)?;
+        self.find_strengthen_goods(level, t[SG_ORGIN])
+    }
+
     /// TotemMgr.GetTotemProp(id, type): the sum over totems 10001..=id.
     pub fn totem_prop(&self, id: i32, kind: usize) -> i32 {
         (10001..=id).map(|i| self.totems.get(&i).map(|t| t[kind]).unwrap_or(0)).sum()
@@ -179,6 +224,9 @@ pub struct World {
     /// The SP_Items_All rows, for the ItemTemplateInfo members game-logic's template does not
     /// carry (NeedLevel, BagType, ReclaimType/Value, FusionType...): see `tmpl_i32`.
     pub template_rows: HashMap<i32, ddt_core::R>,
+    /// ItemMgr._items iteration order (SP_Items_All order, first row of an id), for the
+    /// first-match searches (GetGoodsbyFusionTypeandLevel).
+    pub template_order: Vec<i32>,
     /// ShopMgr.m_shop: SP_Shop_All rows by ID (first row of an ID wins).
     pub shop_items: HashMap<i32, ddt_core::R>,
     /// ShopMgr.m_shopGoodsShowLists keys: SP_ShopGoodsShowList_All ShopId values.
@@ -197,9 +245,50 @@ pub struct World {
     pub login: Mutex<HashMap<i32, Arc<ClientHandle>>>,
     /// WorldMgr.m_players: player id -> client of a logged-in player.
     pub players: Mutex<HashMap<i32, Arc<ClientHandle>>>,
+    /// One generator for the handlers' static Random / RandomSafe instances. Seeded from env
+    /// DDT_ROAD_SEED for repeatable runs, else from the clock.
+    pub rng: Mutex<ddt_core::net::NetRandom>,
+}
+
+/// The seed of `World::rng`.
+pub fn rng_seed() -> i32 {
+    match std::env::var("DDT_ROAD_SEED").ok().and_then(|v| v.trim().parse().ok()) {
+        Some(s) => s,
+        None => chrono::Local::now().timestamp_subsec_nanos() as i32 ^ chrono::Local::now().timestamp() as i32,
+    }
 }
 
 impl World {
+    /// Random.Next(max).
+    pub fn rand(&self, max: i32) -> i32 {
+        self.rng.lock().next_max(max)
+    }
+
+    /// Random.Next(min, max).
+    pub fn rand_range(&self, min: i32, max: i32) -> i32 {
+        self.rng.lock().next_range(min, max)
+    }
+
+    /// RandomSafe.Next(min, max): Next(1, 50) draws, then that many Next(min, max), the last one wins.
+    pub fn rand_safe(&self, min: i32, max: i32) -> i32 {
+        let mut r = self.rng.lock();
+        let n = r.next_range(1, 50);
+        let mut v = max - 1;
+        for _ in 0..n {
+            v = r.next_range(min, max);
+        }
+        v
+    }
+
+    /// ItemMgr.GetGoodsbyFusionTypeandLevel: the first template (ItemMgr order) with that
+    /// FusionType and Level.
+    pub fn goods_by_fusion_type_and_level(&self, fusion_type: i32, level: i32) -> Option<&'static ItemTemplateInfo> {
+        self.template_order
+            .iter()
+            .find(|&&id| self.tmpl_i32(id, "FusionType") == fusion_type && self.template(id).map(|t| t.level == level).unwrap_or(false))
+            .and_then(|&id| self.template(id))
+    }
+
     pub fn template(&self, id: i32) -> Option<&'static ItemTemplateInfo> {
         self.templates.get(&id).copied()
     }

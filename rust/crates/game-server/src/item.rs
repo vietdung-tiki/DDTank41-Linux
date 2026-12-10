@@ -154,6 +154,43 @@ impl ItemInfo {
         ItemInfo { item_id: 0, dirty: true, strengthen_times: 0, strengthen_exp: 0, blood: 0, uid: next_uid(), ..self.clone() }
     }
 
+    /// ItemInfo.CloneFromTemplate(goods, item): a new item (ItemID/UserID 0, StrengthenTimes and
+    /// Blood not copied) of template `goods` with the item's other members, then OpenHole.
+    pub fn clone_from_template(goods: &'static ItemTemplateInfo, item: &ItemInfo) -> ItemInfo {
+        let mut c = ItemInfo {
+            template: Some(goods),
+            template_id: goods.template_id,
+            item_id: 0,
+            user_id: 0,
+            strengthen_times: 0,
+            blood: 0,
+            uid: next_uid(),
+            ..item.clone()
+        };
+        c.open_hole();
+        c
+    }
+
+    /// ItemInfo.OpenHole: Template.Hole is "level,type|..." per hole; a hole whose level is
+    /// reached (and type != -1) opens (-1 -> 0).
+    pub fn open_hole(&mut self) {
+        let Some(t) = self.template else { return };
+        for (i, part) in t.hole.split('|').enumerate() {
+            let mut f = part.split(',');
+            let (Some(Ok(lv)), Some(Ok(ty))) = (f.next().map(|x| x.trim().parse::<i32>()), f.next().map(|x| x.trim().parse::<i32>())) else {
+                tracing::error!("OpenHole: bad Hole '{}' of template {}", t.hole, t.template_id);
+                return;
+            };
+            if self.strengthen_level < lv || ty == -1 || i >= 6 {
+                continue;
+            }
+            if self.hole[i] < 0 {
+                self.hole[i] = 0;
+                self.dirty = true;
+            }
+        }
+    }
+
     pub fn max_count(&self) -> i32 {
         self.template.map(|t| t.max_count).unwrap_or(0)
     }

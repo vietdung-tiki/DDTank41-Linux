@@ -615,3 +615,26 @@ mod tests {
         assert_eq!(super::n1(1234.5), "1,234.5");
     }
 }
+
+/// WorldMgr.SendSysNotice(type, msg, ItemID, TemplateID, key): code 10 to every player here
+/// (SendToAll); the C# callers then send the same packet to the Center.
+pub fn send_sys_notice(world: &World, msg_type: i32, msg: &str, item_id: i32, template_id: i32, key: Option<&str>) {
+    let tid = template_id.to_string();
+    // string.IndexOf counts UTF-16 units
+    let val = msg.find(&tid).map(|b| msg[..b].encode_utf16().count() as i32).unwrap_or(-1);
+    let mut p = Packet::new(10);
+    p.write_int(msg_type);
+    p.write_string(&msg.replace(&tid, ""));
+    p.write_byte(1);
+    p.write_int(val);
+    p.write_int(template_id);
+    p.write_int(item_id);
+    if let Some(k) = key.filter(|k| !k.is_empty()) {
+        p.write_string(k);
+    }
+    let clients: Vec<_> = world.players.lock().values().cloned().collect();
+    for c in clients {
+        c.send(&mut p.clone());
+    }
+    world.send_center(&mut p);
+}

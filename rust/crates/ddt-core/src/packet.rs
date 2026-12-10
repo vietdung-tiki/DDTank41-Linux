@@ -67,6 +67,12 @@ impl Packet {
         self.offset = offset;
     }
 
+    /// GSPacketIn.ClearContext: empty content (offset and length back to the header size).
+    pub fn clear_context(&mut self) {
+        self.offset = HDR_SIZE;
+        self.length = HDR_SIZE;
+    }
+
     pub fn data_left(&self) -> usize {
         self.length.saturating_sub(self.offset)
     }
@@ -362,11 +368,14 @@ fn decrypt_probe(buf: &[u8], cur: usize, n: usize, key: &mut [u8; 8]) -> Vec<u8>
 pub struct CryptFramer {
     buf: Vec<u8>,
     pub key: [u8; 8],
+    /// The largest packet accepted (the server's 8 KB buffer; the test proxy reads the server's
+    /// side, whose packets can be bigger).
+    pub max_size: usize,
 }
 
 impl Default for CryptFramer {
     fn default() -> Self {
-        CryptFramer { buf: Vec::new(), key: CLIENT_KEY }
+        CryptFramer { buf: Vec::new(), key: CLIENT_KEY, max_size: MAX_SIZE }
     }
 }
 
@@ -396,7 +405,7 @@ impl CryptFramer {
             }
             cur += 1;
         }
-        if !((size == 0 || size >= HDR_SIZE) && size <= MAX_SIZE) {
+        if !((size == 0 || size >= HDR_SIZE) && size <= self.max_size) {
             self.buf.clear();
             return Err(BadPacket);
         }
