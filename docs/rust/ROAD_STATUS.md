@@ -314,5 +314,117 @@ Not ported / known gaps:
 - **Game modes:** Freedom rooms and PvE (Road-side Game.Logic: GameMgr.StartPVPGame / StartPVEGame) answer like a failed start. Also missing: 82 mission start, world boss, labyrinth floors, dungeon boss pay, captcha, dungeon tickets (map 13).
 - **Player data:** pets (room 94/4 pet block, 64 pet), gold equipment (GoldEquipMgr), fight buffs, card buffs.
 - **Events:** GameOver/KillingLiving quest and achievement events, AddMedal, league money/prestige data (BattleData), active money, FindConsortiaAlly, guild fights (SP_Consortia_Fight).
-- **Packets:** UpdateProperties' 67 broadcast to the other room players.
-- **Not tested:** two-human PvP. Only PvP vs bot was run end to end.
+- ~~UpdateProperties' 67 broadcast to the other room players~~ (done in phase 3b).
+- ~~two-human PvP not tested~~ (phase 3b).
+
+## Phase 3b: 2-player PvP (2026-12-11)
+
+Second test account: **rstestc2** (UserID 3, nick `RsDuo`, Grade 10). It is kept for later tests. Its password is in
+`center/stack/rstestc2.pw` in the scratchpad, never printed. The membership row was made through `auth/register.ashx`.
+The second AIR client uses `p4/app2.xml` (id `vd.ddtank.air2`) so both can run at once.
+
+Changes:
+- `props.rs` / `out.rs`: `on_properties_changed` sends the player's own 67, then posts `rooms::Msg::ToRoomOthers`. The room task sends the same 67 to the other room members (BaseRoom.SendToAll(pkg, player)).
+- `bin/road_proxy.rs`: inject lines `@<user> <code> <hex>` go to that user's connection (map filled at LOGIN decrypt). Lines without a prefix still go to the newest connection.
+
+Tools (scratchpad `p4/`):
+- `run.sh <dotnet|rust> <name> <scenario> [snapshot]`: stop game, restore the whole project_player34 snapshot (`db.sh`), start the chosen Road, run the proxy and both clients, wait for the hall, run the scenario, kill clients, dump the DB to `db/<name>.txt` + `.key`.
+- `inj.sh`, `show.py` (timeline per user), `hall.py`.
+- Snapshot `snap/a1.sql` is the base.
+
+Scenario `scen-a.sh`, run on C# and Rust Road (Rust Fighting in both):
+- rstestc1 creates a room. rstestc2 joins, changes team twice, unequips and re-equips its hat (67 broadcast), and readies. The host switches to Match and starts.
+- Part 1: 2 humans vs RingStation bots, both suicide (91/17).
+- Part 2: rstestc2 makes its own Match room and both start together.
+
+Result:
+- Room packets (create/join/team/setup/ready/start) are identical except the random room id. Team change is a no-op in Match rooms in C# too.
+- The 67 broadcast reaches rstestc1 with the same lengths and order as C# (377/366/366, then 366/377/377).
+- Part 1 game end: the same 3/38/67 packets for both players. rstestc2's DB row is identical (GP 36932, Total 2).
+- Differences are all timing, not Road logic:
+  - At part 1's end, rstestc1's own 67 and the broadcast 67 come in swapped order (two threads in C#).
+  - Part 2 was not a 1v1. Fighting gave each room its own bot in both runs, so the matching did not pair the two humans.
+  - After rstestc2's suicide, Rust's game sends 91/100 and C#'s did not. That is Fighting/game state.
+  - rstestc1 was still in its part-2 game when the client was killed. C# saved GP -120 / Offer -5 and Rust did not. The escape penalty comes back from Fighting as 49/50 after Road's 83. C# applies it only when it lands while `Quit()` is still inside SaveIntoDatabase, a race in C# too. Rust's save finishes first, so the penalty is lost. A real 2-human mid-game leave is not covered yet.
+
+## Phase 4: social, chat + friends + guild core (2026-12-11)
+
+Ported (`social.rs` and `consortia.rs` are new; `center.rs`, `handlers.rs`, `rooms.rs`, `player.rs`, `world.rs`, `bag.rs`, `lib.rs` and `bin/road.rs` changed):
+
+**Chat**
+- 19 SceneChat goes through the rooms task.
+  - In a Match room with a game, it becomes battle chat: 19 with client id = game id, then game player id, flag, text.
+  - Type 3 is guild chat: IsBanChat check, ConsortiaID appended, sent to the same guild unless the receiver black-listed the sender.
+  - Types 9 and 13 do nothing.
+  - In a room: SendToTeam when the flag is set, otherwise everyone in the room.
+  - In the hall:
+    - `xoatrangbi` / `xoadaocu` empty equip slot 78 / prop slot 47.
+    - Throttles: 30 s "SceneChatHandler.Fast" (not for xoadaocu); 1 s for type 5.
+    - The message goes to every player who has no room and has not black-listed the sender.
+- 37 private chat:
+  - The nick is looked up with SP_Users_SingleByNickName.
+  - The message goes to the target when online and not black-listed, otherwise to Center. The sender gets an echo.
+  - Unknown nick: the NoUser message.
+- 71 small bugle (category 11, prop 4), 72 big bugle and 73 cross bugle (template 11100):
+  - Each removes one item from the stack and commits bag 1, with a 2 s throttle.
+  - The packet goes to every player, with the receiver's id as client id.
+  - 71/72 also go to Center; 73 does not, as in C#.
+- Center relays (in `center.rs`): 10/72/73 broadcast, 19 guild chat, 37 private chat, 38 system message.
+
+**Friends (160 IM)**
+- `GamePlayer.friends` is loaded from SP_Users_Friends_All at login.
+- 160 add:
+  - SP_Users_Friends_Add, then SendAddFriend.
+  - The target gets a 166 notify, directly or through Center.
+  - The sender gets the Success2 message.
+- 161 remove: SP_Users_Friends_Delete.
+- 165 state change: sent to Center and applied locally.
+- 51 one-on-one talk.
+- Online state:
+  - `social::change_player_state` sends 160/165 to friends; the packet is built with the first receiver's VIP fields.
+  - It runs on login and on Center 4 (offline) / 5 (online).
+
+**Guild core (129, `ConsortiaMgr` loaded at start from SP_Consortia_All + SP_Consortia_Level_All)**
+- Subs:
+  - 0: apply.
+  - 1: create. Needs gold 100000, grade 5 and money 500; sends Center 130.
+  - 2: disband, Center 128/2.
+  - 3: leave or kick (mail response), Center 128/3.
+  - 4: pass apply, Center 128/1 with the full user block.
+  - 5: delete apply.
+  - 6: riches offer (SP_Consortia_Riches_Add type 5), Center 128/9.
+  - 7: apply state.
+  - 14 / 15: description / placard.
+  - 20: guild chat.
+- Center 128 subs 1/2/3/9 and 130 update the online members (`clear_consortia_info` = PlayerInfo.ClearConsortia).
+- `consortia::set_consortia_id` mirrors the PlayerInfo.ConsortiaID setter: RichesRob and RichesOffer reset when the old or the new id is 0. Found by the diff, since C# shows RichesRob 0 after create.
+- 128/1 after pass apply copies a C# quirk:
+  - `PassConsortiaApplyUsers` throws InvalidCastException on `(bool)@tempSex`, because p_tempSex is INT in the MariaDB proc and Sql_DbObject boxes an Int32.
+  - Sex, Right, consortiaRepute and LoginName therefore stay false / 0 / 0 / "" in the packet.
+  - Rust writes the same defaults (comment in `consortia.rs`).
+
+**Verification.** Scenario `p4/scen-b.sh` (27 injected actions, both clients in the hall) runs from snapshot a1 + `PRE=p4/pre-b.sql` (rstestc1 Gold 200000). It covers:
+- Chat: hall chat ×2, the fast-chat check, private chat, unknown nick.
+- Friends: add both ways, one-on-one talk, state 2→1, remove, black list, then private chat to the blocking player.
+- Guild: create, apply, pass, 129/20 chat, guild scene chat, riches offer 100, description, placard, apply state, leave, re-apply, delete apply, disband.
+
+`p4/cmpfull.py cs-b.jsonl rs-b2.jsonl` pairs every s2c packet per (user, code) after the first injection. Every packet matches byte for byte except:
+- date/time bytes (160/51 talk date, 128/1 LastDate);
+- the friend's Repute in SendAddFriend (1 in C#, 2 in Rust): the known startup re-rank, both players have the same GP;
+- the order between the two clients' connections (Center relays, timing).
+
+DB (`db/cs-b.txt` vs `db/rs-b.txt`, dates masked):
+- consortia, consortia_apply_users, consortia_event, sys_users_friends and the gold/money of guild create are identical.
+- Rows written only by C#, for the never-before-logged-in rstestc2: questdata, sys_users_record (and record 37 of rstestc1), sys_user_field, sys_user_farm, sys_eat_pets, sys_active_system_data. These are the unported quest/achievement/farm/pet/active subsystems, not social.
+- Users' Repute differs (startup re-rank).
+
+Test notes:
+- rstestc1's client hits a Flash error on the injected guild pass (`ConsortionModel.deleteOneApplyRecord`, no UI state). This happens with C# and Rust alike. The client hangs, so `run.sh` now also does `pkill -9`. Neither run saved rstestc1 before the dump (State 1), so his row only shows DB-side changes.
+- The `rstestc.pw` file had disappeared from the scratchpad. rstestc1's membership password was reset to a new one, stored there and not printed. The old hash is in `p4/snap/rstestc1.oldhash`.
+
+Not ported / known gaps:
+- **Guild subs:** guild upgrades (store/shop/smith/level), duty edit/change, ban chat, invite (ConsortiaInvitePass), alliances, mail to all, guild-bag mail on leave, ConsortiaTaskMgr (guild tasks), guild boss/battle, rename.
+- **Other social:** academy (apprentice), marry rooms, hot spring.
+- **Hooks:** OnUsingItem hooks of the bugles (quests/achievements) and ShowCheckCode.
+- **Iteration order:** broadcast order follows `players_snapshot()` (sorted by id), while C# iterates a Dictionary. Same set of packets, possibly a different order between connections.
+- **Escape penalty:** the 2-player mid-game leave is not verified (see Phase 3b).

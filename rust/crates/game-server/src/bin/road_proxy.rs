@@ -7,7 +7,8 @@
 //!
 //! Injection: client packets are decrypted and re-encrypted with the proxy's own copy of the client
 //! cipher, so extra packets can be sent to the server as if the client sent them. Lines appended to
-//! `<out.jsonl>.inject` (`<code> <payload hex>`, one packet each) go to the newest connection.
+//! `<out.jsonl>.inject` (`<code> <payload hex>`, one packet each) go to the newest connection;
+//! `@<user> <code> <payload hex>` goes to the connection that logged in as `<user>`.
 
 use std::io::Write;
 use std::sync::Arc;
@@ -20,6 +21,8 @@ use tokio::net::{TcpListener, TcpStream};
 
 struct Shared {
     out: Mutex<std::fs::File>,
+    /// login user name -> injection channel of that connection
+    users: Mutex<std::collections::HashMap<String, tokio::sync::mpsc::UnboundedSender<Vec<u8>>>>,
     key: RsaPrivateKey,
     t0: std::time::Instant,
 }
@@ -50,12 +53,12 @@ async fn main() -> anyhow::Result<()> {
     }
     let settings = ddt_core::AppSettings::load(&[&a[4]])?;
     let key = ddt_core::rsa_xml::from_xml(&settings.get("PrivateKey", ""))?;
-    let sh = Arc::new(Shared { out: Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[3])?), key, t0: std::time::Instant::now() });
+    let sh = Arc::new(Shared { out: Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[3])?), key, t0: std::time::Instant::now(), users: Mutex::new(Default::default()) });
     let l = TcpListener::bind(&a[1]).await?;
     println!("proxy {} -> {}", a[1], a[2]);
     let inject: Arc<Mutex<Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>>> = Arc::new(Mutex::new(None));
     {
-        let (path, inject) = (format!("{}.inject", a[3]), inject.clone());
+        let (path, inject, sh) = (format!("{}.inject", a[3]), inject.clone(), sh.clone());
         tokio::spawn(async move {
             let mut done = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             loop {
@@ -68,15 +71,27 @@ async fn main() -> anyhow::Result<()> {
                 let Some(end) = new.rfind('\n') else { continue };
                 done += end as u64 + 1;
                 for line in new[..end].lines() {
-                    let mut it = line.split_whitespace();
+                    let mut it = line.split_whitespace().peekable();
+                    let target = match it.peek() {
+                        Some(w) if w.starts_with('@') => {
+                            let u = w[1..].to_string();
+                            it.next();
+                            Some(u)
+                        }
+                        _ => None,
+                    };
                     let Some(Ok(code)) = it.next().map(|c| c.parse::<i16>()) else { continue };
                     let hexs: String = it.collect();
                     let bytes: Vec<u8> = (0..hexs.len() / 2).filter_map(|i| u8::from_str_radix(&hexs[2 * i..2 * i + 2], 16).ok()).collect();
                     let mut p = Packet::new(code);
                     p.write(&bytes);
-                    if let Some(tx) = inject.lock().as_ref() {
-                        let mut b = vec![0u8];
-                        b.extend(p.to_bytes());
+                    let mut b = vec![0u8];
+                    b.extend(p.to_bytes());
+                    let tx = match &target {
+                        Some(u) => sh.users.lock().get(u).cloned(),
+                        None => inject.lock().clone(),
+                    };
+                    if let Some(tx) = tx {
                         let _ = tx.send(b);
                     }
                 }
@@ -180,7 +195,9 @@ async fn run(
                         f.key = k;
                         *sess2.lock() = Some(k);
                         let text = String::from_utf8_lossy(&d[15..]).into_owned();
-                        note = format!("login user={}", text.split(',').next().unwrap_or(""));
+                        let user = text.split(',').next().unwrap_or("").to_string();
+                        sh2.users.lock().insert(user.clone(), tx.clone());
+                        note = format!("login user={user}");
                     } else {
                         note = "login: RSA decrypt failed".into();
                     }

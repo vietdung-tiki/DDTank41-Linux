@@ -17,10 +17,12 @@ use ddt_core::DbName;
 const STYLE_INDEX: [usize; 15] = [1, 2, 3, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 19, 20];
 
 /// GamePlayer.OnPropertiesChanged -> UpdateProperties: SendUpdatePrivateInfo (38) +
-/// SendUpdatePublicPlayer (67). (Not suppressed by BeginChanges in C#.)
+/// SendUpdatePublicPlayer (67), which also goes to the other players of the current room.
+/// (Not suppressed by BeginChanges in C#.)
 pub fn on_properties_changed(c: &ClientHandle, d: &PlayerData) {
     out::send_update_private_info(c, d);
-    out::send_update_public_player(c, d);
+    let p = out::send_update_public_player(c, d);
+    crate::rooms::post(crate::rooms::Msg::ToRoomOthers(d.row.i32("UserID"), p));
 }
 
 fn template_prop<'a>(world: &'a World, id: i32) -> Option<&'a game_logic::data::item_template_info::ItemTemplateInfo> {

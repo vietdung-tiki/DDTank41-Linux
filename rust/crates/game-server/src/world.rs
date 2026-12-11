@@ -321,6 +321,19 @@ impl World {
         self.prop(name).and_then(ddt_core::db::parse_net_date)
     }
 
+    /// WorldMgr.GetAllPlayers: (id, client) of every logged-in player (C# keeps the Dictionary
+    /// order; here they are sorted by id).
+    pub fn players_snapshot(&self) -> Vec<(i32, Arc<ClientHandle>)> {
+        let mut v: Vec<(i32, Arc<ClientHandle>)> = self.players.lock().iter().map(|(k, c)| (*k, c.clone())).collect();
+        v.sort_by_key(|x| x.0);
+        v
+    }
+
+    /// WorldMgr.GetClientByPlayerNickName.
+    pub fn client_by_nick(&self, nick: &str) -> Option<Arc<ClientHandle>> {
+        self.players_snapshot().into_iter().map(|x| x.1).find(|c| c.player().and_then(|p| p.nick_name()).as_deref() == Some(nick))
+    }
+
     /// The client of an online player.
     pub fn client_of(&self, id: i32) -> Option<Arc<ClientHandle>> {
         self.players.lock().get(&id).cloned()

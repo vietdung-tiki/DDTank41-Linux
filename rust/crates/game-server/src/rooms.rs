@@ -79,6 +79,8 @@ pub enum Msg {
     Ring(Packet),
     /// RoomMgr.ClearRooms (every CLEAR_ROOM_INTERVAL).
     Tick,
+    /// `m_currentRoom.SendToAll(pkg, this)` from a player's thread (GamePlayer.UpdateProperties).
+    ToRoomOthers(i32, Packet),
 }
 
 static TX: OnceLock<UnboundedSender<Msg>> = OnceLock::new();
@@ -364,6 +366,7 @@ fn msg_name(m: &Msg) -> String {
         Msg::FightClosed(_) => "FightClosed".into(),
         Msg::Ring(p) => format!("Ring({})", p.code),
         Msg::Tick => "ClearRooms".into(),
+        Msg::ToRoomOthers(id, p) => format!("ToRoomOthers({id}, {})", p.code),
     }
 }
 
@@ -606,6 +609,7 @@ impl Mgr {
             Msg::Client(id, mut pkt) => match pkt.code {
                 94 => self.game_room(id, &mut pkt).await?,
                 91 => self.game_data(id, pkt)?,
+                19 => self.scene_chat(id, &mut pkt).await?,
                 82 => {
                     // GameUserStartHandler -> StartGameMission: PvE (phases 6-7)
                     if pkt.read_bool()? && self.member(id).room.is_some() {
@@ -628,6 +632,11 @@ impl Mgr {
             Msg::Fight(n, pkt) => self.fight_packet(n, pkt).await?,
             Msg::FightClosed(n) => self.fight_closed(n),
             Msg::Ring(pkt) => self.ring_packet(pkt).await?,
+            Msg::ToRoomOthers(id, pkt) => {
+                if let Some(ri) = self.member(id).room {
+                    self.send_to_all(ri, &pkt, Some(id));
+                }
+            }
             Msg::Tick => {
                 // ClearRooms
                 for ri in 0..self.rooms.len() {
@@ -1532,6 +1541,120 @@ impl Mgr {
             }
         }
         Ok(())
+    }
+
+    // ------------------------------------------------------------------- SceneChatHandler (19)
+
+    /// SceneChatHandler. It runs here (not on the client thread) because it reads CurrentRoom,
+    /// CurrentRoomTeam and the room's game of the sender and of every receiver.
+    async fn scene_chat(&mut self, id: i32, pkt: &mut Packet) -> anyhow::Result<()> {
+        let b = pkt.read_byte()?;
+        let flag = pkt.read_bool()?;
+        pkt.read_string()?;
+        let text = pkt.read_string()?;
+        let Some(me) = self.game_player(id) else { return Ok(()) };
+        let mut out = Packet::with_client(19, id);
+        out.write_int(self.world.config.server_id); // Player.ZoneId
+        out.write_byte(b);
+        out.write_bool(flag);
+        out.write_string(&me.nick_name().unwrap_or_default());
+        out.write_string(&text);
+        let mem = self.member(id);
+        if let Some(ri) = mem.room {
+            if self.rooms[ri].room_type == RT_MATCH {
+                if let Some(g) = self.rooms[ri].game {
+                    if b != 3 {
+                        // BattleServer.Server.SendChatMessage(text, player, flag)
+                        let mut f = Packet::with_client(19, g.id);
+                        f.write_int(mem.game_player_id);
+                        f.write_bool(flag);
+                        f.write_string(&text);
+                        self.battle_send(g.server, &mut f);
+                    } else {
+                        self.consortia_chat(id, &me, &mut out).await;
+                    }
+                    return Ok(());
+                }
+            }
+        }
+        match b {
+            3 => self.consortia_chat(id, &me, &mut out).await,
+            // CurrentMarryRoom / CurrentHotSpringRoom: those rooms are not ported (always null)
+            9 | 13 => {}
+            _ => {
+                if let Some(ri) = mem.room {
+                    if flag {
+                        for o in self.rooms[ri].places.iter().flatten() {
+                            if *o != id && self.member(*o).team == mem.team {
+                                self.send(*o, &out);
+                            }
+                        }
+                    } else {
+                        self.send_to_all(ri, &out, None);
+                    }
+                    return Ok(());
+                }
+                let now = crate::world::now();
+                if text == "xoatrangbi" || text == "xoadaocu" {
+                    let (bt, place, what) = if text == "xoatrangbi" { (0, 78, "trang bi\u{323}") } else { (1, 47, "đa\u{323}o cu\u{323}") };
+                    if let (Some(c), Some(p)) = (self.client(id), self.game_player(id)) {
+                        let mut g = p.data.lock().await;
+                        if let Some(d) = g.as_mut() {
+                            if d.bag(bt).and_then(|x| x.get(place)).is_none() {
+                                let m = format!("không ti\u{300}m thâ\u{301}y vâ\u{323}t phâ\u{309}m câ\u{300}n xo\u{301}a ta\u{323}i ô cuô\u{301}i BAG1 {what}");
+                                out::send_message(&c, MSG_BIGBUGLE, &m);
+                            } else {
+                                out::send_message(&c, MSG_BIGBUGLE, "Hủy vật phẩm thành công!");
+                                if let Some(x) = d.bag_mut(bt) {
+                                    x.remove_at(place);
+                                }
+                                crate::bag::commit_bag(&self.world, &c, d, bt).await;
+                            }
+                        }
+                    }
+                }
+                // `else if ((text != "xoatrangbi" || text != "xoadaocu") && ...)` hangs off the
+                // xoadaocu test: every other text, xoatrangbi included, gets the 30 s check
+                if text != "xoadaocu" && *me.last_chat.lock() + chrono::Duration::seconds(30) > now {
+                    self.send(id, &pkt_message(MSG_CHAT_ERROR, &self.tr("SceneChatHandler.Fast")));
+                    return Ok(());
+                }
+                if *me.last_chat.lock() + chrono::Duration::seconds(1) > now && b == 5 {
+                    return Ok(());
+                }
+                if flag {
+                    return Ok(());
+                }
+                *me.last_chat.lock() = now;
+                for (pid, c) in self.world.players_snapshot() {
+                    // CurrentMarryRoom / CurrentHotSpringRoom are always null here
+                    if self.member(pid).room.is_none() && !c.player().map(|p| p.is_black_friend(id)).unwrap_or(false) {
+                        c.send(&mut out.clone());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// SceneChatHandler's consortia branch (type 3).
+    async fn consortia_chat(&self, id: i32, me: &GamePlayer, out: &mut Packet) {
+        let cid = me.consortia_id();
+        if cid == 0 {
+            return;
+        }
+        if self.read(id, |d| d.row.bool("IsBanChat")).await.unwrap_or(false) {
+            self.send(id, &pkt_message(MSG_CHAT_ERROR, &self.tr("ConsortiaChatHandler.IsBanChat")));
+            return;
+        }
+        out.write_int(cid);
+        for (_, c) in self.world.players_snapshot() {
+            if let Some(p) = c.player() {
+                if p.consortia_id() == cid && !p.is_black_friend(id) {
+                    c.send(&mut out.clone());
+                }
+            }
+        }
     }
 
     /// GamePlayer.MainWeapon != null.

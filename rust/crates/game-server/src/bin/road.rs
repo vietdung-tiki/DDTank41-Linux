@@ -153,6 +153,9 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
             }
         });
     }
+    // ConsortiaMgr.Init + ConsortiaExtraMgr.Init (guild levels for the guild handlers)
+    let ok = game_server::consortia::init(&world).await;
+    init_component(ok, "ConsortiaMgr Init")?;
     let battles = battle::setup();
     // RoomMgr.Setup + GameMgr.Setup (the room task needs the battle servers: started here)
     game_server::rooms::start(world.clone(), battles.clone(), world.config.max_room_count);

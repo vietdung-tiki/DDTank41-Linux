@@ -201,7 +201,7 @@ pub fn move_item(world: &World, client: &ClientHandle, d: &mut PlayerData, bt: i
 /// GamePlayer.isPassCheckCode with fresh counters: CheckCount 0 and CountFunction2 under the
 /// lowest random threshold (40) pass; above it the C# draws Random(40, 60) (not reproduced:
 /// treated as failed, see ROAD_STATUS.md).
-fn is_pass_check_code(world: &World, d: &PlayerData) -> bool {
+pub fn is_pass_check_code(world: &World, d: &PlayerData) -> bool {
     if world.prop("SkipCheckCode").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false) {
         return true;
     }

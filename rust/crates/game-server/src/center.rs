@@ -71,12 +71,13 @@ async fn process(world: &Arc<World>, mut p: Packet) {
                 let n = p.read_int()?;
                 for _ in 0..n {
                     let id = p.read_int()?;
-                    let _consortia = p.read_int()?;
+                    let consortia = p.read_int()?;
                     let waiting = world.login.lock().get(&id).map(|c| c.is_connected()).unwrap_or(false);
                     if waiting {
                         send_allow_user_login(world, id);
                     }
-                    // WorldMgr.OnPlayerOffline (friend/guild notices): not ported
+                    // WorldMgr.OnPlayerOffline
+                    crate::social::change_player_state(world, id, 0, consortia);
                 }
             }
             5 => {
@@ -84,7 +85,7 @@ async fn process(world: &Arc<World>, mut p: Packet) {
                 let n = p.read_int()?;
                 for _ in 0..n {
                     let id = p.read_int()?;
-                    let _consortia = p.read_int()?;
+                    let consortia = p.read_int()?;
                     // LoginMgr.ClearLoginPlayer(id): a client waiting here is kicked
                     let waiting = world.login.lock().remove(&id);
                     if let Some(c) = waiting {
@@ -97,6 +98,8 @@ async fn process(world: &Arc<World>, mut p: Packet) {
                         out::send_kitoff(&c, &world.lang.t("Game.Server.LoginNext", &[]));
                         c.disconnect();
                     }
+                    // WorldMgr.OnPlayerOnline
+                    crate::social::change_player_state(world, id, 1, consortia);
                 }
             }
             117 => {
@@ -105,6 +108,43 @@ async fn process(world: &Arc<World>, mut p: Packet) {
                 let c = world.players.lock().get(&id).cloned();
                 if let Some(c) = c {
                     c.send(&mut p);
+                }
+            }
+            // HandleSystemNotice / HandleBigBugle: the packet to every player
+            10 | 72 | 73 => {
+                for (_, c) in world.players_snapshot() {
+                    c.send(&mut p.clone());
+                }
+            }
+            19 => crate::consortia::center_chat(world, &mut p)?,
+            37 => crate::social::center_chat_personal(world, &mut p)?,
+            38 => {
+                // HandleSysMess
+                if p.read_int()? == 1 {
+                    let id = p.read_int()?;
+                    let text = p.read_string()?;
+                    if let Some(c) = world.client_of(id) {
+                        out::send_message(&c, 3, &world.lang.t("LoginServerConnector.HandleSysMess.Msg1", &[&text]));
+                    }
+                }
+            }
+            128 => crate::consortia::center_response(world, &mut p).await?,
+            130 => crate::consortia::center_create(&mut p)?,
+            160 => {
+                // HandleFriend: 165 friend state, 166 friend response (to the player named)
+                match p.read_byte()? {
+                    165 => {
+                        let state = p.read_int()?;
+                        let consortia = p.read_int()?;
+                        crate::social::change_player_state(world, p.client_id, state, consortia);
+                    }
+                    166 => {
+                        let id = p.read_int()?;
+                        if let Some(c) = world.client_of(id) {
+                            c.send(&mut p);
+                        }
+                    }
+                    _ => {}
                 }
             }
             code => tracing::debug!("center packet {code} ignored (len {})", p.len()),
@@ -129,7 +169,11 @@ async fn handle_allow_user_login(world: &Arc<World>, p: &mut Packet) -> anyhow::
     match (client, player) {
         (Some(c), Some(pl)) => {
             match crate::player::login(world, &c, &pl).await {
-                Some(consortia) => send_user_online(world, id, consortia),
+                Some(consortia) => {
+                    send_user_online(world, id, consortia);
+                    // WorldMgr.OnPlayerOnline
+                    crate::social::change_player_state(world, id, 1, consortia);
+                }
                 None => {
                     c.disconnect();
                     send_user_offline(world, id, 0);

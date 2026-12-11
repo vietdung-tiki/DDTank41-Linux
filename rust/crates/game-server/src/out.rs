@@ -185,7 +185,7 @@ pub fn send_login_success(world: &World, c: &ClientHandle, d: &PlayerData) {
 }
 
 /// SendUpdatePublicPlayer: code 67.
-pub fn send_update_public_player(c: &ClientHandle, d: &PlayerData) {
+pub fn send_update_public_player(c: &ClientHandle, d: &PlayerData) -> Packet {
     let r = &d.row;
     let mut p = Packet::with_client(67, r.i32("UserID"));
     for k in ["GP", "Offer", "RichesOffer", "RichesRob", "Win", "Total", "Escape", "Attack", "Defence", "Agility", "Luck", "hp", "Hide"] {
@@ -231,6 +231,7 @@ pub fn send_update_public_player(c: &ClientHandle, d: &PlayerData) {
     p.write_int(r.i32("evolutionGrade"));
     p.write_int(r.i32("evolutionExp"));
     c.send(&mut p);
+    p
 }
 
 /// SendWeaklessGuildProgress: code 15.

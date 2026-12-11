@@ -246,6 +246,13 @@ pub struct GamePlayer {
     nick: Mutex<Option<String>>,
     consortia: AtomicI32,
     anti_addiction: AtomicI32,
+    /// typeVIP / VIPLevel copies (WorldMgr.ChangePlayerState writes the receiver's VIP fields).
+    type_vip: AtomicI32,
+    vip_level: AtomicI32,
+    /// GamePlayer._friends: friend id -> Relation (0 friend, 1 black list), SP_Users_Friends_All at load.
+    pub friends: Mutex<std::collections::HashMap<i32, i32>>,
+    /// GamePlayer.LastChatTime (DateTime.Today at construction).
+    pub last_chat: Mutex<NaiveDateTime>,
 }
 
 fn ticks_ms() -> i64 {
@@ -266,6 +273,10 @@ impl GamePlayer {
             nick: Mutex::new(None),
             consortia: AtomicI32::new(0),
             anti_addiction: AtomicI32::new(0),
+            type_vip: AtomicI32::new(0),
+            vip_level: AtomicI32::new(0),
+            friends: Mutex::new(Default::default()),
+            last_chat: Mutex::new(now().date().and_hms_opt(0, 0, 0).unwrap_or_default()),
         }
     }
 
@@ -277,9 +288,28 @@ impl GamePlayer {
         self.consortia.load(Ordering::Relaxed)
     }
 
-    fn cache(&self, d: &PlayerData) {
+    pub fn type_vip(&self) -> i32 {
+        self.type_vip.load(Ordering::Relaxed)
+    }
+
+    pub fn vip_level(&self) -> i32 {
+        self.vip_level.load(Ordering::Relaxed)
+    }
+
+    /// GamePlayer.IsBlackFriend.
+    pub fn is_black_friend(&self, id: i32) -> bool {
+        self.friends.lock().get(&id) == Some(&1)
+    }
+
+    pub fn set_consortia_id(&self, id: i32) {
+        self.consortia.store(id, Ordering::Relaxed);
+    }
+
+    pub fn cache(&self, d: &PlayerData) {
         *self.nick.lock() = Some(d.row.str("NickName"));
         self.consortia.store(d.row.i32("ConsortiaID"), Ordering::Relaxed);
+        self.type_vip.store(d.row.i32("typeVIP"), Ordering::Relaxed);
+        self.vip_level.store(d.row.i32("VIPLevel"), Ordering::Relaxed);
         self.anti_addiction.store(d.row.i32("AntiAddiction"), Ordering::Relaxed);
     }
 
@@ -864,6 +894,15 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     }
     // grade > 19: LoadGemStone (phase 5)
     load_pve_permission(world, client, &mut d);
+    // _friends = GetFriendsIDAll (SP_Users_Friends_All; a later row of the same friend wins)
+    {
+        let list = rows(world, DbName::Player, "SP_Users_Friends_All", &[("@UserID", id.into())]).await;
+        let mut f = player.friends.lock();
+        f.clear();
+        for r in list {
+            f.insert(r.i32("FriendID"), r.i32("Relation"));
+        }
+    }
     d.row.set("State", 1);
     crate::store::clear_store_bag(world, client, &mut d).await;
     // ClearCaddyBag: the caddy bag is not loaded (phase 5)

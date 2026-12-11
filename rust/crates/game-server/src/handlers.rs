@@ -73,7 +73,7 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
         }
         21 => crate::rooms::post(crate::rooms::Msg::ExitWaitingRoom(player.id)),
         // GAME_ROOM, GAME_CMD, GAME_MISSION_START: the room task
-        94 | 91 | 82 => crate::rooms::post(crate::rooms::Msg::Client(player.id, pkg.clone())),
+        94 | 91 | 82 | 19 => crate::rooms::post(crate::rooms::Msg::Client(player.id, pkg.clone())),
         161 => {
             pkg.read_bool()?;
             pkg.read_int()?;
@@ -122,6 +122,8 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 _ => crate::mail::send(world, client, d, pkg).await?,
             }
         }
+        37 | 71 | 72 | 73 | 160 => crate::social::handle(world, client, &player, pkg).await?,
+        129 => crate::consortia::handle(world, client, &player, pkg).await?,
         176 | 179 | 181 => {
             tracing::debug!("quest packet {} ignored (quests are phase 5)", pkg.code);
         }
