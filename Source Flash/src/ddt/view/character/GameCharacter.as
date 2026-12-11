@@ -496,7 +496,8 @@ package ddt.view.character
       public function randomCryType() : void
       {
          this._cryType = int(Math.random() * 4);
-         if(!_info.getShowSuits())
+         // a character whose layers did not load (no face bitmaps) keeps _specialType 0
+         if(_info && !_info.getShowSuits() && this._lackHpFaceBitmapdata)
          {
             this._specialType = int(Math.random() * this._lackHpFaceBitmapdata.length);
          }
@@ -1008,7 +1009,8 @@ package ddt.view.character
          }
          else if(param2 == 2)
          {
-            _loc4_ = this._lackHpFaceBitmapdata[this._specialType];
+            // null when the character's layers did not load
+            _loc4_ = this._lackHpFaceBitmapdata ? this._lackHpFaceBitmapdata[this._specialType] : null;
          }
          else if(param2 == 3)
          {
@@ -1027,7 +1029,7 @@ package ddt.view.character
          }
          else if(param2 == 5)
          {
-            _loc4_ = this._spBitmapData[this._specialType];
+            _loc4_ = this._spBitmapData ? this._spBitmapData[this._specialType] : null;
          }
          else if(param2 == 6)
          {

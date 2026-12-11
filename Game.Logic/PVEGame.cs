@@ -12,6 +12,8 @@ using SqlDataProvider.Data;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
+using Game.Logic.Cmd;
 using System.Text;
 
 namespace Game.Logic
@@ -435,7 +437,9 @@ namespace Game.Logic
             {
                 return true;
             }
-            if (GetDiedPlayerCount() == base.PlayerCount)
+            // dungeon ally bots (IsAutoBot) do not keep the game going: it is lost when every real player died
+            List<Player> people = GetAllFightPlayers().Where(p => !p.IsAutoBot).ToList();
+            if (people.Count(p => p.IsActive && !p.IsLiving) == people.Count)
             {
                 IsWin = false;
                 return true;
@@ -856,6 +860,12 @@ namespace Game.Logic
                 item2.TotalAllExperience += item2.GainGP;
                 item2.TotalAllScore += num2;
                 item2.BossCardCount = m_bossCardCount;
+                if (item2.IsAutoBot)
+                {
+                    // no boss cards for ally bots
+                    item2.CanTakeOut = 0;
+                    item2.BossCardCount = 0;
+                }
                 gSPacketIn.WriteInt(item2.PlayerDetail.PlayerCharacter.ID);
                 gSPacketIn.WriteInt(item2.PlayerDetail.PlayerCharacter.Grade);
                 gSPacketIn.WriteInt(0);
@@ -975,7 +985,7 @@ namespace Game.Logic
             pkg.WriteInt(base.PlayerCount);
             foreach (Player player in allFightPlayers)
             {
-                player.CanTakeOut = num;
+                player.CanTakeOut = player.IsAutoBot ? 0 : num;
                 player.PlayerDetail.OnGameOver(this, IsWin, player.GainGP, isSpanArea: false, CoupleFight(player), player.Blood, base.PlayerCount);
                 pkg.WriteInt(player.PlayerDetail.PlayerCharacter.ID);
                 pkg.WriteInt(player.TotalAllKill);  //_loc7_.killGP = _loc2_.readInt();
@@ -1227,7 +1237,7 @@ namespace Game.Logic
         {
             foreach (Player value in base.Players.Values)
             {
-                if (!value.Ready)
+                if (!value.Ready && !value.IsAutoBot)
                 {
                     return false;
                 }
@@ -1473,6 +1483,11 @@ namespace Game.Logic
                             if (this.m_currentLiving.IsAttacking)
                             {
                                 base.AddAction(new WaitLivingAttackingAction(this.m_currentLiving, base.m_turnIndex, (base.getTurnTime() + 20) * 1000));
+                                // a dungeon ally bot plays its turn by itself: it shoots at the NPCs
+                                if (this.m_currentLiving is Player bot && bot.IsAutoBot)
+                                {
+                                    BotCommand.PlayPveTurn(this, bot);
+                                }
                             }
                         }
                         if (m_currentLiving is Player)
@@ -1699,6 +1714,14 @@ namespace Game.Logic
                     SendMessage(gp, msg, translation, 3);
                 }
                 base.RemovePlayer(gp, isKick);
+                // the last real player left: the ally bots go too, so the game ends as an empty one does
+                if (!player.IsAutoBot && !GetAllFightPlayers().Any(p => !p.IsAutoBot))
+                {
+                    foreach (Player bot in GetAllFightPlayers())
+                    {
+                        base.RemovePlayer(bot.PlayerDetail, false);
+                    }
+                }
             }
             return player;
         }
@@ -2096,6 +2119,17 @@ namespace Game.Logic
                 base.m_turnIndex = 0;
                 SendMissionInfo();
                 SendStartLoading(60);
+                // ally bots have nothing to load
+                foreach (Player bot in GetAllFightPlayers().Where(p => p.IsAutoBot))
+                {
+                    bot.LoadingProcess = 100;
+                    GSPacketIn loaded = new GSPacketIn((short)ePackageTypeLogic.GAME_CMD);
+                    loaded.WriteByte((byte)eTankCmdType.LOAD);
+                    loaded.WriteInt(100);
+                    loaded.WriteInt(bot.PlayerDetail.ZoneId);
+                    loaded.WriteInt(bot.PlayerDetail.PlayerCharacter.ID);
+                    SendToAll(loaded);
+                }
                 VaneLoading();
                 AddAction(new WaitPlayerLoadingAction(this, 61000));
             }

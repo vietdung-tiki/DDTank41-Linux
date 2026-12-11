@@ -65,6 +65,7 @@ namespace Game.Server.Rooms
         /// <summary>
         /// Bots on the room's own side in a match (the room's "Đồng đội: N bot" button, sent with GAME_START after
         /// BotCount). Sent to the fight server packed into BotCount, see FightServerConnector.SendAddRoom.
+        /// In a dungeon room the same field holds the PvE ally bots, which join the Road's PVEGame (StartGameAction).
         /// </summary>
         public int AllyBotCount;
 

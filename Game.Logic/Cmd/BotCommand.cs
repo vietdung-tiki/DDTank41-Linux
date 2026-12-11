@@ -75,172 +75,51 @@ namespace Game.Logic.Cmd
                         game.SendChat(player.PlayerDetail, randomText2[b2]);
                 }
 
-                if (target.X > player.X)
+                Shoot(game, player, target);
+
+                GSPacketIn pkg = new GSPacketIn((byte)ePackageTypeLogic.GAME_CMD, player.Id);
+                pkg.WriteByte((byte)eTankCmdType.BOT_COMMAND);
+                game.SendToAll(pkg);
+            }
+        }
+
+        /// <summary>The bot's shot at the target: items by distance, then ShootPoint at it (PvP and PvE bots).</summary>
+        public static void Shoot(BaseGame game, Player player, Living target)
+        {
+            if (target.X > player.X)
+            {
+                player.ChangeDirection(1, 500);
+            }
+            else
+            {
+                player.ChangeDirection(-1, 500);
+            }
+
+            Random rd = new Random();
+            int nt = rd.Next(0, 3);
+            int a = 10001;
+            int b = 10004;
+            int c = 10008;
+            int d = 0; //x
+            int e = 0; //y
+            int k = 1;
+            float time_s = 1.0f;
+            int boomcount = 1;
+            int delayy = 1000;
+            if (Math.Abs(player.X - target.X) > 60)
+            {
+                if (nt == 0)
                 {
-                    player.ChangeDirection(1, 500);
-                }
-                else
-                {
-                    player.ChangeDirection(-1, 500);
-                }
-
-                Random rd = new Random();
-                int nt = rd.Next(0, 3);
-                int a = 10001;
-                int b = 10004;
-                int c = 10008;
-                int d = 0; //x
-                int e = 0; //y
-                int k = 1;
-                float time_s = 1.0f;
-                int boomcount = 1;
-                int delayy = 1000;
-                if (Math.Abs(player.X - target.X) > 60)
-                {
-                    if (nt == 0)
-                    {
-                        int ngu = rd.Next(0, 2);
-                        if (ngu == 0)
-                        {
-                            boomcount = 1;
-                            a = 0;
-                            b = 0;
-                            c = 0;
-                            d = target.X;
-                            e = target.Y;
-                            k = 1;
-                        }
-                        else
-                        {
-                            boomcount = 1;
-                            a = 0;
-                            b = 0;
-                            c = 0;
-                            d = target.X + rd.Next(1, 3) * rd.Next(-10, 20);
-                            e = target.Y;
-                            k = 1;
-                        }
-                    }
-                    else
-                    {
-                        int ngu2 = rd.Next(0, 6);
-                        if (target.X < player.X && (player.X - target.X) > 200 && (player.X - target.X) < 800)
-                        {
-                            if (ngu2 < 3)
-                            {
-                                boomcount = 1;
-                                a = 0;
-                                b = 0;
-                                c = 0;
-                                d = target.X + rd.Next(1, 5) * rd.Next(-10, 20);
-                                e = target.Y;
-                                k = 1;
-                            }
-                            else
-                            {
-                                boomcount = 3;
-                                a = 10001;
-                                b = 10003;
-                                c = 10004;
-                                d = target.X + rd.Next(1, 2) * rd.Next(-10, 20);
-                                e = target.Y;
-                                k = 3;
-                            }
-                        }
-                        else if (Math.Abs(player.X - target.X) > 900 && player.TurnNum >= 2)
-                        {
-                            if (player.X > target.X)
-                                d = (target.X + 300);
-                            else
-                                d = (target.X - 300);
-                            boomcount = 1;
-                            a = 0;
-                            b = 10016;
-                            c = 10010;
-                            e = target.Y - 100;
-                            k = 1;
-                        }
-                        else
-                        {
-                            boomcount = 1;
-                            a = 10001;
-                            b = 10004;
-                            c = 10004;
-                            d = target.X + rd.Next(1, 3) * rd.Next(-10, 20);
-                            e = target.Y;
-                            k = 3;
-                        }
-                    }
-
-                    if (a != 0)
-                    {
-                        ItemTemplateInfo itemTemplate = ItemMgr.FindItemTemplate(a);
-                        //player.UseItem(itemTemplate);
-                        player.CallFuction(delegate { player.UseItem(itemTemplate); }, delayy);
-                    }
-                    if (b != 0)
-                    {
-                        ItemTemplateInfo itemTemplate1 = ItemMgr.FindItemTemplate(b);
-                        //player.UseItem(itemTemplate1);
-                        player.CallFuction(delegate { player.UseItem(itemTemplate1); }, delayy + 500);
-
-                    }
-                    if (c != 0)
-                    {
-                        ItemTemplateInfo itemTemplate2 = ItemMgr.FindItemTemplate(c);
-                        //player.UseItem(itemTemplate2);
-                        player.CallFuction(delegate { player.UseItem(itemTemplate2); }, delayy + 1000);
-
-                    }
-
-                    if (Math.Abs(player.X - target.X) < 200)
-                    {
-                        time_s = 1.0f;
-                    }
-                    else if (Math.Abs(player.X - target.X) < 400)
-                    {
-                        time_s = 1.5f;
-                    }
-                    else if (Math.Abs(player.X - target.X) < 700)
-                    {
-                        time_s = 2.0f;
-                    }
-                    else if (Math.Abs(player.X - target.X) < 1000)
-                    {
-                        time_s = 2.5f;
-                    }
-                    else if (Math.Abs(player.X - target.X) < 1100)
-                    {
-                        time_s = 3.0f;
-                    }
-                    else
-                    {
-                        time_s = 3.5f;
-                    }
-                }
-                else
-                {
-                    rd = new Random();
-                    int nt2 = rd.Next(0, 4);
-                    if (nt2 == 0 && player.TurnNum >= 2)
+                    int ngu = rd.Next(0, 2);
+                    if (ngu == 0)
                     {
                         boomcount = 1;
-                        b = 10010;
-                        c = 10016;
-                        e = player.Y + rd.Next(-10, 10) * 20;
+                        a = 0;
+                        b = 0;
+                        c = 0;
+                        d = target.X;
+                        e = target.Y;
                         k = 1;
-                        time_s = 4.0f;
-                        if (player.X > 700)
-                            d = (player.X - 600);
-                        else
-                            d = (player.X + 600);
-                        ItemTemplateInfo itemTemplate1 = ItemMgr.FindItemTemplate(b);
-                        ItemTemplateInfo itemTemplate2 = ItemMgr.FindItemTemplate(c);
-                        //player.UseItem(itemTemplate2);
-                        //player.UseItem(itemTemplate1);
-                        player.CallFuction(delegate { player.UseItem(itemTemplate2); }, delayy);
-                        player.CallFuction(delegate { player.UseItem(itemTemplate1); }, delayy + 500);
-
                     }
                     else
                     {
@@ -253,26 +132,187 @@ namespace Game.Logic.Cmd
                         k = 1;
                     }
                 }
-
-                int delayDisX = game.GetDelayDistance(player.X, target.X, 6) + 1200;
-                player.CallFuction(delegate
+                else
                 {
-                    for (int i = 0; i < k; i++)
+                    int ngu2 = rd.Next(0, 6);
+                    if (target.X < player.X && (player.X - target.X) > 200 && (player.X - target.X) < 800)
                     {
-                        player.ShootPoint(d, e, player.CurrentBall.ID, 1001, 10001, boomcount, time_s, 3000);
+                        if (ngu2 < 3)
+                        {
+                            boomcount = 1;
+                            a = 0;
+                            b = 0;
+                            c = 0;
+                            d = target.X + rd.Next(1, 5) * rd.Next(-10, 20);
+                            e = target.Y;
+                            k = 1;
+                        }
+                        else
+                        {
+                            boomcount = 3;
+                            a = 10001;
+                            b = 10003;
+                            c = 10004;
+                            d = target.X + rd.Next(1, 2) * rd.Next(-10, 20);
+                            e = target.Y;
+                            k = 3;
+                        }
                     }
-                }, delayy + 1500);
+                    else if (Math.Abs(player.X - target.X) > 900 && player.TurnNum >= 2)
+                    {
+                        if (player.X > target.X)
+                            d = (target.X + 300);
+                        else
+                            d = (target.X - 300);
+                        boomcount = 1;
+                        a = 0;
+                        b = 10016;
+                        c = 10010;
+                        e = target.Y - 100;
+                        k = 1;
+                    }
+                    else
+                    {
+                        boomcount = 1;
+                        a = 10001;
+                        b = 10004;
+                        c = 10004;
+                        d = target.X + rd.Next(1, 3) * rd.Next(-10, 20);
+                        e = target.Y;
+                        k = 3;
+                    }
+                }
 
-                player.CallFuction(delegate
+                if (a != 0)
                 {
-                    if (player.IsAttacking)
-                        player.StopAttacking();
-                }, delayy + 2000);
+                    ItemTemplateInfo itemTemplate = ItemMgr.FindItemTemplate(a);
+                    //player.UseItem(itemTemplate);
+                    player.CallFuction(delegate { player.UseItem(itemTemplate); }, delayy);
+                }
+                if (b != 0)
+                {
+                    ItemTemplateInfo itemTemplate1 = ItemMgr.FindItemTemplate(b);
+                    //player.UseItem(itemTemplate1);
+                    player.CallFuction(delegate { player.UseItem(itemTemplate1); }, delayy + 500);
 
-                GSPacketIn pkg = new GSPacketIn((byte)ePackageTypeLogic.GAME_CMD, player.Id);
-                pkg.WriteByte((byte)eTankCmdType.BOT_COMMAND);
-                game.SendToAll(pkg);
+                }
+                if (c != 0)
+                {
+                    ItemTemplateInfo itemTemplate2 = ItemMgr.FindItemTemplate(c);
+                    //player.UseItem(itemTemplate2);
+                    player.CallFuction(delegate { player.UseItem(itemTemplate2); }, delayy + 1000);
+
+                }
+
+                if (Math.Abs(player.X - target.X) < 200)
+                {
+                    time_s = 1.0f;
+                }
+                else if (Math.Abs(player.X - target.X) < 400)
+                {
+                    time_s = 1.5f;
+                }
+                else if (Math.Abs(player.X - target.X) < 700)
+                {
+                    time_s = 2.0f;
+                }
+                else if (Math.Abs(player.X - target.X) < 1000)
+                {
+                    time_s = 2.5f;
+                }
+                else if (Math.Abs(player.X - target.X) < 1100)
+                {
+                    time_s = 3.0f;
+                }
+                else
+                {
+                    time_s = 3.5f;
+                }
             }
+            else
+            {
+                rd = new Random();
+                int nt2 = rd.Next(0, 4);
+                if (nt2 == 0 && player.TurnNum >= 2)
+                {
+                    boomcount = 1;
+                    b = 10010;
+                    c = 10016;
+                    e = player.Y + rd.Next(-10, 10) * 20;
+                    k = 1;
+                    time_s = 4.0f;
+                    if (player.X > 700)
+                        d = (player.X - 600);
+                    else
+                        d = (player.X + 600);
+                    ItemTemplateInfo itemTemplate1 = ItemMgr.FindItemTemplate(b);
+                    ItemTemplateInfo itemTemplate2 = ItemMgr.FindItemTemplate(c);
+                    //player.UseItem(itemTemplate2);
+                    //player.UseItem(itemTemplate1);
+                    player.CallFuction(delegate { player.UseItem(itemTemplate2); }, delayy);
+                    player.CallFuction(delegate { player.UseItem(itemTemplate1); }, delayy + 500);
+
+                }
+                else
+                {
+                    boomcount = 1;
+                    a = 0;
+                    b = 0;
+                    c = 0;
+                    d = target.X + rd.Next(1, 3) * rd.Next(-10, 20);
+                    e = target.Y;
+                    k = 1;
+                }
+            }
+
+            int delayDisX = game.GetDelayDistance(player.X, target.X, 6) + 1200;
+            player.CallFuction(delegate
+            {
+                for (int i = 0; i < k; i++)
+                {
+                    player.ShootPoint(d, e, player.CurrentBall.ID, 1001, 10001, boomcount, time_s, 3000);
+                }
+            }, delayy + 1500);
+
+            player.CallFuction(delegate
+            {
+                if (player.IsAttacking)
+                    player.StopAttacking();
+            }, delayy + 2000);
         }
+
+        /// <summary>
+        /// A dungeon ally bot's turn (PVEGame.NextTurn): shoot at a living NPC of another camp, a hittable one if
+        /// there is one; never at a player. With nothing to shoot at, the turn is skipped.
+        /// </summary>
+        public static void PlayPveTurn(BaseGame game, Player bot)
+        {
+            List<Living> enemies = game.GetLivedLivings()
+                .Where(l => !(l is Player) && l.Team != bot.Team && !l.Config.IsHelper)
+                .ToList();
+            List<Living> hittable = enemies.Where(l => l.Config.CanTakeDamage).ToList();
+            if (hittable.Count > 0)
+            {
+                enemies = hittable;
+            }
+            if (enemies.Count == 0)
+            {
+                bot.CallFuction(delegate
+                {
+                    if (bot.IsAttacking)
+                        bot.StopAttacking();
+                }, 1500);
+                return;
+            }
+            Living target;
+            lock (s_random)
+            {
+                target = enemies[s_random.Next(enemies.Count)];
+            }
+            Shoot(game, bot, target);
+        }
+
+        private static readonly Random s_random = new Random();
+
     }
 }

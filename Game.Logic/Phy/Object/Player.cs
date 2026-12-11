@@ -335,6 +335,9 @@ namespace Game.Logic.Phy.Object
 
         public IGamePlayer PlayerDetail => m_player;
 
+        /// <summary>A bot, not a person: a matchmaking AutoBot or a dungeon ally bot (PlayerCharacter.IsAutoBot).</summary>
+        public bool IsAutoBot => m_player?.PlayerCharacter != null && m_player.PlayerCharacter.IsAutoBot;
+
         public int Prop
         {
             get

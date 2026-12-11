@@ -5,7 +5,9 @@ using Game.Server.Battle;
 using Game.Server.Games;
 using Game.Server.Packets;
 using Game.Server.RingStation;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Game.Server.Rooms
 {
@@ -66,6 +68,15 @@ namespace Game.Server.Rooms
                     {
                         list3.Add(item3);
                     }
+                }
+                // ally bots chosen by the owner of a dungeon room (at most 4 on the players' side)
+                int fighters = list3.Count(p => !p.IsViewer);
+                int allyBots = m_room.RoomType == eRoomType.Dungeon && m_room.Host != null && fighters > 0
+                    ? Math.Min(m_room.AllyBotCount, 4 - fighters)
+                    : 0;
+                if (allyBots > 0)
+                {
+                    list3.AddRange(RingStationMgr.CreatePveAllyBots(m_room.Host, allyBots));
                 }
                 UpdatePveRoomTimeMode();
                 BaseGame game2 = GameMgr.StartPVEGame(m_room.RoomId, list3, m_room.MapId, m_room.RoomType, m_room.GameType, m_room.TimeMode, m_room.HardLevel, m_room.LevelLimits, m_room.currentFloor);
