@@ -1135,6 +1135,88 @@ namespace Game.Server.RingStation
             }
         }
 
+        /// <summary>
+        /// Ally bots for a dungeon (the room's "Đồng đội: N bot" button): copies of the owner (level, full stats, look
+        /// and main weapon), each with its own name. StartGameAction adds them to the PVEGame on the players' side.
+        /// The owner's look, not a random AutoBot outfit: the owner's client has drawn it already, while random shop
+        /// outfits can have broken game layers (the client then fails to build the character and throws #1009 in
+        /// GameCharacter.randomCryType at the next NPC turn). A weapon that does not fire plain damage bombs (the bot
+        /// AI aims as for those) is swapped for "Sấm sét" (7106), the plain shop weapon.
+        /// </summary>
+        public static List<Game.Logic.IGamePlayer> CreatePveAllyBots(GamePlayer owner, int count)
+        {
+            List<Game.Logic.IGamePlayer> bots = new List<Game.Logic.IGamePlayer>();
+            PlayerInfo info = owner.PlayerCharacter;
+            ItemTemplateInfo weaponTemplate = owner.MainWeapon?.Template;
+            string style = info.Style ?? "";
+            if (weaponTemplate == null || !FiresNormalBombs(weaponTemplate.TemplateID))
+            {
+                weaponTemplate = ItemMgr.FindItemTemplate(PveBotFallbackWeapon) ?? weaponTemplate;
+                if (weaponTemplate == null)
+                {
+                    return bots;
+                }
+                string[] slots = style.Split(',');
+                if (slots.Length > 6)
+                {
+                    slots[6] = weaponTemplate.TemplateID + "|" + weaponTemplate.Pic;
+                    style = string.Join(",", slots);
+                }
+            }
+            HashSet<string> names = new HashSet<string>();
+            for (int x = 0; x < count; x++)
+            {
+                ItemInfo weapon = ItemInfo.CreateFromTemplate(weaponTemplate, 1, 1);
+                weapon.StrengthenLevel = owner.MainWeapon?.StrengthenLevel ?? 0;
+                string name = "Bot " + (x + 1);
+                lock (rand)
+                {
+                    // a different name for each bot of the game
+                    for (int tries = 0; _names != null && _names.Length > 0 && tries < 10; tries++)
+                    {
+                        string pick = _names[rand.Next(_names.Length)];
+                        if (!names.Contains(pick))
+                        {
+                            name = pick;
+                            break;
+                        }
+                    }
+                }
+                names.Add(name);
+                PlayerInfo character = new PlayerInfo
+                {
+                    ID = RingStationConfiguration.NextPlayerID(),
+                    UserName = "",
+                    NickName = name + " (bot)",
+                    IsAutoBot = true,
+                    Sex = info.Sex,
+                    Style = style,
+                    Colors = info.Colors ?? "",
+                    Skin = info.Skin ?? "",
+                    Hide = info.Hide,
+                    GP = info.GP,
+                    Grade = info.Grade,
+                    Attack = info.Attack,
+                    Defence = info.Defence,
+                    Agility = info.Agility,
+                    Luck = info.Luck,
+                    hp = info.hp,
+                    FightPower = info.FightPower,
+                    ConsortiaName = "",
+                    Honor = "",
+                    masterOrApprentices = "",
+                    WeaklessGuildProgressStr = weaklessGuildProgressStr,
+                };
+                log.InfoFormat("PvE ally bot {0} for {1}: weapon {2} {3} +{4}", character.NickName, info.NickName,
+                    weaponTemplate.TemplateID, weaponTemplate.Name, weapon.StrengthenLevel);
+                bots.Add(new PveBotPlayer(character, weapon, owner.GetBaseAttack(), owner.GetBaseDefence(), owner.GetBaseBlood(), owner.ZoneId, owner.ZoneName));
+            }
+            return bots;
+        }
+
+        /// <summary>"Sấm sét": the plain shop weapon, for a PvE ally bot whose owner's weapon has special bombs.</summary>
+        private const int PveBotFallbackWeapon = 7106;
+
         public static int GetAutoBot(GamePlayer player, int roomtype, int gametype, int playerCount)
         {
             int npcId = RingStationConfiguration.NextPlayerID();

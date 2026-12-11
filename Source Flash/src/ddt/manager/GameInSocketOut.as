@@ -6,6 +6,8 @@ package ddt.manager
    import flash.geom.Point;
    import road7th.comm.ByteSocket;
    import road7th.comm.PackageOut;
+   import room.RoomManager;
+   import room.model.RoomInfo;
    
    public class GameInSocketOut
    {
@@ -132,12 +134,18 @@ package ddt.manager
       /** Bots playing on the room's side (the room's "Đồng đội" button), 0 = none. */
       public static var matchAllyBotCount:int = 0;
       
+      /** Ally bots in a dungeon room (DungeonRoomView's "Đồng đội" button, room owner only), 0 = none. */
+      public static var dungeonAllyBotCount:int = 0;
+      
       public static function sendGameStart() : void
       {
          var _loc1_:PackageOut = new PackageOut(ePackageType.GAME_ROOM);
+         var _loc2_:RoomInfo = RoomManager.Instance.current;
+         var _loc3_:Boolean = _loc2_ != null && _loc2_.type == RoomInfo.DUNGEON_ROOM;
          _loc1_.writeInt(GameRoomPackageType.GAME_START);
-         _loc1_.writeInt(matchBotCount);
-         _loc1_.writeInt(matchAllyBotCount);
+         // a dungeon room sends its own ally count (the match room's stay for match rooms)
+         _loc1_.writeInt(_loc3_ ? 0 : matchBotCount);
+         _loc1_.writeInt(_loc3_ ? dungeonAllyBotCount : matchAllyBotCount);
          sendPackage(_loc1_);
       }
       

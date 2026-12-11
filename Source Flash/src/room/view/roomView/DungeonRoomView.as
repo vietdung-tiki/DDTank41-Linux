@@ -24,9 +24,13 @@ package room.view.roomView
    import ddt.manager.SoundManager;
    import ddt.utils.PositionUtils;
    import ddt.view.bossbox.SmallBoxButton;
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.geom.Point;
+   import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import room.RoomManager;
    import room.model.RoomInfo;
    import room.view.RoomDupSimpleTipFram;
@@ -57,6 +61,13 @@ package room.view.roomView
       private var _limitAwardButton:LimitAwardButton;
       
       private var _singleAlsert:BaseAlerFrame;
+      
+      /** "Đồng đội: N bot": ally bots on the players' side (GameInSocketOut.dungeonAllyBotCount), room owner only. */
+      private var _allyBtn:Sprite;
+      
+      private var _allyTxt:TextField;
+      
+      private var _allyBtnEnabled:Boolean;
       
       public function DungeonRoomView(param1:RoomInfo)
       {
@@ -93,7 +104,95 @@ package room.view.roomView
             }
          }
          super.initView();
+         if(_info.type == RoomInfo.DUNGEON_ROOM)
+         {
+            this.createAllyButton();
+         }
          this._showBoGuTip();
+      }
+      
+      private function createAllyButton() : void
+      {
+         this._allyBtn = new Sprite();
+         this._allyBtn.buttonMode = true;
+         this._allyBtn.useHandCursor = true;
+         this._allyBtn.mouseChildren = false;
+         this._allyTxt = new TextField();
+         this._allyTxt.defaultTextFormat = new TextFormat("Arial",13,16777215,true);
+         this._allyTxt.autoSize = TextFieldAutoSize.LEFT;
+         this._allyTxt.selectable = false;
+         this._allyTxt.x = 8;
+         this._allyTxt.y = 3;
+         this._allyBtn.addChild(this._allyTxt);
+         // above the invite button
+         this._allyBtn.x = _inviteBtn.x;
+         this._allyBtn.y = _inviteBtn.y - 28;
+         addChild(this._allyBtn);
+         this._allyBtn.addEventListener(MouseEvent.CLICK,this.__allyClick);
+         this.updateButtons();
+      }
+      
+      private function roomPlayerCount() : int
+      {
+         var _loc1_:int = 0;
+         var _loc2_:RoomPlayerItem = null;
+         for each(_loc2_ in _playerItems)
+         {
+            if(_loc2_ && _loc2_.info)
+            {
+               _loc1_++;
+            }
+         }
+         return _loc1_ < 1 ? int(1) : int(_loc1_);
+      }
+      
+      /** Most ally bots: 4 on the players' side. */
+      private function maxAllyBots() : int
+      {
+         return Math.max(0,4 - this.roomPlayerCount());
+      }
+      
+      private function effectiveAllyBotCount() : int
+      {
+         return Math.min(GameInSocketOut.dungeonAllyBotCount,this.maxAllyBots());
+      }
+      
+      private function updateAllyButton() : void
+      {
+         if(!this._allyBtn)
+         {
+            return;
+         }
+         this._allyBtn.visible = _info.selfRoomPlayer.isHost;
+         this._allyTxt.text = "Đồng đội: " + this.effectiveAllyBotCount() + " bot";
+         var _loc1_:Number = this._allyTxt.width + 16;
+         this._allyBtn.graphics.clear();
+         this._allyBtn.graphics.lineStyle(1,this._allyBtnEnabled ? uint(16763955) : uint(8421504));
+         this._allyBtn.graphics.beginFill(this._allyBtnEnabled ? uint(1393749) : uint(4210752),0.9);
+         this._allyBtn.graphics.drawRoundRect(0,0,_loc1_,24,8,8);
+         this._allyBtn.graphics.endFill();
+         this._allyBtn.alpha = this._allyBtnEnabled ? Number(1) : Number(0.7);
+      }
+      
+      private function __allyClick(param1:MouseEvent) : void
+      {
+         if(!this._allyBtnEnabled)
+         {
+            return;
+         }
+         SoundManager.instance.play("008");
+         GameInSocketOut.dungeonAllyBotCount = this.effectiveAllyBotCount() >= this.maxAllyBots() ? 0 : this.effectiveAllyBotCount() + 1;
+         this.updateAllyButton();
+      }
+      
+      override protected function updateButtons() : void
+      {
+         super.updateButtons();
+         if(this._allyBtn)
+         {
+            this._allyBtnEnabled = _info.selfRoomPlayer.isHost && !_info.started;
+            this.updateAllyButton();
+         }
       }
       
       override protected function initEvents() : void
@@ -187,7 +286,8 @@ package room.view.roomView
                dispatchEvent(new RoomEvent(RoomEvent.OPEN_DUNGEON_CHOOSER));
                return false;
             }
-            if(RoomManager.Instance.current.players.length - RoomManager.Instance.current.currentViewerCnt == 1 && _loc1_.Type != MapManager.PVE_ACADEMY_MAP)
+            // alone without ally bots: "made for 2 players or more, still go?"
+            if(RoomManager.Instance.current.players.length - RoomManager.Instance.current.currentViewerCnt == 1 && _loc1_.Type != MapManager.PVE_ACADEMY_MAP && (this._allyBtn == null || this.effectiveAllyBotCount() == 0))
             {
                this._singleAlsert = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("tank.room.RoomIIView2.clewContent"),"",LanguageMgr.GetTranslation("cancel"),true,true,true,LayerManager.BLCAK_BLOCKGOUND);
                this._singleAlsert.moveEnable = false;
@@ -250,6 +350,12 @@ package room.view.roomView
          this._playerItemContainer = null;
          this._btnSwitchTeam.dispose();
          this._btnSwitchTeam = null;
+         if(this._allyBtn)
+         {
+            this._allyBtn.removeEventListener(MouseEvent.CLICK,this.__allyClick);
+            ObjectUtils.disposeObject(this._allyBtn);
+            this._allyBtn = null;
+         }
       }
       
       private function sendStartGame() : void

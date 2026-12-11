@@ -17,7 +17,13 @@
 #                  bag did nothing).
 #   room.view.roomView.MatchRoomView, ddt.manager.GameInSocketOut
 #                  "Đấu với: N bot" button in the PvP room (1-4 bots when matchmaking falls back to bots);
-#                  the count is sent with GAME_START.
+#                  the count is sent with GAME_START, then the "Đồng đội: N bot" count (allies on the room's side).
+#   ddt.view.character.GameCharacter
+#                  randomCryType / drawFrame skip the face bitmaps a character does not have (its layers did not load):
+#                  #1009 popups at every turn otherwise.
+#   room.view.roomView.DungeonRoomView
+#                  "Đồng đội: N bot" button in a dungeon room (owner only, 0-3, players + bots <= 4): ally bots that
+#                  fight the NPCs with the players; sent as GameInSocketOut.dungeonAllyBotCount with GAME_START.
 #   bagAndInfo.bag.SellGoodsBtn, bagAndInfo.cell.BagCell
 #                  valuable equipment (+7 and up, etc.) can be sold; the sell frame still asks to confirm.
 #   ddt.manager.SoundManager
@@ -81,6 +87,8 @@ CLASSES=(
   ddt.manager.DragManager
   ddt.manager.GameInSocketOut
   room.view.roomView.MatchRoomView
+  room.view.roomView.DungeonRoomView
+  ddt.view.character.GameCharacter
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager

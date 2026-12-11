@@ -41,6 +41,19 @@ Remaining Rust to write is roughly 5x what exists today.
 4. **Social.** Chat, friends, Consortia (+ tasks), academy, marry rooms, hot spring.
 5. **Progression.** Quests, Achievement, active system/events, cards, pets, farm, little game, world boss.
 6. **PvE engine.** Port the PvE half of Game.Logic (PVEGame, missions, AI control, NPC living types).
+   - PvE ally bots (C# main <commit-to-be>, 1–3 bots on the players' side): mirror GAME_START's second extra int
+     (ally count, absent = 0, clamped 0..3) into the room's AllyBotCount; in StartGameAction for eRoomType.Dungeon
+     add min(AllyBotCount, 4 - non-viewer players) bots built like RingStationMgr.CreatePveAllyBots (PveBotPlayer:
+     PlayerInfo.IsAutoBot, id from RingStationConfiguration.NextPlayerID, a distinct VirtualName + " (bot)", the
+     owner's Style/Colors/Skin/Hide/Sex, grade, stats, base attack-defence-blood and zone; the owner's main weapon at
+     its strengthen level, or 7106 Sấm sét (also put in style slot 6) when it does not fire plain damage bombs
+     (FiresNormalBombs); every reward/quest/DB/send call a no-op). Not random AutoBot outfits: their broken layers
+     made the client throw #1009 (GameCharacter.randomCryType/drawFrame). PVEGame: StartLoading marks bots loaded (LOAD 100 packet), IsAllReady skips bots, CanGameOver
+     counts only real players (lost when all real players died), RemovePlayer drops the bots when the last real
+     player leaves, GameOver/GameOverAllSession give bots CanTakeOut = BossCardCount = 0. NextTurn: a bot whose turn
+     starts runs BotCommand.PlayPveTurn (random living non-Player of another camp, not IsHelper, CanTakeDamage
+     preferred; none -> skip) and BotCommand.Shoot (the PvP bot's item + ShootPoint aiming). Client: DungeonRoomView
+     "Đồng đội: N bot", GameInSocketOut.dungeonAllyBotCount.
 7. **PvE scripts.** The 479 AI/mission scripts (~72.7k lines): mechanical, script by script, in batches by dungeon.
 
 ## Verification
