@@ -111,6 +111,7 @@ namespace GameAdmin.Web
             });
 
             WebFormsLite renderer = new WebFormsLite(root);
+            AdminMethods.Root = root;
             ItemPages pages = new ItemPages(root);
             MapPage(app, renderer, new[] { "/", "/Default.aspx" }, "Default.aspx", (query, labels) => "");
             MapPage(app, renderer, new[] { "/Admin/sendMail5Item.aspx" }, "Admin/sendMail5Item.aspx", (query, labels) =>
@@ -121,6 +122,7 @@ namespace GameAdmin.Web
             MapPage(app, renderer, new[] { "/Admin/serverConfig.aspx" }, "Admin/serverConfig.aspx", (query, labels) => "");
             MapPage(app, renderer, new[] { "/Admin/notice.aspx" }, "Admin/notice.aspx", (query, labels) => "");
             MapPage(app, renderer, new[] { "/Admin/users.aspx" }, "Admin/users.aspx", (query, labels) => "");
+            MapPage(app, renderer, new[] { "/Admin/shop.aspx" }, "Admin/shop.aspx", (query, labels) => "");
             MapPage(app, renderer, new[] { "/Admin/popup.aspx" }, "Admin/popup.aspx", (query, labels) => pages.Popup(query["IDs"], query["keys"], labels));
             MapPage(app, renderer, new[] { "/Admin/popupInfo.aspx" }, "Admin/popupInfo.aspx", (query, labels) => pages.PopupInfo(query["IDs"], query["keys"], labels));
             MapPage(app, renderer, new[] { "/Admin/customItem.aspx" }, "Admin/customItem.aspx", (query, labels) => pages.CustomItem(query["IDs"], query["keys"], labels));
