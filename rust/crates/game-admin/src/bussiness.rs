@@ -13,6 +13,8 @@ use game_logic::mgr::item_mgr::init_item_template_info;
 use tokio::sync::OnceCell;
 
 use crate::app::App;
+use crate::item_html;
+use crate::json::{obj, Json};
 
 /// ProduceBussiness derives from BaseCrossBussiness: crosszoneString (Project_Game34).
 const PRODUCE_DB: DbName = DbName::Game;
@@ -123,6 +125,277 @@ pub async fn delete_edictum(app: &App, id: i32) -> bool {
             false
         }
     }
+}
+
+// ---------------------------------------------------------------- Shop administration
+
+#[derive(Clone)]
+pub struct ShopItem {
+    pub id: i32,
+    pub shop_id: i32,
+    pub group_id: i32,
+    pub template_id: i32,
+    pub buy_type: i32,
+    pub is_continue: bool,
+    pub is_bind: i32,
+    pub is_vouch: i32,
+    pub label: f64,
+    pub beat: f64,
+    pub a_unit: i32,
+    pub a_price1: i32,
+    pub a_value1: i32,
+    pub a_price2: i32,
+    pub a_value2: i32,
+    pub a_price3: i32,
+    pub a_value3: i32,
+    pub b_unit: i32,
+    pub b_price1: i32,
+    pub b_value1: i32,
+    pub b_price2: i32,
+    pub b_value2: i32,
+    pub b_price3: i32,
+    pub b_value3: i32,
+    pub c_unit: i32,
+    pub c_price1: i32,
+    pub c_value1: i32,
+    pub c_price2: i32,
+    pub c_value2: i32,
+    pub c_price3: i32,
+    pub c_value3: i32,
+    pub is_cheap: bool,
+    pub limit_count: i32,
+    pub start_date: String,
+    pub end_date: String,
+    pub sort: i32,
+    pub show_in_shop: bool,
+    pub show_type: i32,
+}
+
+impl ShopItem {
+    fn from_row(row: &R, show_type: Option<i32>) -> ShopItem {
+        let date = |name| row.opt_dt(name).map(|d| d.format("%Y-%m-%dT%H:%M:%S").to_string()).unwrap_or_default();
+        ShopItem {
+            id: row.i32("ID"),
+            shop_id: row.i32("ShopID"),
+            group_id: row.i32("GroupID"),
+            template_id: row.i32("TemplateID"),
+            buy_type: row.i32("BuyType"),
+            is_continue: row.bool("IsContinue"),
+            is_bind: row.i32("IsBind"),
+            is_vouch: row.i32("IsVouch"),
+            label: row.f64("Label"),
+            beat: row.f64("Beat"),
+            a_unit: row.i32("AUnit"),
+            a_price1: row.i32("APrice1"),
+            a_value1: row.i32("AValue1"),
+            a_price2: row.i32("APrice2"),
+            a_value2: row.i32("AValue2"),
+            a_price3: row.i32("APrice3"),
+            a_value3: row.i32("AValue3"),
+            b_unit: row.i32("BUnit"),
+            b_price1: row.i32("BPrice1"),
+            b_value1: row.i32("BValue1"),
+            b_price2: row.i32("BPrice2"),
+            b_value2: row.i32("BValue2"),
+            b_price3: row.i32("BPrice3"),
+            b_value3: row.i32("BValue3"),
+            c_unit: row.i32("CUnit"),
+            c_price1: row.i32("CPrice1"),
+            c_value1: row.i32("CValue1"),
+            c_price2: row.i32("CPrice2"),
+            c_value2: row.i32("CValue2"),
+            c_price3: row.i32("CPrice3"),
+            c_value3: row.i32("CValue3"),
+            is_cheap: row.bool("IsCheap"),
+            limit_count: row.i32("LimitCount"),
+            start_date: date("StartDate"),
+            end_date: date("EndDate"),
+            sort: row.i32("Sort"),
+            show_in_shop: show_type.is_some(),
+            show_type: show_type.unwrap_or(1),
+        }
+    }
+
+    pub fn to_json(
+        &self,
+        template: Option<&ItemTemplateInfo>,
+        category_name: &str,
+        icon_url: String,
+    ) -> Json {
+        obj(vec![
+            ("ID", self.id.into()),
+            ("ShopID", self.shop_id.into()),
+            ("GroupID", self.group_id.into()),
+            ("TemplateID", self.template_id.into()),
+            ("ItemName", template.map(|item| item.name.as_str()).unwrap_or_default().into()),
+            ("CategoryID", template.map(|item| item.category_id).unwrap_or_default().into()),
+            ("CategoryName", category_name.into()),
+            ("IconUrl", icon_url.into()),
+            ("BuyType", self.buy_type.into()),
+            ("IsContinue", self.is_continue.into()),
+            ("IsBind", self.is_bind.into()),
+            ("IsVouch", self.is_vouch.into()),
+            ("Label", Json::Float(self.label)),
+            ("Beat", Json::Float(self.beat)),
+            ("AUnit", self.a_unit.into()),
+            ("APrice1", self.a_price1.into()),
+            ("AValue1", self.a_value1.into()),
+            ("APrice2", self.a_price2.into()),
+            ("AValue2", self.a_value2.into()),
+            ("APrice3", self.a_price3.into()),
+            ("AValue3", self.a_value3.into()),
+            ("BUnit", self.b_unit.into()),
+            ("BPrice1", self.b_price1.into()),
+            ("BValue1", self.b_value1.into()),
+            ("BPrice2", self.b_price2.into()),
+            ("BValue2", self.b_value2.into()),
+            ("BPrice3", self.b_price3.into()),
+            ("BValue3", self.b_value3.into()),
+            ("CUnit", self.c_unit.into()),
+            ("CPrice1", self.c_price1.into()),
+            ("CValue1", self.c_value1.into()),
+            ("CPrice2", self.c_price2.into()),
+            ("CValue2", self.c_value2.into()),
+            ("CPrice3", self.c_price3.into()),
+            ("CValue3", self.c_value3.into()),
+            ("IsCheap", self.is_cheap.into()),
+            ("LimitCount", self.limit_count.into()),
+            ("StartDate", self.start_date.clone().into()),
+            ("EndDate", self.end_date.clone().into()),
+            ("Sort", self.sort.into()),
+            ("ShowInShop", self.show_in_shop.into()),
+            ("ShowType", self.show_type.into()),
+        ])
+    }
+}
+
+/// Read the rows and sale-list membership from the same procedures the game server uses.
+pub async fn get_shop_items(app: &App) -> Result<Json, String> {
+    let rows = app.db.call(PRODUCE_DB, "SP_Shop_All", &[]).await.map_err(|e| format!("SP_Shop_All: {e:#}"))?;
+    let listing_rows = app.db.call(PRODUCE_DB, "SP_ShopGoodsShowList_All", &[]).await.map_err(|e| format!("SP_ShopGoodsShowList_All: {e:#}"))?;
+    app.items.init(app).await;
+    let templates: HashMap<i32, &ItemTemplateInfo> = app
+        .items
+        .get_all_templates()
+        .into_iter()
+        .map(|item| (item.template_id, item))
+        .collect();
+    let categories = crate::pages::category_names(app);
+    let mut listings = HashMap::new();
+    for row in listing_rows.rows() {
+        listings.entry(row.i32("ShopId")).or_insert(row.i32("Type"));
+    }
+    Ok(Json::Arr(
+        rows.rows()
+            .iter()
+            .map(|row| {
+                let item = ShopItem::from_row(row, listings.get(&row.i32("ID")).copied());
+                let template = templates.get(&item.template_id).copied();
+                let category_name = template
+                    .and_then(|template| categories.get(&template.category_id))
+                    .map(String::as_str)
+                    .unwrap_or_default();
+                let icon_url = item_html::icon_url(template, app.resource()).to_lowercase();
+                item.to_json(template, category_name, icon_url)
+            })
+            .collect(),
+    ))
+}
+
+pub async fn save_shop_item(app: &App, item: &ShopItem, is_update: bool) -> Result<(), String> {
+    let existing = app
+        .db
+        .query(PRODUCE_DB, "SELECT `ID` FROM `Shop` WHERE `ID` = ? LIMIT 1", vec![item.id.into()])
+        .await
+        .map_err(|e| format!("Checking shop item ID: {e:#}"))?
+        .len()
+        > 0;
+    if existing != is_update {
+        return Err(if is_update { "Không tìm thấy món shop cần sửa.".into() } else { "ID món shop đã tồn tại.".into() });
+    }
+
+    let params: Vec<(&str, P)> = vec![
+        ("@ID", item.id.into()),
+        ("@ShopID", item.shop_id.into()),
+        ("@GroupID", item.group_id.into()),
+        ("@TemplateID", item.template_id.into()),
+        ("@BuyType", item.buy_type.into()),
+        ("@IsContinue", item.is_continue.into()),
+        ("@IsBind", item.is_bind.into()),
+        ("@IsVouch", item.is_vouch.into()),
+        ("@Label", item.label.into()),
+        ("@Beat", item.beat.into()),
+        ("@AUnit", item.a_unit.into()),
+        ("@APrice1", item.a_price1.into()),
+        ("@AValue1", item.a_value1.into()),
+        ("@APrice2", item.a_price2.into()),
+        ("@AValue2", item.a_value2.into()),
+        ("@APrice3", item.a_price3.into()),
+        ("@AValue3", item.a_value3.into()),
+        ("@BUnit", item.b_unit.into()),
+        ("@BPrice1", item.b_price1.into()),
+        ("@BValue1", item.b_value1.into()),
+        ("@BPrice2", item.b_price2.into()),
+        ("@BValue2", item.b_value2.into()),
+        ("@BPrice3", item.b_price3.into()),
+        ("@BValue3", item.b_value3.into()),
+        ("@CUnit", item.c_unit.into()),
+        ("@CPrice1", item.c_price1.into()),
+        ("@CValue1", item.c_value1.into()),
+        ("@CPrice2", item.c_price2.into()),
+        ("@CValue2", item.c_value2.into()),
+        ("@CPrice3", item.c_price3.into()),
+        ("@Sort", item.sort.into()),
+        ("@CValue3", item.c_value3.into()),
+        ("@IsCheap", item.is_cheap.into()),
+        ("@LimitCount", item.limit_count.into()),
+        ("@StartDate", item.start_date.as_str().into()),
+        ("@EndDate", item.end_date.as_str().into()),
+        ("@setUpdate", if is_update { 0 } else { 1 }.into()),
+    ];
+    let result = app.db.call(PRODUCE_DB, "SP_Insert_Update_ShopItemList", &params).await.map_err(|e| format!("Saving Shop row: {e:#}"))?;
+    if result.ret() != Some(if is_update { 1 } else { 0 }) {
+        return Err("Stored procedure did not confirm the Shop row save.".into());
+    }
+
+    let show_list_exists = app
+        .db
+        .query(PRODUCE_DB, "SELECT `ShopId` FROM `ShopGoodsShowList` WHERE `ShopId` = ? LIMIT 1", vec![item.id.into()])
+        .await
+        .map_err(|e| format!("Checking ShopGoodsShowList: {e:#}"))?
+        .len()
+        > 0;
+    if item.show_in_shop {
+        let result = if show_list_exists {
+            app.db
+                .execute(PRODUCE_DB, "UPDATE `ShopGoodsShowList` SET `Type` = ? WHERE `ShopId` = ?", vec![item.show_type.into(), item.id.into()])
+                .await
+        } else {
+            app.db
+                .execute(PRODUCE_DB, "INSERT INTO `ShopGoodsShowList` (`Type`, `ShopId`) VALUES (?, ?)", vec![item.show_type.into(), item.id.into()])
+                .await
+        };
+        result.map_err(|e| format!("Updating ShopGoodsShowList: {e:#}"))?;
+    } else {
+        app.db
+            .execute(PRODUCE_DB, "DELETE FROM `ShopGoodsShowList` WHERE `ShopId` = ?", vec![item.id.into()])
+            .await
+            .map_err(|e| format!("Removing ShopGoodsShowList entry: {e:#}"))?;
+    }
+    Ok(())
+}
+
+pub async fn delete_shop_item(app: &App, id: i32) -> Result<bool, String> {
+    let affected = app
+        .db
+        .execute(
+            PRODUCE_DB,
+            "DELETE shop, listing FROM `Shop` AS shop LEFT JOIN `ShopGoodsShowList` AS listing ON listing.`ShopId` = shop.`ID` WHERE shop.`ID` = ?",
+            vec![id.into()],
+        )
+        .await
+        .map_err(|e| format!("Deleting shop item: {e:#}"))?;
+    Ok(affected > 0)
 }
 
 // ---------------------------------------------------------------- ServiceBussiness

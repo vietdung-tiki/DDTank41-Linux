@@ -2,6 +2,8 @@
 //! returns the text written before the page (WebForms' Response.Write) and fills the page's
 //! asp:Label texts.
 
+use std::collections::HashMap;
+
 use ddt_core::html::html_encode;
 use quick_xml::events::Event;
 use quick_xml::Reader;
@@ -242,6 +244,17 @@ fn category_name(app: &App, category_id: i32) -> String {
         .find(|(_, _, a)| get_attribute(a, "ID") == id)
         .map(|(_, _, a)| get_attribute(&a, "Name"))
         .unwrap_or_default()
+}
+
+pub(crate) fn category_names(app: &App) -> HashMap<i32, String> {
+    xml_elements(&app.root.join("Admin/data/LoadItemsCategory.xml"))
+        .into_iter()
+        .filter(|(name, depth, _)| name == "Item" && *depth == 1)
+        .filter_map(|(_, _, attrs)| {
+            let id = get_attribute(&attrs, "ID").parse::<i32>().ok()?;
+            Some((id, get_attribute(&attrs, "Name")))
+        })
+        .collect()
 }
 
 /// ItemPages.cs:217 Menu (Default.aspx.cs GetXML): a menu of the root element's children's

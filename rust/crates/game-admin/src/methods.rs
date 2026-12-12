@@ -2,6 +2,7 @@
 //! POSTs to mainRequest.ashx/<Method>). Each is called by name (ignoring case) with its arguments
 //! bound by parameter name; most return HTML fragments that the pages insert as they are.
 
+use chrono::NaiveDateTime;
 use ddt_core::html::html_encode;
 use ddt_core::player::PlayerInfo;
 use game_logic::data::item_template_info::ItemTemplateInfo;
@@ -77,6 +78,9 @@ const METHODS: &[(&str, &[(&str, Kind)])] = &[
     ("GetEdictums", &[]),
     ("SaveEdictum", &[("ID", Kind::Int), ("Title", Kind::Str), ("Text", Kind::Str), ("BeginDate", Kind::Str), ("EndDate", Kind::Str)]),
     ("DeleteEdictum", &[("ID", Kind::Int)]),
+    ("GetShopItems", &[]),
+    ("SaveShopItem", &[("Data", Kind::Str), ("IsUpdate", Kind::Bool)]),
+    ("DeleteShopItem", &[("ID", Kind::Int)]),
 ];
 
 /// How a call ended, as Program.cs:CallPageMethod answers it.
@@ -132,6 +136,9 @@ pub async fn call(app: &App, method: &str, body: &str) -> Outcome {
         "GetEdictums" => Ok(get_edictums(app).await),
         "SaveEdictum" => Ok(save_edictum(app, a.int(0), a.str(1), a.str(2), a.str(3), a.str(4)).await),
         "DeleteEdictum" => Ok(delete_edictum(app, a.int(0)).await),
+        "GetShopItems" => bussiness::get_shop_items(app).await,
+        "SaveShopItem" => Ok(save_shop_item(app, a.str(0), a.bool(1)).await),
+        "DeleteShopItem" => Ok(delete_shop_item(app, a.int(0)).await),
         other => unreachable!("page method {other} is listed but not dispatched"),
     };
     match result {
@@ -595,6 +602,140 @@ fn not_built_yet() -> String {
     "<script type=\"text/javascript\">tb_showMiniPanel();</script>".into()
 }
 
+fn shop_date(text: &str) -> Option<NaiveDateTime> {
+    ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S"]
+        .iter()
+        .find_map(|format| NaiveDateTime::parse_from_str(text, format).ok())
+}
+
+fn shop_item_from_json(data: Option<&str>) -> Result<bussiness::ShopItem, String> {
+    let value = crate::json::parse_object(data.ok_or_else(|| "Missing shop item data".to_string())?).map_err(|e| e.to_string())?;
+    let int = |key: &str| {
+        value
+            .get_ignore_case(key)
+            .and_then(Json::to_int)
+            .ok_or_else(|| format!("Invalid {key}"))
+    };
+    let number = |key: &str| {
+        value
+            .get_ignore_case(key)
+            .map(Json::token_string)
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| format!("Invalid {key}"))
+    };
+    let boolean = |key: &str| {
+        value
+            .get_ignore_case(key)
+            .and_then(Json::to_bool)
+            .ok_or_else(|| format!("Invalid {key}"))
+    };
+    let text = |key: &str| {
+        value
+            .get_ignore_case(key)
+            .and_then(|v| v.to_net_string().ok().flatten())
+            .ok_or_else(|| format!("Invalid {key}"))
+    };
+    let start_date = text("StartDate")?;
+    let end_date = text("EndDate")?;
+    let start = shop_date(&start_date).ok_or_else(|| "Invalid StartDate".to_string())?;
+    let end = shop_date(&end_date).ok_or_else(|| "Invalid EndDate".to_string())?;
+    let show_in_shop = match value.get_ignore_case("ShowInShop") {
+        Some(value) => value.to_bool().ok_or_else(|| "Invalid ShowInShop".to_string())?,
+        None => true,
+    };
+    let show_type = match value.get_ignore_case("ShowType") {
+        Some(value) => value.to_int().ok_or_else(|| "Invalid ShowType".to_string())?,
+        None => 1,
+    };
+    let item = bussiness::ShopItem {
+        id: int("ID")?,
+        shop_id: int("ShopID")?,
+        group_id: int("GroupID")?,
+        template_id: int("TemplateID")?,
+        buy_type: int("BuyType")?,
+        is_continue: boolean("IsContinue")?,
+        is_bind: int("IsBind")?,
+        is_vouch: int("IsVouch")?,
+        label: number("Label")?,
+        beat: number("Beat")?,
+        a_unit: int("AUnit")?,
+        a_price1: int("APrice1")?,
+        a_value1: int("AValue1")?,
+        a_price2: int("APrice2")?,
+        a_value2: int("AValue2")?,
+        a_price3: int("APrice3")?,
+        a_value3: int("AValue3")?,
+        b_unit: int("BUnit")?,
+        b_price1: int("BPrice1")?,
+        b_value1: int("BValue1")?,
+        b_price2: int("BPrice2")?,
+        b_value2: int("BValue2")?,
+        b_price3: int("BPrice3")?,
+        b_value3: int("BValue3")?,
+        c_unit: int("CUnit")?,
+        c_price1: int("CPrice1")?,
+        c_value1: int("CValue1")?,
+        c_price2: int("CPrice2")?,
+        c_value2: int("CValue2")?,
+        c_price3: int("CPrice3")?,
+        c_value3: int("CValue3")?,
+        is_cheap: boolean("IsCheap")?,
+        limit_count: int("LimitCount")?,
+        start_date,
+        end_date,
+        sort: int("Sort")?,
+        show_in_shop,
+        show_type,
+    };
+    if item.id <= 0
+        || item.template_id <= 0
+        || !(0..=1).contains(&item.is_bind)
+        || !(0..=1).contains(&item.is_vouch)
+        || item.limit_count < -1
+        || end < start
+    {
+        return Err("Kiểm tra lại ID, TemplateID, cờ Bind/Vouch, số lượng giới hạn và thời hạn.".into());
+    }
+    Ok(item)
+}
+
+async fn save_shop_item(app: &App, data: Option<&str>, is_update: bool) -> Json {
+    let item = match shop_item_from_json(data) {
+        Ok(item) => item,
+        Err(message) => return obj(vec![("Saved", false.into()), ("Message", message.into())]),
+    };
+    match bussiness::save_shop_item(app, &item, is_update).await {
+        Ok(()) => obj(vec![
+            ("Saved", true.into()),
+            ("Message", "Đã lưu vào database. Nạp lại shop hoặc khởi động lại game server để áp dụng.".into()),
+        ]),
+        Err(message) if message.starts_with("Không tìm thấy món shop") || message.starts_with("ID món shop đã tồn tại") => {
+            obj(vec![("Saved", false.into()), ("Message", message.into())])
+        }
+        Err(error) => {
+            tracing::error!("SaveShopItem {}: {error}", item.id);
+            obj(vec![("Saved", false.into()), ("Message", "Không lưu được món shop hoặc trạng thái bán.".into())])
+        }
+    }
+}
+
+async fn delete_shop_item(app: &App, id: i32) -> Json {
+    if id <= 0 {
+        return obj(vec![("Saved", false.into()), ("Message", "ID không hợp lệ.".into())]);
+    }
+    match bussiness::delete_shop_item(app, id).await {
+        Ok(deleted) => obj(vec![
+            ("Saved", deleted.into()),
+            ("Message", if deleted { "Đã xóa món shop." } else { "Không tìm thấy món shop." }.into()),
+        ]),
+        Err(error) => {
+            tracing::error!("DeleteShopItem {id}: {error}");
+            obj(vec![("Saved", false.into()), ("Message", "Không xóa được món shop.".into())])
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,5 +752,11 @@ mod tests {
             paginator(40, 4, 16, "loading_ItemIcon(1, newPage, false);"),
             "<script type=\"text/javascript\">$(function() {$('#show_smartpaginator').smartpaginator({ totalrecords: 40,length: 4, recordsperpage: 16, controlClass:'pager2', onchange: function (newPage) {loading_ItemIcon(1, newPage, false);}});});</script>"
         );
+    }
+
+    #[test]
+    fn shop_dates_accept_datetime_local_values() {
+        assert_eq!(shop_date("2026-12-11T23:55"), Some(NaiveDateTime::parse_from_str("2026-12-11T23:55:00", "%Y-%m-%dT%H:%M:%S").unwrap()));
+        assert!(shop_date("not-a-date").is_none());
     }
 }

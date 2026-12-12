@@ -194,6 +194,7 @@ const PAGES: &[(&str, &str)] = &[
     ("/Admin/serverConfig.aspx", "Admin/serverConfig.aspx"),
     ("/Admin/notice.aspx", "Admin/notice.aspx"),
     ("/Admin/users.aspx", "Admin/users.aspx"),
+    ("/Admin/shop.aspx", "Admin/shop.aspx"),
     ("/Admin/popup.aspx", "Admin/popup.aspx"),
     ("/Admin/popupInfo.aspx", "Admin/popupInfo.aspx"),
     ("/Admin/customItem.aspx", "Admin/customItem.aspx"),

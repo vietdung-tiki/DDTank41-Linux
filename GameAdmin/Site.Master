@@ -388,6 +388,7 @@
                         <asp:MenuItem NavigateUrl="~/Admin/serverConfig.aspx" Text="Cấu hình"/>
                         <asp:MenuItem NavigateUrl="~/Admin/users.aspx" Text="Users"/>
                         <asp:MenuItem NavigateUrl="~/Admin/notice.aspx" Text="Thông báo"/>
+                        <asp:MenuItem NavigateUrl="~/Admin/shop.aspx" Text="Shop"/>
                     </Items>
                 </asp:Menu>
             </div>
