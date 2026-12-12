@@ -43,6 +43,7 @@ package game.view.map
    import game.animations.AnimationLevel;
    import game.animations.AnimationSet;
    import game.animations.BaseSetCenterAnimation;
+   import game.animations.DragMapAnimation;
    import game.animations.IAnimate;
    import game.animations.NewHandAnimation;
    import game.animations.ShockingSetCenterAnimation;
@@ -80,6 +81,10 @@ package game.view.map
       private var _info:MapInfo;
       
       private var _animateSet:AnimationSet;
+
+      private var _autoCameraFollowEnabled:Boolean = true;
+
+      private var _initialCameraAnimation:IAnimate;
       
       private var _minX:Number;
       
@@ -132,7 +137,7 @@ package game.view.map
       private var expDic:Dictionary;
       
       private var _currentTopLiving:GameLiving;
-      
+
       private var _container:Sprite;
       
       private var _bigBox:MovieClipWrapper;
@@ -193,7 +198,8 @@ package game.view.map
             this._minScale = this._minScaleX;
          }
          this._actionManager = new ActionManager();
-         this.setCenter(this._info.ForegroundWidth / 2,this._info.ForegroundHeight / 2,false);
+         this._initialCameraAnimation = new BaseSetCenterAnimation(this._info.ForegroundWidth / 2,this._info.ForegroundHeight / 2,50,true,AnimationLevel.MIDDLE);
+         this._animateSet.addAnimation(this._initialCameraAnimation);
          addEventListener(MouseEvent.CLICK,this.__mouseClick);
          ChatManager.Instance.addEventListener(ChatEvent.SET_FACECONTIANER_LOCTION,this.__setFacecontainLoctionAction);
       }
@@ -381,14 +387,39 @@ package game.view.map
       {
          return this._scale;
       }
+
+      public function get autoCameraFollowEnabled() : Boolean
+      {
+         return this._autoCameraFollowEnabled;
+      }
+
+      public function set autoCameraFollowEnabled(param1:Boolean) : void
+      {
+         if(this._autoCameraFollowEnabled == param1)
+         {
+            return;
+         }
+         this._autoCameraFollowEnabled = param1;
+         if(!param1 && this._animateSet && this._animateSet.current && this._animateSet.current != this._initialCameraAnimation && !(this._animateSet.current is DragMapAnimation))
+         {
+            this._animateSet.clear();
+         }
+      }
       
       public function setCenter(param1:Number, param2:Number, param3:Boolean) : void
       {
-         this._animateSet.addAnimation(new BaseSetCenterAnimation(param1,param2,50,!param3,AnimationLevel.MIDDLE));
+         if(this.autoCameraFollowEnabled)
+         {
+            this._animateSet.addAnimation(new BaseSetCenterAnimation(param1,param2,50,!param3,AnimationLevel.MIDDLE));
+         }
       }
       
       public function scenarioSetCenter(param1:Number, param2:Number, param3:int) : void
       {
+         if(!this.autoCameraFollowEnabled)
+         {
+            return;
+         }
          switch(param3)
          {
             case 3:
@@ -404,7 +435,7 @@ package game.view.map
       
       public function livingSetCenter(param1:Number, param2:Number, param3:Boolean, param4:int = 2, param5:Object = null) : void
       {
-         if(this._animateSet)
+         if(this.autoCameraFollowEnabled && this._animateSet)
          {
             this._animateSet.addAnimation(new BaseSetCenterAnimation(param1,param2,25,!param3,param4,0,param5));
          }
@@ -412,6 +443,10 @@ package game.view.map
       
       public function setSelfCenter(param1:Boolean, param2:int = 2, param3:Object = null) : void
       {
+         if(!this.autoCameraFollowEnabled)
+         {
+            return;
+         }
          var _loc4_:Living = this._game.livings[this._game.selfGamePlayer.LivingID];
          if(_loc4_ == null)
          {

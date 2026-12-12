@@ -62,8 +62,12 @@ package game.animations
          return this._current;
       }
       
-      public function addAnimation(param1:IAnimate) : void
+      public function addAnimation(param1:IAnimate, param2:Boolean = false) : void
       {
+         if(!this._map.autoCameraFollowEnabled && !param2)
+         {
+            return;
+         }
          if(this._current)
          {
             if(this._current.level <= param1.level && this._current.canReplace(param1))

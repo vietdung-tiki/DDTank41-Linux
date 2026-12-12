@@ -187,7 +187,7 @@ package game.view.smallMap
          var _loc6_:* = this._map.animateSet;
          this._panX = Math.max(_loc6_.minX,Math.min(0,this._panX + param1));
          this._panY = Math.max(_loc6_.minY,Math.min(0,this._panY + param2));
-         this._map.animateSet.addAnimation(new DragMapAnimation(_loc6_.stageWidth / 2 - this._panX,_loc6_.stageHeight / 2 - this._panY,true));
+         this._map.animateSet.addAnimation(new DragMapAnimation(_loc6_.stageWidth / 2 - this._panX,_loc6_.stageHeight / 2 - this._panY,true),true);
          return true;
       }
       
@@ -535,7 +535,7 @@ package game.view.smallMap
          {
             _loc2_ = (this._screen.x + this._screen.width / 2) / this._drawMatrix.a;
             _loc3_ = (this._screen.y + this._screen.height / 2) / this._drawMatrix.d;
-            this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true));
+            this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true),true);
             if(this._split)
             {
                this._split.x = this._screen.x;
@@ -812,7 +812,7 @@ package game.view.smallMap
       {
          if(!this._locked && this._allowDrag)
          {
-            this._map.animateSet.addAnimation(new DragMapAnimation(param1.localX / this._drawMatrix.a,param1.localY / this._drawMatrix.d));
+            this._map.animateSet.addAnimation(new DragMapAnimation(param1.localX / this._drawMatrix.a,param1.localY / this._drawMatrix.d),true);
          }
       }
       
@@ -825,7 +825,7 @@ package game.view.smallMap
             this._split.x = this._screen.x;
             this._split.y = this._screen.y;
          }
-         this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true));
+         this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true),true);
       }
       
       public function moveToPlayer() : void
@@ -833,7 +833,7 @@ package game.view.smallMap
          var _loc1_:LocalPlayer = GameManager.Instance.Current.selfGamePlayer;
          var _loc2_:Number = _loc1_.pos.x;
          var _loc3_:Number = (this._screen.y + this._screen.height / 2) / this._drawMatrix.d;
-         this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true));
+         this._map.animateSet.addAnimation(new DragMapAnimation(_loc2_,_loc3_,true),true);
       }
       
       public function get titleBar() : SmallMapTitleBar

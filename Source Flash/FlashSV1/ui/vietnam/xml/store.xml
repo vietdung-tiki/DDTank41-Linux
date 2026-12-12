@@ -151,8 +151,8 @@
 <component classname="com.pickgliss.ui.text.FilterFrameText" stylename="store.consortiaSmithLevelTxt" textFormatStyle="consortia.consortiaInfo_text" filterString="consortia.consortiaInfo_filter" autoSize="none" width="47" height="24" x="35" y="5"/>
 
 <component classname="com.pickgliss.ui.controls.BaseButton" stylename="store.StrengthBtn" backStyle="asset.store.StrengthBtn" useLogID="98" filterString="null,lightFilter,lightFilter,grayFilter" x="72"  y="322"/>
-<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.StrengthAutoSetBtn" parentStyle="core.simplebt" backStyle="core.bg6906" width="74" height="29" x="218" y="29"/>
-<component classname="com.pickgliss.ui.controls.SelectedCheckButton" stylename="store.StrengthContinuousBtn" parentStyle="core.simpleSelectBtn" width="88" height="24" fieldX="18" fieldY="1" displacement="false" x="211" y="2"/>
+<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.StrengthAutoSetBtn" parentStyle="core.simplebt" backStyle="core.simplebtbg" width="66" height="46" x="201" y="-8" backgoundInnerRectString="22,22,15,15,-1"/>
+<component classname="com.pickgliss.ui.controls.SelectedCheckButton" stylename="store.StrengthContinuousBtn" parentStyle="core.simpleSelectBtn" width="88" height="24" fieldX="17" fieldY="-2" displacement="false" x="275" y="8" textStyle="store.AutoOpenLabel"/>
 <component classname="com.pickgliss.ui.image.MovieImage" stylename="store.StrengthButtonShine" resourceLink="asset.store.ButtonShine" x="62" y="315"/>
 
 <component classname="com.pickgliss.ui.image.MovieImage" stylename="store.ArrowHeadMC" resourceLink="asset.store.ArrowHeadMC" x="158" y="338"/>
@@ -225,6 +225,7 @@ textFormatStyle="filter.store.MoneyFilter" filterString="store.transfer.CheckFie
 	parentStyle="core.simpleSelectBtn" unSelectedStyle="asset.setting.checkBtn" selectedStyle="asset.setting.selectedCheckBtn" 
 	filterString="null,lightFilter,null,grayFilter" 
 	displacement="true" backStyle="asset.store.SellLeftAutoSplitTxt" textStyle="store.AutoOpenLabel" x="292" y="237"/>
+<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.FusionEvenSplitButton" parentStyle="core.simplebt" x="201" y="207" width="88" height="24"/>
 
 <!--熔炼预览-->
 <component classname="com.pickgliss.ui.image.Image" stylename="store.PreviewSuccessRates" resourceLink="asset.store.FusionSuccessRates" x="74" y="31"/>
