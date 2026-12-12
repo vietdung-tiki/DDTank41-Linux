@@ -3,6 +3,7 @@ using SqlDataProvider.Data;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using Microsoft.Data.SqlClient;
 
 namespace Bussiness
@@ -1288,11 +1289,11 @@ namespace Bussiness
 					info.GroupID = int.Parse(reader["GroupID"].ToString());
 					info.TemplateID = int.Parse(reader["TemplateID"].ToString());
 					info.BuyType = int.Parse(reader["BuyType"].ToString());
-					info.Sort = 0;
+					info.Sort = int.Parse(reader["Sort"].ToString());
 					//info.IsVouch = int.Parse(reader["IsVouch"].ToString());
 					info.IsVouch = (reader["IsVouch"] == null) ? 0 : int.Parse(reader["IsVouch"].ToString());
-					info.Label = int.Parse(reader["Label"].ToString());
-					info.Beat = decimal.Parse(reader["Beat"].ToString());
+					info.Label = Convert.ToSingle(reader["Label"], CultureInfo.InvariantCulture);
+					info.Beat = Convert.ToDecimal(reader["Beat"], CultureInfo.InvariantCulture);
 
 					info.AUnit = int.Parse(reader["AUnit"].ToString());
 					info.APrice1 = int.Parse(reader["APrice1"].ToString());
@@ -1338,6 +1339,80 @@ namespace Bussiness
 					reader.Close();
 			}
 			return infos.ToArray();
+		}
+
+		public bool SaveShopItem(ShopItemInfo item, bool isUpdate)
+		{
+			SqlParameter[] parameters =
+			{
+				new SqlParameter("@ID", item.ID),
+				new SqlParameter("@ShopID", item.ShopID),
+				new SqlParameter("@GroupID", item.GroupID),
+				new SqlParameter("@TemplateID", item.TemplateID),
+				new SqlParameter("@BuyType", item.BuyType),
+				new SqlParameter("@IsContinue", item.IsContinue),
+				new SqlParameter("@IsBind", item.IsBind),
+				new SqlParameter("@IsVouch", item.IsVouch),
+				new SqlParameter("@Label", item.Label),
+				new SqlParameter("@Beat", item.Beat),
+				new SqlParameter("@AUnit", item.AUnit),
+				new SqlParameter("@APrice1", item.APrice1),
+				new SqlParameter("@AValue1", item.AValue1),
+				new SqlParameter("@APrice2", item.APrice2),
+				new SqlParameter("@AValue2", item.AValue2),
+				new SqlParameter("@APrice3", item.APrice3),
+				new SqlParameter("@AValue3", item.AValue3),
+				new SqlParameter("@BUnit", item.BUnit),
+				new SqlParameter("@BPrice1", item.BPrice1),
+				new SqlParameter("@BValue1", item.BValue1),
+				new SqlParameter("@BPrice2", item.BPrice2),
+				new SqlParameter("@BValue2", item.BValue2),
+				new SqlParameter("@BPrice3", item.BPrice3),
+				new SqlParameter("@BValue3", item.BValue3),
+				new SqlParameter("@CUnit", item.CUnit),
+				new SqlParameter("@CPrice1", item.CPrice1),
+				new SqlParameter("@CValue1", item.CValue1),
+				new SqlParameter("@CPrice2", item.CPrice2),
+				new SqlParameter("@CValue2", item.CValue2),
+				new SqlParameter("@CPrice3", item.CPrice3),
+				new SqlParameter("@Sort", item.Sort),
+				new SqlParameter("@CValue3", item.CValue3),
+				new SqlParameter("@IsCheap", item.IsCheap),
+				new SqlParameter("@LimitCount", item.LimitCount),
+				new SqlParameter("@StartDate", item.StartDate),
+				new SqlParameter("@EndDate", item.EndDate),
+				new SqlParameter("@setUpdate", isUpdate ? 0 : 1),
+				new SqlParameter("@ReturnValue", SqlDbType.Int) { Direction = ParameterDirection.ReturnValue }
+			};
+			return db.RunProcedure("SP_Insert_Update_ShopItemList", parameters)
+				&& Convert.ToInt32(parameters[parameters.Length - 1].Value, CultureInfo.InvariantCulture) == (isUpdate ? 1 : 0);
+		}
+
+		public bool SaveShopGoodsShowList(int shopId, int type, bool exists)
+		{
+			string sql = exists
+				? "UPDATE `ShopGoodsShowList` SET `Type` = @Type WHERE `ShopId` = @ShopId"
+				: "INSERT INTO `ShopGoodsShowList` (`Type`, `ShopId`) VALUES (@Type, @ShopId)";
+			return db.ExecuteSql(sql, new[]
+			{
+				new SqlParameter("@Type", type),
+				new SqlParameter("@ShopId", shopId)
+			}, out _);
+		}
+
+		public bool DeleteShopGoodsShowList(int shopId)
+		{
+			return db.ExecuteSql("DELETE FROM `ShopGoodsShowList` WHERE `ShopId` = @ShopId",
+				new[] { new SqlParameter("@ShopId", shopId) }, out _);
+		}
+
+		public bool DeleteShopItem(int id)
+		{
+			bool executed = db.ExecuteSql(
+				"DELETE shop, listing FROM `Shop` AS shop LEFT JOIN `ShopGoodsShowList` AS listing ON listing.`ShopId` = shop.`ID` WHERE shop.`ID` = @ID",
+				new[] { new SqlParameter("@ID", id) },
+				out int affectedRows);
+			return executed && affectedRows > 0;
 		}
 
 		public MissionInfo[] GetAllMissionInfo()

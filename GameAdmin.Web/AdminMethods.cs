@@ -6,12 +6,16 @@ using System.Linq;
 using System.Text;
 using System.Net;
 using System.Reflection;
+using System.Web;
+using System.Xml;
 using Bussiness;
 using Bussiness.CenterService;
 using Bussiness.Managers;
 using Bussiness.Protocol;
 using Game.Base.Config;
 using log4net;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SqlDataProvider.Data;
 
 namespace GameAdmin.Web
@@ -28,6 +32,9 @@ namespace GameAdmin.Web
     /// </summary>
     public static class AdminMethods
     {
+        /// <summary>The admin site folder (Admin.Root), set by Program at start.</summary>
+        public static string Root = ".";
+
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
         private static int Setting(string key, int fallback)
@@ -44,6 +51,151 @@ namespace GameAdmin.Web
         public static string SelectFunc(int request, int requestID)
         {
             return request >= 1 && request <= 3 ? NotBuiltYet() : "";
+        }
+
+        public static object GetShopItems()
+        {
+            using ProduceBussiness business = new ProduceBussiness();
+            ShopItemInfo[] items = business.GetALllShop();
+            Dictionary<int, ItemTemplateInfo> templates = business.GetAllGoods()
+                .GroupBy(item => item.TemplateID)
+                .ToDictionary(group => group.Key, group => group.First());
+            Dictionary<int, string> categories = LoadShopCategories();
+            Dictionary<int, ShopGoodsShowListInfo> listings = business.GetAllShopGoodsShowList()
+                .GroupBy(info => info.ShopId)
+                .ToDictionary(group => group.Key, group => group.First());
+            return items.Select(item =>
+            {
+                listings.TryGetValue(item.ID, out ShopGoodsShowListInfo listing);
+                templates.TryGetValue(item.TemplateID, out ItemTemplateInfo template);
+                return ShopItemRow(item, listing, template, categories);
+            }).ToArray();
+        }
+
+        private static Dictionary<int, string> LoadShopCategories()
+        {
+            XmlDocument document = new XmlDocument();
+            document.Load(System.IO.Path.Combine(Root, "Admin/data/LoadItemsCategory.xml"));
+            return document.SelectNodes("/Result/Item")
+                .OfType<XmlElement>()
+                .Where(node => int.TryParse(node.GetAttribute("ID"), NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                .ToDictionary(
+                    node => int.Parse(node.GetAttribute("ID"), CultureInfo.InvariantCulture),
+                    node => node.GetAttribute("Name"));
+        }
+
+        private static object ShopItemRow(ShopItemInfo item, ShopGoodsShowListInfo listing, ItemTemplateInfo template, Dictionary<int, string> categories)
+        {
+            categories.TryGetValue(template?.CategoryID ?? 0, out string categoryName);
+            return new
+            {
+                item.ID,
+                item.ShopID,
+                item.GroupID,
+                item.TemplateID,
+                ItemName = template?.Name ?? "",
+                CategoryID = template?.CategoryID ?? 0,
+                CategoryName = categoryName ?? "",
+                IconUrl = ItemHtml.IconUrl(template).ToLowerInvariant(),
+                item.BuyType,
+                item.IsContinue,
+                item.IsBind,
+                item.IsVouch,
+                item.Label,
+                item.Beat,
+                item.AUnit,
+                item.APrice1,
+                item.AValue1,
+                item.APrice2,
+                item.AValue2,
+                item.APrice3,
+                item.AValue3,
+                item.BUnit,
+                item.BPrice1,
+                item.BValue1,
+                item.BPrice2,
+                item.BValue2,
+                item.BPrice3,
+                item.BValue3,
+                item.CUnit,
+                item.CPrice1,
+                item.CValue1,
+                item.CPrice2,
+                item.CValue2,
+                item.CPrice3,
+                item.CValue3,
+                item.IsCheap,
+                item.LimitCount,
+                StartDate = item.StartDate.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture),
+                EndDate = item.EndDate.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture),
+                item.Sort,
+                ShowInShop = listing != null,
+                ShowType = listing?.Type ?? 1
+            };
+        }
+
+        public static object SaveShopItem(string Data, bool IsUpdate)
+        {
+            ShopItemInfo item;
+            int showType;
+            bool showInShop;
+            try
+            {
+                JObject data = JObject.Parse(Data ?? "");
+                item = data.ToObject<ShopItemInfo>();
+                showType = data.Value<int?>("ShowType") ?? 1;
+                showInShop = data.Value<bool?>("ShowInShop") ?? true;
+            }
+            catch (Exception e) when (e is JsonException || e is FormatException || e is ArgumentException || e is OverflowException)
+            {
+                return new { Saved = false, Message = "Dữ liệu shop không hợp lệ." };
+            }
+            if (item == null || item.ID <= 0 || item.TemplateID <= 0
+                || item.IsBind < 0 || item.IsBind > 1 || item.IsVouch < 0 || item.IsVouch > 1
+                || item.StartDate == DateTime.MinValue || item.EndDate == DateTime.MinValue || item.EndDate < item.StartDate
+                || item.LimitCount < -1 || float.IsNaN(item.Label) || float.IsInfinity(item.Label))
+            {
+                return new { Saved = false, Message = "Kiểm tra lại ID, TemplateID, cờ Bind/Vouch, số lượng giới hạn và thời hạn." };
+            }
+
+            using ProduceBussiness business = new ProduceBussiness();
+            bool exists = business.GetALllShop().Any(current => current.ID == item.ID);
+            if (IsUpdate != exists)
+            {
+                return new { Saved = false, Message = IsUpdate ? "Không tìm thấy món shop cần sửa." : "ID món shop đã tồn tại." };
+            }
+            if (!business.SaveShopItem(item, IsUpdate))
+            {
+                return new { Saved = false, Message = "Không lưu được thông tin món shop." };
+            }
+
+            bool listed = business.GetAllShopGoodsShowList().Any(current => current.ShopId == item.ID);
+            bool listingSaved = showInShop
+                ? business.SaveShopGoodsShowList(item.ID, showType, listed)
+                : business.DeleteShopGoodsShowList(item.ID);
+            if (!listingSaved)
+            {
+                log.ErrorFormat("Shop item {0} saved, but its ShopGoodsShowList entry was not updated", item.ID);
+                return new { Saved = false, Message = "Đã lưu món hàng nhưng không cập nhật được trạng thái bán trong shop." };
+            }
+
+            log.InfoFormat("Shop item {0} {1}", item.ID, IsUpdate ? "updated" : "added");
+            return new { Saved = true, Message = "Đã lưu vào database. Nạp lại shop hoặc khởi động lại game server để áp dụng." };
+        }
+
+        public static object DeleteShopItem(int ID)
+        {
+            if (ID <= 0)
+            {
+                return new { Saved = false, Message = "ID không hợp lệ." };
+            }
+            using ProduceBussiness business = new ProduceBussiness();
+            bool deleted = business.DeleteShopItem(ID);
+            if (deleted)
+            {
+                log.InfoFormat("Shop item {0} deleted", ID);
+            }
+            return new { Saved = deleted, Message = deleted ? "Đã xóa món shop." : "Không xóa được món shop." };
         }
 
         public static string Search_Item(int GoodsID)

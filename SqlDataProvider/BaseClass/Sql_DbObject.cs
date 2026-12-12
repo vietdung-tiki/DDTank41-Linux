@@ -267,6 +267,31 @@ namespace SqlDataProvider.BaseClass
 
         public bool RunProcedure(string ProcedureName) => RunProcedure(ProcedureName, null);
 
+        public bool ExecuteSql(string commandText, SqlParameter[] parameters, out int affectedRows)
+        {
+            affectedRows = 0;
+            using MySqlConnection conn = Open();
+            if (conn == null)
+            {
+                return false;
+            }
+            try
+            {
+                using MySqlCommand cmd = new MySqlCommand(commandText, conn);
+                foreach (SqlParameter parameter in parameters ?? Array.Empty<SqlParameter>())
+                {
+                    cmd.Parameters.Add(new MySqlParameter(parameter.ParameterName, ToDb(parameter.Value)));
+                }
+                affectedRows = cmd.ExecuteNonQuery();
+                return true;
+            }
+            catch (MySqlException ex)
+            {
+                LogError("SQL", ex);
+                return false;
+            }
+        }
+
         public void BeginRunProcedure(string ProcedureName, SqlParameter[] SqlParameters)
         {
             RunProcedure(ProcedureName, SqlParameters);
