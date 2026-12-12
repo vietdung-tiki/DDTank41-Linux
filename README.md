@@ -174,20 +174,56 @@ These rules come from real breakages (12/2026: a client built from the wrong che
 trainer buttons and the "Chia đều" button from the live server; layout edits were made where the game never
 reads them). Follow them in order.
 
-### 1. Branches: features on `main`, the Rust port on `rust-rewrite`
+### 1. Branches and what runs where
 
-- **All game features and fixes go on `main`**: the Flash client (`Source Flash`), the C# server, SQL, the
-  `deploy/` scripts and this README. Check `git branch --show-current` before you start.
-- **`rust-rewrite` is only for porting the server to Rust** (`rust/`, `docs/rust/`). It gets the features of
-  `main` with `git merge main`, never the other way round. A C# change on `main` that the Rust server must copy
-  gets a "Rust port note:" paragraph in its commit message.
-- DND runs Rust services, so its full image is built from `rust-rewrite` after `git merge main` (step 5).
-  A client-only deploy can be built on `main`.
-- The working folder is normally on `main`. Switch it to `rust-rewrite` only for Rust port work (commit or
-  stash first, `git switch rust-rewrite`, then `git merge main`), and back to `main` afterwards.
+**What runs on DND** (one container `ddtank-game-1`, services started by `deploy/docker/start.sh`):
+
+| Service | Runs | Code | Switch |
+|---|---|---|---|
+| Tank.Web (site, login, `/flash`, `/request/*.ashx`) | **Rust** | `rust/crates/tank-web` | `DDTANK_WEB_IMPL=rust` |
+| Center.Service | **Rust** | `rust/crates/center` | `DDTANK_CENTER_IMPL=rust` |
+| Fighting.Service (PvP battles) | **Rust** | `rust/crates/fighting` | `DDTANK_FIGHT_IMPL=rust` |
+| GameAdmin.Web (admin site) | **Rust** | `rust/crates/game-admin` | `DDTANK_ADMIN_IMPL=rust` |
+| Road.Service = Game.Server (players, bag, shop, rooms, **dungeons/PvE**, guilds…) | **C#** | `Game.Server`, `Game.Logic`, `Bussiness`, `SqlDataProvider` | being ported in `rust/crates/game-server` (not used on DND yet) |
+| Flash client | Flash | `Source Flash` (see steps 2-3) | |
+| Database | MariaDB 11.4 | `Database/mariadb` | container `ddtank-mariadb-1` |
+
+The switches are set on DND in `~/ddtank/deploy/docker/docker-compose.rust.yml` (not in git). Without it every
+service runs the C# version.
+
+**Branches:**
+
+- `main`: the C# server, the Flash client, SQL, `deploy/` scripts and this README. It has no Rust code, and its
+  Dockerfile builds only the C# services.
+- `rust-rewrite`: everything on `main` plus the Rust port (`rust/`, `docs/rust/`); its Dockerfile also builds
+  the Rust services. **DND images are built from `rust-rewrite`.**
+- The working folder stays on `rust-rewrite`. A feature or fix (client, C#, SQL, scripts) is committed on
+  `main` and merged in:
+
+  ```bash
+  git switch main        # commit the change here
+  git switch rust-rewrite && git merge main
+  ```
+
+  (or commit on `rust-rewrite` only when the change is Rust code). On a conflict in
+  `Game.Logic/Cmd/BotCommand.cs` keep the `rust-rewrite` side (`Det.NewRandom()`). A C# change that the Rust
+  port must copy gets a "Rust port note:" paragraph in its commit message.
+
+**Fixing the server, by service:**
+
+- Road / Game.Server (C#): fix the C# on `main`, merge into `rust-rewrite`, build the full image there and
+  deploy it (step 5, "Server change"). If the Rust `game-server` crate has the same code, fix it too.
+- Web, Center, Fighting, Admin (Rust on DND): fix the Rust code on `rust-rewrite` (the C# version on `main` only
+  matters for installs without the Rust override; fix it too when it is the same bug). Build the full image
+  from `rust-rewrite` and deploy it.
+- SQL procedures (`Database/mariadb/*.routines.sql`): commit on `main`, merge, and run the changed procedure on
+  the DND database (take a backup first). They are not applied by a redeploy.
+
+**Before every build:**
+
 - `2.png` contains exactly the classes listed in `CLASSES` (in `deploy/patch-client.sh`), compiled from
   `Source Flash/src` *of the folder you build in*. A change that is not in that folder is removed from the game
-  when you deploy. Run `git status` and `git log -3` before every build and know what is in it.
+  when you deploy. Run `git status` and `git log -3` and know what is in the build.
 - Commit when the work is done (ask the owner first). Do not leave half-finished edits, and never hand-edit
   `2.png`, `1.png`, `DDT_Loading.swf` or `xml.png`: they are build outputs.
 
@@ -278,8 +314,8 @@ Files copied this way are lost when the container is recreated. They come back o
 committed here and built into the next image, which is one more reason to commit.
 
 **Server change** (C#, Rust, SQL, scripts): build the full image on the Mac (needs about 10 GB free on the Mac
-disk) and load it on DND. Build it in the `rust-rewrite` folder after `git merge main`. The image also contains
-that folder's whole `Source Flash/FlashSV1`, so steps 1-3 apply.
+disk) and load it on DND. Build it on `rust-rewrite` after `git merge main` (the Dockerfile on `main` has no Rust
+services). The image also contains the whole `Source Flash/FlashSV1` of the folder, so steps 1-3 apply.
 
 ```bash
 TAG=amd64-rs-$(date +%Y%m%d-%H%M)
@@ -290,6 +326,9 @@ ssh -o ClearAllForwardings=yes dnd "cd ~/ddtank/deploy/docker &&
   sudo docker tag ddtank-game:$TAG ddtank-game:amd64-rs &&
   sudo docker compose -f docker-compose.yml -f docker-compose.lowmem.yml -f docker-compose.rust.yml up -d --no-deps game"
 ```
+
+DND's `docker-compose.lowmem.yml` mounts `~/ddtank/deploy/docker/start.sh` over the one in the image, so a change
+to `deploy/docker/start.sh` also has to be copied to that file on DND (keep its `DDTANK_*_IMPL` lines).
 
 Rollback: tag `amd64-rs-prev` back to `amd64-rs` and run the same `up -d --no-deps game`. Take a database
 backup first when the change touches the database (`export-db.sh` in the compose folder).
