@@ -1071,7 +1071,7 @@ package bagAndInfo.info
                _loc4_ = "</B></FONT></P></TEXTFORMAT>";
                break;
             case 2:
-               _loc3_ = "<TEXTFORMAT LEADING=\'-1\'><P ALIGN=\'CENTER\'><FONT FACE=\'Tahoma\' SIZE=\'14\' COLOR=\'#fff000\' LETTERSPACING=\'0\' KERNING=\'1\'><B>";
+               _loc3_ = "<TEXTFORMAT LEADING=\'-1\'><P ALIGN=\'CENTER\'><FONT FACE=\'Tahoma\' SIZE=\'14\' COLOR=\'#ff0000\' LETTERSPACING=\'0\' KERNING=\'1\'><B>";
                _loc4_ = "</B></FONT></P></TEXTFORMAT>";
          }
          return _loc3_ + param1 + _loc4_;

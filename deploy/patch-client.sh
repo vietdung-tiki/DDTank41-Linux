@@ -88,6 +88,9 @@ CLASSES=(
   ddt.manager.GameInSocketOut
   room.view.roomView.MatchRoomView
   room.view.roomView.DungeonRoomView
+  store.view.strength.StoreIIStrengthBG
+  quest.QuestRewardCell
+  bagAndInfo.info.PlayerInfoView
   ddt.view.character.GameCharacter
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell

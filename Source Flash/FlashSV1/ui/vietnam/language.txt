@@ -1190,6 +1190,8 @@ store.view.shortcutBuy.shouldPay:bạn tổng cộng cần trả:
 store.view.strength.unpare:đá và trang bị không hợp 
 store.view.strength.typeUnpare:loại đá không giống 
 store.view.strength.noneSymble:bạn chưa để bùa ma thuật,tiếp tục không？
+store.StrengthAutoSet:Đặt
+store.StrengthContinuous:Liên tục
 store.view.strength.FiveLevelTip:Trang bị đạt cấp 5,sau đó nếu cường hóa thất bại sẽ bị\n giảm cấp!Sử dụng bùa ma thuật có thể tránh bị giảm cấp.
 store.view.transfer.info:vật phẩm đã đầy hoặc không cùng loại!
 store.openHole.NOstone:Trong túi của bạn chưa có mũi khoan mở lỗ khảm cao cấp hoặc sơ cấp

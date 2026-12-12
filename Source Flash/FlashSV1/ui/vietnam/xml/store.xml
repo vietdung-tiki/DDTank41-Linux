@@ -151,6 +151,8 @@
 <component classname="com.pickgliss.ui.text.FilterFrameText" stylename="store.consortiaSmithLevelTxt" textFormatStyle="consortia.consortiaInfo_text" filterString="consortia.consortiaInfo_filter" autoSize="none" width="47" height="24" x="35" y="5"/>
 
 <component classname="com.pickgliss.ui.controls.BaseButton" stylename="store.StrengthBtn" backStyle="asset.store.StrengthBtn" useLogID="98" filterString="null,lightFilter,lightFilter,grayFilter" x="72"  y="322"/>
+<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.StrengthAutoSetBtn" parentStyle="core.simplebt" backStyle="core.bg6906" width="74" height="29" x="218" y="29"/>
+<component classname="com.pickgliss.ui.controls.SelectedCheckButton" stylename="store.StrengthContinuousBtn" parentStyle="core.simpleSelectBtn" width="88" height="24" fieldX="18" fieldY="1" displacement="false" x="211" y="2"/>
 <component classname="com.pickgliss.ui.image.MovieImage" stylename="store.StrengthButtonShine" resourceLink="asset.store.ButtonShine" x="62" y="315"/>
 
 <component classname="com.pickgliss.ui.image.MovieImage" stylename="store.ArrowHeadMC" resourceLink="asset.store.ArrowHeadMC" x="158" y="338"/>

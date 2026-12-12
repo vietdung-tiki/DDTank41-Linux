@@ -2,6 +2,7 @@ package store.view.strength
 {
    import bagAndInfo.cell.BagCell;
    import bagAndInfo.cell.DragEffect;
+   import baglocked.BaglockedManager;
    import com.pickgliss.events.FrameEvent;
    import com.pickgliss.loader.BaseLoader;
    import com.pickgliss.loader.LoaderEvent;
@@ -10,6 +11,8 @@ package store.view.strength
    import com.pickgliss.ui.ComponentFactory;
    import com.pickgliss.ui.LayerManager;
    import com.pickgliss.ui.controls.BaseButton;
+   import com.pickgliss.ui.controls.SelectedCheckButton;
+   import com.pickgliss.ui.controls.TextButton;
    import com.pickgliss.ui.controls.alert.BaseAlerFrame;
    import com.pickgliss.ui.image.MovieImage;
    import com.pickgliss.ui.image.MutipleImage;
@@ -22,6 +25,8 @@ package store.view.strength
    import ddt.data.StoneType;
    import ddt.data.goods.InventoryItemInfo;
    import ddt.data.goods.ItemTemplateInfo;
+   import ddt.events.BagEvent;
+   import ddt.events.CrazyTankSocketEvent;
    import ddt.manager.DragManager;
    import ddt.manager.LanguageMgr;
    import ddt.manager.MessageTipManager;
@@ -36,8 +41,10 @@ package store.view.strength
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.events.TimerEvent;
    import flash.geom.Point;
    import flash.utils.Dictionary;
+   import flash.utils.Timer;
    import flash.utils.getTimer;
    import store.HelpFrame;
    import store.IStoreViewBG;
@@ -71,6 +78,10 @@ package store.view.strength
       private var _rateList4:Dictionary;
       
       private var _strength_btn:BaseButton;
+
+      private var _autoSet_btn:TextButton;
+
+      private var _continuous_btn:SelectedCheckButton;
       
       private var _strengHelp:BaseButton;
       
@@ -101,11 +112,26 @@ package store.view.strength
       private var _showSuccessRate:ShowSuccessRate;
       
       private var rateItems:Array;
+
+      private var _continuousTimer:Timer;
+
+      private var _autoPendingSlots:Array;
+
+      private var _autoWaitingForMoves:Boolean = false;
+
+      private var _strengthInFlight:Boolean = false;
+
+      private var _autoAwaitingConfirmation:Boolean = false;
+
+      private var _continuousBindConfirmed:Boolean = false;
+
+      private var _continuousSpellConfirmed:Boolean = false;
       
       public function StoreIIStrengthBG()
       {
          this.rateItems = [0.75,3,12,48,240,768];
          super();
+         this._autoPendingSlots = [];
          this.init();
          this.initEvent();
       }
@@ -122,6 +148,13 @@ package store.view.strength
          addChild(this._bg);
          this._strength_btn = ComponentFactory.Instance.creatComponentByStylename("store.StrengthBtn");
          addChild(this._strength_btn);
+         this._autoSet_btn = ComponentFactory.Instance.creatComponentByStylename("store.StrengthAutoSetBtn");
+         this._autoSet_btn.text = LanguageMgr.GetTranslation("store.StrengthAutoSet");
+         addChild(this._autoSet_btn);
+         this._continuous_btn = ComponentFactory.Instance.creatComponentByStylename("store.StrengthContinuousBtn");
+         this._continuous_btn.text = LanguageMgr.GetTranslation("store.StrengthContinuous");
+         this._continuous_btn.selected = false;
+         addChild(this._continuous_btn);
          this._strthShine = ComponentFactory.Instance.creatComponentByStylename("store.StrengthButtonShine");
          this._strthShine.mouseEnabled = false;
          this._strthShine.mouseChildren = false;
@@ -207,15 +240,24 @@ package store.view.strength
       private function initEvent() : void
       {
          this._strength_btn.addEventListener(MouseEvent.CLICK,this.__strengthClick);
+         this._autoSet_btn.addEventListener(MouseEvent.CLICK,this.__autoSetClick);
+         this._continuous_btn.addEventListener(MouseEvent.CLICK,this.__continuousClick);
          this._strengHelp.addEventListener(MouseEvent.CLICK,this.__openHelp);
          ConsortiaRateManager.instance.addEventListener(ConsortiaRateManager.CHANGE_CONSORTIA,this._consortiaLoadComplete);
+         PlayerManager.Instance.Self.StoreBag.addEventListener(BagEvent.UPDATE,this.__storeBagUpdate);
+         SocketManager.Instance.addEventListener(CrazyTankSocketEvent.ITEM_STRENGTH,this.__strengthResult);
       }
       
       private function removeEvents() : void
       {
          this._strength_btn.removeEventListener(MouseEvent.CLICK,this.__strengthClick);
+         this._autoSet_btn.removeEventListener(MouseEvent.CLICK,this.__autoSetClick);
+         this._continuous_btn.removeEventListener(MouseEvent.CLICK,this.__continuousClick);
          this._strengHelp.removeEventListener(MouseEvent.CLICK,this.__openHelp);
          ConsortiaRateManager.instance.removeEventListener(ConsortiaRateManager.CHANGE_CONSORTIA,this._consortiaLoadComplete);
+         PlayerManager.Instance.Self.StoreBag.removeEventListener(BagEvent.UPDATE,this.__storeBagUpdate);
+         SocketManager.Instance.removeEventListener(CrazyTankSocketEvent.ITEM_STRENGTH,this.__strengthResult);
+         this.stopContinuous();
          var _loc1_:int = 0;
          while(_loc1_ < 6)
          {
@@ -576,15 +618,285 @@ package store.view.strength
       public function hide() : void
       {
          this.visible = false;
+         this.stopContinuous();
          this.disposeUserGuide();
+      }
+
+      private function __autoSetClick(param1:MouseEvent) : void
+      {
+         param1.stopImmediatePropagation();
+         SoundManager.instance.play("008");
+         this.updateData();
+         this.placeBestMaterials();
+         if(this._continuous_btn.selected)
+         {
+            this.startContinuous();
+         }
+      }
+
+      private function __continuousClick(param1:MouseEvent) : void
+      {
+         SoundManager.instance.play("008");
+         if(this._continuous_btn.selected)
+         {
+            this._continuousBindConfirmed = false;
+            this._continuousSpellConfirmed = false;
+            this.startContinuous();
+         }
+         else
+         {
+            this.stopContinuous();
+         }
+      }
+
+      private function startContinuous() : void
+      {
+         if(this._continuousTimer == null)
+         {
+            this._continuousTimer = new Timer(1200);
+            this._continuousTimer.addEventListener(TimerEvent.TIMER,this.__autoStrengthTick);
+         }
+         if(!this._continuousTimer.running)
+         {
+            this._continuousTimer.start();
+         }
+      }
+
+      private function stopContinuous() : void
+      {
+         if(this._continuousTimer)
+         {
+            this._continuousTimer.stop();
+            this._continuousTimer.removeEventListener(TimerEvent.TIMER,this.__autoStrengthTick);
+            this._continuousTimer = null;
+         }
+         this._autoAwaitingConfirmation = false;
+         this._continuousBindConfirmed = false;
+         this._continuousSpellConfirmed = false;
+         if(this._continuous_btn)
+         {
+            this._continuous_btn.selected = false;
+         }
+      }
+
+      private function __autoStrengthTick(param1:TimerEvent) : void
+      {
+         if(!this.visible || !this._continuous_btn.selected)
+         {
+            this.stopContinuous();
+            return;
+         }
+         if(this._strengthInFlight || this._autoWaitingForMoves || this._autoAwaitingConfirmation)
+         {
+            return;
+         }
+         if(PlayerManager.Instance.Self.bagLocked)
+         {
+            BaglockedManager.Instance.show();
+            this.stopContinuous();
+            return;
+         }
+         this.updateData();
+         this.placeBestMaterials();
+         if(this._autoWaitingForMoves || !this.hasStrengthMaterials())
+         {
+            return;
+         }
+         if(this._items[5].itemInfo.StrengthenLevel >= PathManager.solveStrengthMax())
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.StrengthItemCell.up"));
+            this.stopContinuous();
+            return;
+         }
+         if(this._items[5].itemInfo.StrengthenLevel >= 9 && this._items[3].info == null)
+         {
+            return;
+         }
+         this.startStrengthening();
+      }
+
+      private function hasStrengthMaterials() : Boolean
+      {
+         if(this._items[5].info == null)
+         {
+            return false;
+         }
+         return this._items[0].info != null || this._items[1].info != null || this._items[2].info != null;
+      }
+
+      private function placeBestMaterials() : void
+      {
+         var _loc1_:InventoryItemInfo = null;
+         var _loc2_:InventoryItemInfo = null;
+         var _loc3_:int = 0;
+         var _loc4_:String = null;
+         var _loc5_:Array = [];
+         var _loc6_:Dictionary = new Dictionary();
+         var _loc7_:Array = null;
+         if(PlayerManager.Instance.Self.bagLocked)
+         {
+            BaglockedManager.Instance.show();
+            return;
+         }
+         if(this._autoWaitingForMoves)
+         {
+            return;
+         }
+         for each(_loc1_ in PlayerManager.Instance.Self.PropBag.items)
+         {
+            if(_loc1_ && EquipType.isStrengthStone(_loc1_) && _loc1_.Count > 0 && _loc1_.getRemainDate() > 0)
+            {
+               _loc5_.push(_loc1_);
+            }
+         }
+         _loc5_.sort(function(param1:InventoryItemInfo, param2:InventoryItemInfo):Number
+         {
+            if(param1.Level != param2.Level)
+            {
+               return param2.Level - param1.Level;
+            }
+            return param1.Place - param2.Place;
+         });
+         _loc4_ = this.getPreferredStoneType(_loc5_);
+         if(_loc4_ != null)
+         {
+             _loc7_ = _loc5_.filter(function(param1:InventoryItemInfo, param2:int, param3:Array):Boolean
+             {
+                return param1.Property1 == _loc4_;
+             });
+             if(_loc7_.length > 0)
+             {
+                _loc5_ = _loc7_;
+             }
+         }
+         for each(_loc1_ in _loc5_)
+         {
+            _loc6_[_loc1_] = _loc1_.Count;
+         }
+         _loc3_ = 0;
+         while(_loc3_ < 3)
+         {
+            if(this._items[_loc3_].info == null)
+            {
+               for each(_loc1_ in _loc5_)
+               {
+                  if(_loc6_[_loc1_] > 0)
+                  {
+                     this.moveAutoMaterial(_loc1_,_loc3_);
+                     _loc6_[_loc1_] = int(_loc6_[_loc1_]) - 1;
+                     break;
+                  }
+               }
+            }
+            _loc3_++;
+         }
+         if(this._items[3].info == null)
+         {
+            _loc2_ = this.findMaterial(StoneType.SOULSYMBOL);
+            if(_loc2_)
+            {
+               this.moveAutoMaterial(_loc2_,3);
+            }
+         }
+         if(this._items[4].info == null)
+         {
+            _loc2_ = this.findMaterial(StoneType.LUCKY);
+            if(_loc2_)
+            {
+               this.moveAutoMaterial(_loc2_,4);
+            }
+         }
+      }
+
+      private function getPreferredStoneType(param1:Array) : String
+      {
+         var _loc2_:int = 0;
+         if(this._items[5].info)
+         {
+            return this._items[5].info.RefineryLevel > 0 ? StoneType.STRENGTH_1 : StoneType.STRENGTH;
+         }
+         _loc2_ = 0;
+         while(_loc2_ < 3)
+         {
+            if(this._items[_loc2_].info)
+            {
+               return this._items[_loc2_].info.Property1;
+            }
+            _loc2_++;
+         }
+         return param1.length > 0 ? param1[0].Property1 : null;
+      }
+
+      private function findMaterial(param1:String) : InventoryItemInfo
+      {
+         var _loc2_:InventoryItemInfo = null;
+         for each(_loc2_ in PlayerManager.Instance.Self.PropBag.items)
+         {
+            if(_loc2_ && _loc2_.CategoryID == EquipType.UNFRIGHTPROP && _loc2_.Property1 == param1 && _loc2_.Count > 0 && _loc2_.getRemainDate() > 0)
+            {
+               return _loc2_;
+            }
+         }
+         return null;
+      }
+
+      private function moveAutoMaterial(param1:InventoryItemInfo, param2:int) : void
+      {
+         SocketManager.Instance.out.sendMoveGoods(param1.BagType,param1.Place,BagInfo.STOREBAG,param2,1);
+         this._autoPendingSlots[param2] = true;
+         this._autoWaitingForMoves = true;
+      }
+
+      private function __storeBagUpdate(param1:BagEvent) : void
+      {
+         var _loc2_:int = 0;
+         this.updateData();
+         if(!this._autoWaitingForMoves)
+         {
+            return;
+         }
+         _loc2_ = 0;
+         while(_loc2_ < 5)
+         {
+            if(this._autoPendingSlots[_loc2_] && PlayerManager.Instance.Self.StoreBag.items[_loc2_] != null)
+            {
+               this._autoPendingSlots[_loc2_] = false;
+            }
+            _loc2_++;
+         }
+         this._autoWaitingForMoves = false;
+         _loc2_ = 0;
+         while(_loc2_ < 5)
+         {
+            if(this._autoPendingSlots[_loc2_])
+            {
+               this._autoWaitingForMoves = true;
+               return;
+            }
+            _loc2_++;
+         }
+      }
+
+      private function __strengthResult(param1:CrazyTankSocketEvent) : void
+      {
+         this._strengthInFlight = false;
       }
       
       private function __strengthClick(param1:MouseEvent) : void
       {
-         var _loc2_:BaseAlerFrame = null;
-         var _loc3_:BaseAlerFrame = null;
          param1.stopImmediatePropagation();
          SoundManager.instance.play("008");
+         this.startStrengthening();
+      }
+
+      private function startStrengthening() : void
+      {
+         var _loc2_:BaseAlerFrame = null;
+         var _loc3_:BaseAlerFrame = null;
+         if(this._strengthInFlight)
+         {
+            return;
+         }
          if(this._showDontClickTip())
          {
             return;
@@ -598,13 +910,15 @@ package store.view.strength
             }
             if(this._items[5].itemInfo.StrengthenLevel == 5)
             {
+               this._autoAwaitingConfirmation = this._continuous_btn.selected;
                _loc2_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("store.view.strength.FiveLevelTip"),LanguageMgr.GetTranslation("ok"),"",false,false,false,LayerManager.ALPHA_BLOCKGOUND);
                _loc2_.moveEnable = false;
                _loc2_.addEventListener(FrameEvent.RESPONSE,this.__fiveLevelResponse);
                return;
             }
-            if(this._items[5].itemInfo.StrengthenLevel > 5 && this._items[3].info == null)
+            if(this._items[5].itemInfo.StrengthenLevel > 5 && this._items[3].info == null && !(this._continuous_btn.selected && this._continuousSpellConfirmed))
             {
+               this._autoAwaitingConfirmation = this._continuous_btn.selected;
                this._spellAlertFrame = ComponentFactory.Instance.creatComponentByStylename("store.view.strength.spellAlertFrame");
                this._spellAlertFrame.show();
                this._spellAlertFrame.addEventListener(SpellAlertFrame.CLOSE,this.__spellAlertClose);
@@ -612,8 +926,9 @@ package store.view.strength
                return;
             }
          }
-         if(this.checkTipBindType())
+         if(this.checkTipBindType() && !(this._continuous_btn.selected && this._continuousBindConfirmed))
          {
+            this._autoAwaitingConfirmation = this._continuous_btn.selected;
             _loc3_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("store.StoreIIStrengthBG.use"),LanguageMgr.GetTranslation("ok"),LanguageMgr.GetTranslation("cancel"),false,false,false,LayerManager.ALPHA_BLOCKGOUND);
             _loc3_.moveEnable = false;
             _loc3_.info.enableHtml = true;
@@ -630,8 +945,14 @@ package store.view.strength
       {
          var _loc2_:BaseAlerFrame = null;
          this.hideSpellAlertFrame();
-         if(this.checkTipBindType())
+         this._autoAwaitingConfirmation = false;
+         if(this._continuous_btn.selected)
          {
+            this._continuousSpellConfirmed = true;
+         }
+         if(this.checkTipBindType() && !(this._continuous_btn.selected && this._continuousBindConfirmed))
+         {
+            this._autoAwaitingConfirmation = this._continuous_btn.selected;
             _loc2_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("store.StoreIIStrengthBG.use"),LanguageMgr.GetTranslation("ok"),LanguageMgr.GetTranslation("cancel"),false,false,false,LayerManager.ALPHA_BLOCKGOUND);
             _loc2_.moveEnable = false;
             _loc2_.info.enableHtml = true;
@@ -645,6 +966,10 @@ package store.view.strength
       private function __spellAlertClose(param1:Event) : void
       {
          this.hideSpellAlertFrame();
+         if(this._continuous_btn.selected)
+         {
+            this.stopContinuous();
+         }
       }
       
       private function hideSpellAlertFrame() : void
@@ -683,16 +1008,19 @@ package store.view.strength
          ObjectUtils.disposeObject(param1.target);
          if(param1.responseCode == FrameEvent.SUBMIT_CLICK || param1.responseCode == FrameEvent.ENTER_CLICK)
          {
+            this._autoAwaitingConfirmation = false;
             if(this._items[5].itemInfo.StrengthenLevel >= 5 && this._items[3].info == null)
             {
+               this._autoAwaitingConfirmation = this._continuous_btn.selected;
                this._spellAlertFrame = ComponentFactory.Instance.creatComponentByStylename("store.view.strength.spellAlertFrame");
                this._spellAlertFrame.show();
                this._spellAlertFrame.addEventListener(SpellAlertFrame.CLOSE,this.__spellAlertClose);
                this._spellAlertFrame.addEventListener(SpellAlertFrame.SUBMIT,this.__spellAlertSubmit);
                return;
             }
-            if(this.checkTipBindType())
+            if(this.checkTipBindType() && !(this._continuous_btn.selected && this._continuousBindConfirmed))
             {
+               this._autoAwaitingConfirmation = this._continuous_btn.selected;
                _loc3_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("store.StoreIIStrengthBG.use"),LanguageMgr.GetTranslation("ok"),LanguageMgr.GetTranslation("cancel"),false,false,false,LayerManager.ALPHA_BLOCKGOUND);
                _loc3_.moveEnable = false;
                _loc3_.info.enableHtml = true;
@@ -702,6 +1030,14 @@ package store.view.strength
             else
             {
                this.sendSocket();
+            }
+         }
+         else
+         {
+            this._autoAwaitingConfirmation = false;
+            if(this._continuous_btn.selected)
+            {
+               this.stopContinuous();
             }
          }
       }
@@ -715,8 +1051,9 @@ package store.view.strength
          ObjectUtils.disposeObject(param1.target);
          if(param1.responseCode == FrameEvent.SUBMIT_CLICK || param1.responseCode == FrameEvent.ENTER_CLICK)
          {
-            if(this.checkTipBindType())
+            if(this.checkTipBindType() && !(this._continuous_btn.selected && this._continuousBindConfirmed))
             {
+               this._autoAwaitingConfirmation = this._continuous_btn.selected;
                _loc3_ = AlertManager.Instance.simpleAlert(LanguageMgr.GetTranslation("AlertDialog.Info"),LanguageMgr.GetTranslation("store.StoreIIStrengthBG.use"),LanguageMgr.GetTranslation("ok"),LanguageMgr.GetTranslation("cancel"),false,false,false,LayerManager.ALPHA_BLOCKGOUND);
                _loc3_.moveEnable = false;
                _loc3_.info.enableHtml = true;
@@ -733,9 +1070,22 @@ package store.view.strength
          SoundManager.instance.play("008");
          var _loc2_:BaseAlerFrame = param1.currentTarget as BaseAlerFrame;
          _loc2_.removeEventListener(FrameEvent.RESPONSE,this._bingResponse);
+         this._autoAwaitingConfirmation = false;
          if(param1.responseCode == FrameEvent.SUBMIT_CLICK || param1.responseCode == FrameEvent.ENTER_CLICK)
          {
+            if(this._continuous_btn.selected)
+            {
+               this._continuousBindConfirmed = true;
+            }
             this.sendSocket();
+         }
+         else
+         {
+            this._autoAwaitingConfirmation = false;
+            if(this._continuous_btn.selected)
+            {
+               this.stopContinuous();
+            }
          }
          ObjectUtils.disposeObject(param1.target);
       }
@@ -756,6 +1106,8 @@ package store.view.strength
          {
             SocketManager.Instance.out.sendItemStrength(_loc1_);
             this._lastStrengthTime = _loc2_;
+            this._strengthInFlight = true;
+            this._autoAwaitingConfirmation = false;
             if(!PlayerManager.Instance.Self.IsWeakGuildFinish(Step.GUIDE_STRENGTH))
             {
                SocketManager.Instance.out.syncWeakStep(Step.GUIDE_STRENGTH);
@@ -1084,6 +1436,17 @@ package store.view.strength
             this.hideSpellAlertFrame();
          }
          this._spellAlertFrame = null;
+         if(this._autoSet_btn)
+         {
+            ObjectUtils.disposeObject(this._autoSet_btn);
+         }
+         this._autoSet_btn = null;
+         if(this._continuous_btn)
+         {
+            ObjectUtils.disposeObject(this._continuous_btn);
+         }
+         this._continuous_btn = null;
+         this._autoPendingSlots = null;
          if(parent)
          {
             parent.removeChild(this);
