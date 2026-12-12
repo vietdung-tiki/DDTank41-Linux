@@ -9,6 +9,7 @@ package store.view.fusion
    import com.pickgliss.ui.LayerManager;
    import com.pickgliss.ui.controls.BaseButton;
    import com.pickgliss.ui.controls.SelectedCheckButton;
+   import com.pickgliss.ui.controls.TextButton;
    import com.pickgliss.ui.controls.alert.BaseAlerFrame;
    import com.pickgliss.ui.image.MovieImage;
    import com.pickgliss.ui.image.MutipleImage;
@@ -18,6 +19,7 @@ package store.view.fusion
    import ddt.data.BagInfo;
    import ddt.data.EquipType;
    import ddt.data.goods.InventoryItemInfo;
+   import ddt.events.BagEvent;
    import ddt.events.CrazyTankSocketEvent;
    import ddt.manager.DragManager;
    import ddt.manager.LanguageMgr;
@@ -54,6 +56,12 @@ package store.view.fusion
       private static const ITEMS:Array = [11301,11302,11303,11304,11201,11202,11203,11204];
       
       private static const ZOMM:Number = 0.75;
+
+      private static const EVEN_SPLIT_IDLE:int = 0;
+
+      private static const EVEN_SPLIT_MERGING:int = 1;
+
+      private static const EVEN_SPLIT_APPLYING:int = 2;
       
       public static var lastIndexFusion:int = -1;
        
@@ -93,6 +101,24 @@ package store.view.fusion
       private var _resulteFusion:Boolean = false;
       
       private var _ckAutoSplit:SelectedCheckButton;
+
+      private var _evenSplitButton:TextButton;
+
+      private var _evenSplitPhase:int = EVEN_SPLIT_IDLE;
+
+      private var _evenSplitItem:InventoryItemInfo;
+
+      private var _evenSplitLeaderPlace:int;
+
+      private var _evenSplitExpectedLeaderCount:int;
+
+      private var _evenSplitOperations:Array;
+
+      private var _evenSplitOperationIndex:int;
+
+      private var _evenSplitCounts:Array;
+
+      private var _evenSplitTimeout:uint;
       
       private var _isAutoSplit:Boolean = false;
       
@@ -330,6 +356,9 @@ package store.view.fusion
          this._ckAutoSplit = ComponentFactory.Instance.creat("store.SellLeftAlerAutoSplitCk");
          addChild(this._ckAutoSplit);
          this._ckAutoSplit.selected = this._isAutoSplit;
+         this._evenSplitButton = ComponentFactory.Instance.creatComponentByStylename("store.FusionEvenSplitButton");
+         this._evenSplitButton.text = LanguageMgr.GetTranslation("store.fusion.splitEvenly");
+         addChild(this._evenSplitButton);
          this.hideArr();
          this.hide();
       }
@@ -342,6 +371,8 @@ package store.view.fusion
          this._fusionHelp.addEventListener(MouseEvent.CLICK,this.__openHelp);
          this._autoCheck.addEventListener(Event.SELECT,this.__selectedChanged);
          this._ckAutoSplit.addEventListener(Event.SELECT,this.__autoSplit);
+         this._evenSplitButton.addEventListener(MouseEvent.CLICK,this.__splitEvenly);
+         PlayerManager.Instance.Self.StoreBag.addEventListener(BagEvent.UPDATE,this.__evenSplitBagUpdate);
          SocketManager.Instance.addEventListener(CrazyTankSocketEvent.ITEM_FUSION_PREVIEW,this.__upPreview);
          StrengthDataManager.instance.addEventListener(StrengthDataManager.FUSIONFINISH,this.__fusionFinish);
       }
@@ -359,12 +390,19 @@ package store.view.fusion
          this._accessoryFrameII.removeEventListener(StoreIIEvent.ITEM_CLICK,this.__accessoryItemClick);
          this._fusionHelp.removeEventListener(MouseEvent.CLICK,this.__openHelp);
          this._autoCheck.removeEventListener(Event.SELECT,this.__selectedChanged);
+         PlayerManager.Instance.Self.StoreBag.removeEventListener(BagEvent.UPDATE,this.__evenSplitBagUpdate);
          SocketManager.Instance.removeEventListener(CrazyTankSocketEvent.ITEM_FUSION_PREVIEW,this.__upPreview);
          StrengthDataManager.instance.removeEventListener(StrengthDataManager.FUSIONFINISH,this.__fusionFinish);
          if(this._ckAutoSplit)
          {
             this._ckAutoSplit.removeEventListener(Event.SELECT,this.__autoSplit);
          }
+         if(this._evenSplitButton)
+         {
+            this._evenSplitButton.removeEventListener(MouseEvent.CLICK,this.__splitEvenly);
+         }
+         clearTimeout(this._evenSplitTimeout);
+         this._evenSplitPhase = EVEN_SPLIT_IDLE;
       }
       
       private function userGuide() : void
@@ -886,6 +924,11 @@ package store.view.fusion
          var _loc2_:BaseAlerFrame = null;
          var _loc3_:BaseAlerFrame = null;
          var _loc4_:BaseAlerFrame = null;
+         if(this._evenSplitPhase != EVEN_SPLIT_IDLE)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.busy"));
+            return;
+         }
          if(param1 != null)
          {
             param1.stopImmediatePropagation();
@@ -1001,6 +1044,239 @@ package store.view.fusion
          this._isAutoSplit = this._ckAutoSplit.selected;
          StoreIIFusionBG.lastIndexFusion = -1;
       }
+
+      private function __splitEvenly(param1:MouseEvent) : void
+      {
+         var storeBag:BagInfo = null;
+         var referenceItem:InventoryItemInfo = null;
+         var leaderItem:InventoryItemInfo = null;
+         var item:InventoryItemInfo = null;
+         var extraItem:InventoryItemInfo = null;
+         var totalCount:int = 0;
+         var place:int = 0;
+         var leaderPlace:int = 0;
+         SoundManager.instance.play("008");
+         if(this._evenSplitPhase != EVEN_SPLIT_IDLE)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.busy"));
+            return;
+         }
+         if(PlayerManager.Instance.Self.bagLocked)
+         {
+            BaglockedManager.Instance.show();
+            return;
+         }
+         if(this.autoFusion)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.donMoveGoods"));
+            return;
+         }
+         storeBag = PlayerManager.Instance.Self.StoreBag;
+         place = 1;
+         while(place < 5)
+         {
+            item = storeBag.getItemAt(place);
+            if(item)
+            {
+               if(!referenceItem)
+               {
+                  referenceItem = item;
+               }
+               else if(!this.__canEvenSplitStackWith(item,referenceItem))
+               {
+                  MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.sameItem"));
+                  return;
+               }
+               if(item.Count <= 0)
+               {
+                  MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.failed"));
+                  return;
+               }
+               totalCount += item.Count;
+               leaderItem = item;
+               leaderPlace = place;
+            }
+            place++;
+         }
+         if(!referenceItem)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.noItems"));
+            return;
+         }
+         if(referenceItem.MaxCount < 2 || totalCount > referenceItem.MaxCount)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.limit"));
+            return;
+         }
+         if(totalCount < 4)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.notEnough"));
+            return;
+         }
+         for each(extraItem in storeBag.items)
+         {
+            if((extraItem.Place < 1 || extraItem.Place > 4) && extraItem.TemplateID == referenceItem.TemplateID)
+            {
+               MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.extraStack"));
+               return;
+            }
+         }
+         this._evenSplitItem = referenceItem;
+         this._evenSplitLeaderPlace = leaderPlace;
+         this._evenSplitExpectedLeaderCount = leaderItem.Count;
+         this._evenSplitCounts = getAutoSplitSendParam("1,2,3,4",totalCount);
+         this._evenSplitOperations = [];
+         place = 1;
+         while(place < 5)
+         {
+            item = storeBag.getItemAt(place);
+            if(item && place != leaderPlace)
+            {
+               this._evenSplitOperations.push({
+                  "phase":EVEN_SPLIT_MERGING,
+                  "fromPlace":place,
+                  "toPlace":-1,
+                  "count":item.Count
+               });
+            }
+            place++;
+         }
+         place = 1;
+         while(place < 5)
+         {
+            if(place != leaderPlace)
+            {
+               this._evenSplitOperations.push({
+                  "phase":EVEN_SPLIT_APPLYING,
+                  "fromPlace":leaderPlace,
+                  "toPlace":place,
+                  "count":this._evenSplitCounts[place - 1]
+               });
+            }
+            place++;
+         }
+         this._evenSplitOperationIndex = 0;
+         this._evenSplitPhase = this._evenSplitOperations[0].phase;
+         this._evenSplitButton.enable = false;
+         this._fusion_btn.enable = false;
+         this.mouseChildren = false;
+         this._evenSplitTimeout = setTimeout(this.__evenSplitTimedOut,30000);
+         this.__sendNextEvenSplitOperation();
+      }
+
+      private function __sendNextEvenSplitOperation() : void
+      {
+         var storeBag:BagInfo = null;
+         var item:InventoryItemInfo = null;
+         var place:int = 0;
+         var operation:Object = null;
+         if(this._evenSplitPhase == EVEN_SPLIT_IDLE)
+         {
+            return;
+         }
+         if(this._evenSplitOperationIndex >= this._evenSplitOperations.length)
+         {
+            storeBag = PlayerManager.Instance.Self.StoreBag;
+            place = 1;
+            while(place < 5)
+            {
+               item = storeBag.getItemAt(place);
+               if(!item || !this.__canEvenSplitStackWith(item,this._evenSplitItem) || item.Count != int(this._evenSplitCounts[place - 1]))
+               {
+                  this.__finishEvenSplit(false);
+                  return;
+               }
+               place++;
+            }
+            this.__finishEvenSplit(true);
+            return;
+         }
+         operation = this._evenSplitOperations[this._evenSplitOperationIndex];
+         this._evenSplitPhase = int(operation.phase);
+         SocketManager.Instance.out.sendMoveGoods(BagInfo.STOREBAG,int(operation.fromPlace),BagInfo.STOREBAG,int(operation.toPlace),int(operation.count),true);
+      }
+
+      private function __canEvenSplitStackWith(param1:InventoryItemInfo, param2:InventoryItemInfo) : Boolean
+      {
+         return param1.TemplateID == param2.TemplateID && param1.MaxCount > 1 && param1.IsBinds == param2.IsBinds && param1.IsUsed == param2.IsUsed && param1.ValidDate == param2.ValidDate && (param1.ValidDate == 0 || param1.BeginDate == param2.BeginDate);
+      }
+
+      private function __evenSplitBagUpdate(param1:Event) : void
+      {
+         var storeBag:BagInfo = null;
+         var sourceItem:InventoryItemInfo = null;
+         var targetItem:InventoryItemInfo = null;
+         var operation:Object = null;
+         var expectedCount:int = 0;
+         if(this._evenSplitPhase == EVEN_SPLIT_IDLE)
+         {
+            return;
+         }
+         if(this._evenSplitOperationIndex >= this._evenSplitOperations.length)
+         {
+            return;
+         }
+         storeBag = PlayerManager.Instance.Self.StoreBag;
+         operation = this._evenSplitOperations[this._evenSplitOperationIndex];
+         if(int(operation.phase) == EVEN_SPLIT_MERGING)
+         {
+            if(storeBag.getItemAt(int(operation.fromPlace)) != null)
+            {
+               return;
+            }
+            targetItem = storeBag.getItemAt(this._evenSplitLeaderPlace);
+            expectedCount = this._evenSplitExpectedLeaderCount + int(operation.count);
+            if(!targetItem || !this.__canEvenSplitStackWith(targetItem,this._evenSplitItem) || targetItem.Count != expectedCount)
+            {
+               return;
+            }
+            this._evenSplitExpectedLeaderCount = expectedCount;
+         }
+         else
+         {
+            sourceItem = storeBag.getItemAt(this._evenSplitLeaderPlace);
+            targetItem = storeBag.getItemAt(int(operation.toPlace));
+            expectedCount = this._evenSplitExpectedLeaderCount - int(operation.count);
+            if(!sourceItem || !targetItem || !this.__canEvenSplitStackWith(sourceItem,this._evenSplitItem) || !this.__canEvenSplitStackWith(targetItem,this._evenSplitItem) || sourceItem.Count != expectedCount || targetItem.Count != int(operation.count))
+            {
+               return;
+            }
+            this._evenSplitExpectedLeaderCount = expectedCount;
+         }
+         this._evenSplitOperationIndex++;
+         this.__sendNextEvenSplitOperation();
+      }
+
+      private function __evenSplitTimedOut() : void
+      {
+         this.__finishEvenSplit(false);
+      }
+
+      private function __finishEvenSplit(param1:Boolean) : void
+      {
+         clearTimeout(this._evenSplitTimeout);
+         this._evenSplitTimeout = 0;
+         this._evenSplitPhase = EVEN_SPLIT_IDLE;
+         this._evenSplitItem = null;
+         this._evenSplitCounts = null;
+         this._evenSplitOperations = null;
+         this._evenSplitOperationIndex = 0;
+         this._evenSplitLeaderPlace = 0;
+         this._evenSplitExpectedLeaderCount = 0;
+         if(this._evenSplitButton)
+         {
+            this._evenSplitButton.enable = true;
+         }
+         this.mouseChildren = true;
+         if(this._fusion_btn)
+         {
+            this._fusion_btn.enable = true;
+         }
+         if(!param1)
+         {
+            MessageTipManager.getInstance().show(LanguageMgr.GetTranslation("store.fusion.splitEvenly.failed"));
+         }
+      }
       
       public function set autoSelect(param1:Boolean) : void
       {
@@ -1103,6 +1379,11 @@ package store.view.fusion
          {
             ObjectUtils.disposeObject(this._ckAutoSplit);
             this._ckAutoSplit = null;
+         }
+         if(this._evenSplitButton)
+         {
+            ObjectUtils.disposeObject(this._evenSplitButton);
+            this._evenSplitButton = null;
          }
          this._pointArray = null;
          if(parent)

@@ -16,6 +16,7 @@ package quest
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
+   import flash.filters.GlowFilter;
    import shop.view.ShopItemCell;
    
    public class QuestRewardCell extends Sprite implements Disposeable
@@ -56,8 +57,9 @@ package quest
          this.item.cellSize = 40;
          PositionUtils.setPos(this.item,"quest.rewardCellPos2");
          addChild(this.item);
-         this.quantityTxt = ComponentFactory.Instance.creat("BagCellCountText");
+         this.quantityTxt = ComponentFactory.Instance.creatComponentByStylename("core.quest.QuestItemRewardQuantity");
          PositionUtils.setPos(this.quantityTxt,"quest.rewardCellPos");
+         this.quantityTxt.filters = [new GlowFilter(0x000000, 1, 2, 2, 2, 1, false, false)];
          addChild(this.quantityTxt);
          this.nameTxt = ComponentFactory.Instance.creat("core.quest.QuestItemRewardName");
          addChild(this.nameTxt);
@@ -81,7 +83,7 @@ package quest
          });
          TweenLite.to(this.quantityTxt,0.25,{
             "y":34,
-            "alpha":0
+            "alpha":1
          });
       }
       
@@ -95,7 +97,7 @@ package quest
             "ease":Quad.easeOut
          });
          TweenLite.to(this.quantityTxt,0.25,{
-            "y":29,
+            "y":27,
             "alpha":1
          });
       }

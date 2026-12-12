@@ -6,7 +6,6 @@ package game.objects
    import flash.display.Bitmap;
    import flash.display.MovieClip;
    import flash.events.Event;
-   import flash.geom.Matrix;
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import game.GameManager;
@@ -240,7 +239,11 @@ package game.objects
       {
          var _loc2_:Physics = null;
          var _loc3_:uint = 0;
-         this.map.transform.matrix = new Matrix();
+         var _mapX:Number = this.map.x;
+         var _mapY:Number = this.map.y;
+         this.map.scale = 1;
+         this.map.x = _mapX;
+         this.map.y = _mapY;
          if(this._info.IsHole)
          {
             super.DigMap();

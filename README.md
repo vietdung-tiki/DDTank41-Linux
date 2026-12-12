@@ -168,23 +168,137 @@ second copy next to another one. After changing it, run `deploy/configure-local.
 `run-local.sh`. `deploy/restore-databases.sh --force` recreates the databases (**this deletes all accounts
 and characters**).
 
-## Client patches
+## Changing the client and deploying (read this first)
 
-The game code is `Source Flash/FlashSV1/2.png`, a SWF despite its name. Its decompiled source is in
-`Source Flash/src`. Some classes are patched to work around Ruffle differences, such as broken crater
-masks, slow loading, drag and drop, music switching and stutter on the reward screen. Each patch is
-described at the top of `deploy/patch-client.sh`.
+These rules come from real breakages (12/2026: a client built from the wrong checkout removed the camera and
+trainer buttons and the "Chia đều" button from the live server; layout edits were made where the game never
+reads them). Follow them in order.
 
-To change the client: edit the class in `Source Flash/src`, add it to `CLASSES` in `deploy/patch-client.sh`,
-then rebuild `2.png` with [JPEXS FFDec](https://github.com/jindrapetrik/jpexs-decompiler/releases) 26.5.0
-(needs Java):
+### 1. Branches: features on `main`, the Rust port on `rust-rewrite`
+
+- **All game features and fixes go on `main`**: the Flash client (`Source Flash`), the C# server, SQL, the
+  `deploy/` scripts and this README. Check `git branch --show-current` before you start.
+- **`rust-rewrite` is only for porting the server to Rust** (`rust/`, `docs/rust/`). It gets the features of
+  `main` with `git merge main`, never the other way round. A C# change on `main` that the Rust server must copy
+  gets a "Rust port note:" paragraph in its commit message.
+- DND runs Rust services, so its full image is built from `rust-rewrite` after `git merge main` (step 5).
+  A client-only deploy can be built on `main`.
+- The repository has two working folders (`git worktree list`): one has `main`, the other `rust-rewrite`. Do
+  the work in the folder that has the right branch; do not switch the branch of a folder someone else works in.
+- `2.png` contains exactly the classes listed in `CLASSES` (in `deploy/patch-client.sh`), compiled from
+  `Source Flash/src` *of the folder you build in*. A change that is not in that folder is removed from the game
+  when you deploy. Run `git status` and `git log -3` before every build and know what is in it.
+- Commit when the work is done (ask the owner first). Do not leave half-finished edits, and never hand-edit
+  `2.png`, `1.png`, `DDT_Loading.swf` or `xml.png`: they are build outputs.
+
+### 2. Change game code (ActionScript)
+
+1. Edit the class in `Source Flash/src` (for example `store/view/strength/StoreIIStrengthBG.as`).
+2. Make sure the class is listed in `CLASSES` in `deploy/patch-client.sh`, with one comment line at the top of
+   that script saying what the patch does.
+3. Build. This needs Java and [JPEXS FFDec](https://github.com/jindrapetrik/jpexs-decompiler/releases) 26.6.0
+   (on the owner's Mac: `../patch-tools/ffdec/ffdec.jar`). It takes several minutes; wait until it exits:
+
+   ```bash
+   FFDEC=../patch-tools/ffdec/ffdec.jar deploy/patch-client.sh
+   ```
+
+   It rewrites `Source Flash/FlashSV1/2.png`, `1.png` and `DDT_Loading.swf`. A compile error stops it; read
+   the output, do not deploy a half-built file.
+
+### 3. Change UI layout, styles and texts
+
+- The client loads its UI XML from `Source Flash/FlashSV1/ui/vietnam/xml/xml.png`, a ZIP of the XML files.
+  **The loose `store.xml`, `quest.xml`… next to it are only copies for reading; editing them changes nothing in
+  the game.**
+- Layout changes go into `deploy/patch-ui-config.py`:
+  - `ATTRIBUTES`: attributes of an existing component (`x`, `y`, `width`, `height`, `backStyle`…). They are
+    applied on every run and override what is in the XML, so to move or resize a component, change its entry
+    here.
+  - `COMPONENTS`: a new component, inserted after an anchor component when it is missing.
+
+  Then run `python3 deploy/patch-ui-config.py`. It updates `xml.png` and the loose copies, and is safe to run
+  again.
+- Coordinates of a component are relative to its parent view (for example `store.StoreIIStrengthBG`), not the
+  screen. Check the result in the game, not only in the XML.
+- New texts go into `Source Flash/FlashSV1/ui/vietnam/language.txt` (UTF-8, **CRLF line endings**: keep them,
+  a rewrite with LF changes every line).
+
+### 4. Phone app (Android AIR) specifics
+
+- The phone app is in the sibling repository `../ddtank-android/air`. It downloads the client (`2.png`, `xml.png`,
+  …) from the server, so a client change needs **no** new APK. Rebuild the APK only when that repository
+  changes.
+- The app renders with `renderMode gpu`: on Android, Flash filters are **not drawn** (`GlowFilter`,
+  `DropShadowFilter`, the grey `ColorMatrixFilter` of disabled buttons). A black outline around text must be
+  drawn as extra text copies. See `countText` in `../ddtank-android/air/src/air/MobileUI.as`, which does it
+  for the bag, forge and quest counts.
+- Phone-only changes to the game's views go into `MobileUI.as` (bag, forge, quests, chat) and `BattleUI.as`
+  (battle layout, camera-follow and trajectory/trainer buttons). `BattleUI` needs
+  `game.view.map.MapView.autoCameraFollowEnabled` from the client: if `2.png` is built without the
+  `MapView`/`RouteComputer`/`AnimationSet`/`SimpleBomb` patches, the battle layout and these buttons break.
+- Build and install on a phone connected with adb (pair once with `adb pair`, then `adb connect`):
+
+  ```bash
+  cd ../ddtank-android/air
+  ./build.sh install        # builds build/ddtank-air.apk, installs it, starts it
+  ```
+
+  Keep `cert.p12` private and backed up: an installed APK only updates with the same certificate.
+
+### 5. Deploy to DND
+
+DND facts:
+
+| | |
+|---|---|
+| SSH | `ssh -o ClearAllForwardings=yes dnd` |
+| Compose folder | `~/ddtank/deploy/docker` |
+| Compose files | `-f docker-compose.yml -f docker-compose.lowmem.yml -f docker-compose.rust.yml` (keep all three: the last one selects the Rust services) |
+| Containers | `ddtank-game-1` (all game services), `ddtank-mariadb-1` |
+| Client folder in the container | `/srv/ddtank/flash` (`2.png`, `1.png`, `DDT_Loading.swf`; XML in `ui/vietnam/xml/`; `language.txt` in `ui/vietnam/`) |
+| Disk | small (48 GB, often above 90 %): remove old image tags after a good deploy, keep one rollback tag |
+
+Players are on this server. **Ask the owner before recreating or restarting `ddtank-game-1`.**
+
+**Client-only change** (no server code changed): copy the files into the running container. No restart is
+needed; players get the new client the next time they open the game.
 
 ```bash
-FFDEC=/path/to/ffdec.jar deploy/patch-client.sh
+F="Source Flash/FlashSV1"
+scp "$F/2.png" "$F/1.png" "$F/DDT_Loading.swf" "$F/ui/vietnam/xml/xml.png" "$F/ui/vietnam/language.txt" dnd:/tmp/
+ssh -o ClearAllForwardings=yes dnd 'set -e; C=ddtank-game-1; D=/srv/ddtank/flash
+  for f in 2.png 1.png DDT_Loading.swf; do sudo docker cp /tmp/$f $C:$D/$f; done
+  sudo docker cp /tmp/xml.png $C:$D/ui/vietnam/xml/xml.png
+  sudo docker cp /tmp/language.txt $C:$D/ui/vietnam/language.txt
+  sudo docker exec $C chown -R app:app $D'
 ```
 
-The character creation screen is a separate file, `Source Flash/FlashSV1/1.png`. Its patched classes are in
-`Source Flash/src-register` (listed in `REGISTER_CLASSES`), and the same script rebuilds it.
+Files copied this way are lost when the container is recreated. They come back only if the same change is
+committed here and built into the next image, which is one more reason to commit.
 
-Browsers check for a new client on every load, so a normal page reload picks up a rebuilt `2.png`.
+**Server change** (C#, Rust, SQL, scripts): build the full image on the Mac (needs about 10 GB free on the Mac
+disk) and load it on DND. Build it in the `rust-rewrite` folder after `git merge main`. The image also contains
+that folder's whole `Source Flash/FlashSV1`, so steps 1-3 apply.
 
+```bash
+TAG=amd64-rs-$(date +%Y%m%d-%H%M)
+docker buildx build --platform linux/amd64 --load -t ddtank-game:$TAG -f deploy/docker/Dockerfile .
+docker save ddtank-game:$TAG | gzip | ssh -o ClearAllForwardings=yes dnd 'gzip -dc | sudo docker load'
+ssh -o ClearAllForwardings=yes dnd "cd ~/ddtank/deploy/docker &&
+  sudo docker tag ddtank-game:amd64-rs ddtank-game:amd64-rs-prev &&
+  sudo docker tag ddtank-game:$TAG ddtank-game:amd64-rs &&
+  sudo docker compose -f docker-compose.yml -f docker-compose.lowmem.yml -f docker-compose.rust.yml up -d --no-deps game"
+```
+
+Rollback: tag `amd64-rs-prev` back to `amd64-rs` and run the same `up -d --no-deps game`. Take a database
+backup first when the change touches the database (`export-db.sh` in the compose folder).
+
+**Check after every deploy:**
+
+- The files in the container are the ones you built:
+  `ssh -o ClearAllForwardings=yes dnd 'sudo docker exec ddtank-game-1 md5sum /srv/ddtank/flash/2.png /srv/ddtank/flash/ui/vietnam/xml/xml.png'`
+  gives the same sums as `md5 "Source Flash/FlashSV1/2.png" "Source Flash/FlashSV1/ui/vietnam/xml/xml.png"`.
+- After a restart, the logs reach "All services are running":
+  `sudo docker logs --tail=100 ddtank-game-1`.
+- Then open the game (fully close the app first) and check the feature you changed and the battle screen.

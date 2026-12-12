@@ -1190,6 +1190,8 @@ store.view.shortcutBuy.shouldPay:bạn tổng cộng cần trả:
 store.view.strength.unpare:đá và trang bị không hợp 
 store.view.strength.typeUnpare:loại đá không giống 
 store.view.strength.noneSymble:bạn chưa để bùa ma thuật,tiếp tục không？
+store.StrengthAutoSet:Đặt
+store.StrengthContinuous:Liên tục
 store.view.strength.FiveLevelTip:Trang bị đạt cấp 5,sau đó nếu cường hóa thất bại sẽ bị\n giảm cấp!Sử dụng bùa ma thuật có thể tránh bị giảm cấp.
 store.view.transfer.info:vật phẩm đã đầy hoặc không cùng loại!
 store.openHole.NOstone:Trong túi của bạn chưa có mũi khoan mở lỗ khảm cao cấp hoặc sơ cấp
@@ -2645,6 +2647,14 @@ eliteGame.readyFrame.readyOther:Đang tìm đối thủ...
 eliteGame.readyFrame.readyOk:Sẵn sàng
 store.fusion.donMoveGoods:Đang dung luyện vật phẩm, không thể di chuyển vật phẩm!
 store.fusion.autoSplit.inputNumber:Nhập số lượng dung luyện
+store.fusion.splitEvenly:Chia đều
+store.fusion.splitEvenly.busy:Đang chia vật phẩm, vui lòng đợi.
+store.fusion.splitEvenly.sameItem:Bốn ô chỉ có thể chứa cùng loại vật phẩm để chia đều.
+store.fusion.splitEvenly.failed:Không thể hoàn tất chia đều; hãy kiểm tra lại các ô nguyên liệu.
+store.fusion.splitEvenly.noItems:Không có vật phẩm trong bốn ô để chia.
+store.fusion.splitEvenly.limit:Tổng số lượng vượt quá giới hạn của một chồng vật phẩm.
+store.fusion.splitEvenly.notEnough:Cần ít nhất 4 vật phẩm để chia đều vào bốn ô.
+store.fusion.splitEvenly.extraStack:Hãy chuyển chồng vật phẩm cùng loại khác ra khỏi bảng Dung Luyện rồi thử lại.
 loading.asset:Tập tin nguồn
 shop.buyAvatarFail:Một số vật phẩm không được phép mua
 email.complain.confim:Xác nhận đây là thư rác?

@@ -11,6 +11,8 @@
 #   ddt.data.analyze.{ItemTemplete,ShopItem,ShopItemDisCount,ShopItemSort,InventoryItem}Analyzer
 #                  parse for up to 25 ms per tick instead of 40 items per 30 ms tick (the item
 #                  templates alone took a fixed ~5.6 s of the loading screen).
+#   store.view.fusion.StoreIIFusionBG
+#                  adds a guarded button to redistribute matching fusion-slot stacks evenly.
 #   ddt.manager.DragManager
 #                  finds the drop target with hitTestPoint instead of stage.getObjectsUnderPoint, a rough
 #                  stub in Ruffle that returns cells the point is not on (selling and dragging items in the
@@ -29,6 +31,15 @@
 #   ddt.manager.SoundManager
 #                  a new NetStream for each music track: Ruffle kept playing the previous track when the
 #                  same stream was closed and played again (same music in the lobby, rooms and every map).
+#   game.view.map.MapView
+#                  gates automatic camera centering; the Android battle overlay can turn it off without disabling
+#                  manual dragging of the map.
+#   game.view.RouteComputer
+#                  predicts the projectile path from the muzzle and always removes its temporary physics object.
+#   game.animations.AnimationSet
+#                  blocks automatic camera animations when camera-follow is off; explicitly manual map drags remain enabled.
+#   game.objects.SimpleBomb
+#                  resets map zoom after a bomb without resetting the camera position to the map origin.
 #   game.view.GameView, game.view.experience.ExpView
 #                  the reward screen after a battle skips the map snapshot and the motion-blur tweens: both
 #                  use BitmapData.draw, a slow GPU readback in Ruffle that made the game stutter there.
@@ -85,14 +96,22 @@ CLASSES=(
   ddt.data.analyze.ShopItemSortAnalyzer
   ddt.data.analyze.InventoryItemAnalyzer
   ddt.manager.DragManager
+  store.view.fusion.StoreIIFusionBG
   ddt.manager.GameInSocketOut
   room.view.roomView.MatchRoomView
   room.view.roomView.DungeonRoomView
+  store.view.strength.StoreIIStrengthBG
+  quest.QuestRewardCell
+  bagAndInfo.info.PlayerInfoView
   ddt.view.character.GameCharacter
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager
+  game.animations.AnimationSet
+  game.objects.SimpleBomb
   game.view.GameView
+  game.view.RouteComputer
+  game.view.map.MapView
   game.view.experience.ExpView
   ddt.view.tips.GoodTip
   game.view.smallMap.SmallMapView

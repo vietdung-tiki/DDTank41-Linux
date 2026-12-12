@@ -344,7 +344,7 @@
 	<custom classname="flash.geom.Point" stylename="quest.infoPanelPos" x="310" y="40"/>
 	<custom classname="flash.geom.Point" stylename="quest.DescriptPanelPos" x="310" y="375"/>
 	<custom classname="flash.geom.Point" stylename="quest.rewardPanelPos" x="296" y="181"/> 
-	<custom classname="flash.geom.Point" stylename="quest.rewardCellPos" x="38" y="29"/>
+	<custom classname="flash.geom.Point" stylename="quest.rewardCellPos" x="38" y="27"/>
 	<custom classname="flash.geom.Point" stylename="quest.rewardCellPos2" x="-4" y="-4"/>
 	<custom classname="flash.geom.Point" stylename="quest.questBtnPos1" x="425" y="468"/>
 	<custom classname="flash.geom.Point" stylename="quest.questBtnPos2" x="326" y="468"/>

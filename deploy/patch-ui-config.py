@@ -38,12 +38,33 @@ PATCHES = {
 ATTRIBUTES = {
     "store.xml": [
         ("custom", "HoleExpModel", {"maxLv": "5", "oprationLv": "5", "explist": "400|600|700|800|1200"}),
+        # "Đặt" (auto-place stones/charms) and "Liên tục": top right of the strength view, above the stone's "Mua",
+        # the only free space; the view ends at x=325 (the bag list starts there). Orange pill like "Cường hóa".
+        # TextButton sizes itself to its text plus backgoundInnerRectString (left, right, top, bottom padding).
+        ("component", "store.StrengthAutoSetBtn", {"backStyle": "core.simplebtbg", "backgoundInnerRectString": "22,22,15,15,-1",
+                                                   "x": "201", "y": "-8"}),
+        ("component", "store.StrengthContinuousBtn", {"textStyle": "store.AutoOpenLabel", "fieldX": "17", "fieldY": "-2",
+                                                      "x": "275", "y": "8"}),
+    ],
+    "quest.xml": [
+        ("custom", "quest.rewardCellPos", {"y": "27"}),
     ],
     "choicefigure.xml": [
         ("component", "choicefigure.ButtonEnterGame.new",
          {"backStyle": "asset.choicefigure.btnEnterGame_new", "x": "252", "width": "213", "height": "73", "visible": "true"}),
         ("component", "choicefigure.ButtonEnterGame.old",
          {"backStyle": "asset.choicefigure.btnEnterGame_old", "x": "495", "width": "261", "height": "73", "visible": "true"}),
+    ],
+}
+
+COMPONENTS = {
+    "store.xml": [
+        ("store.StrengthBtn",
+         '<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.StrengthAutoSetBtn" parentStyle="core.simplebt" backStyle="core.simplebtbg" backgoundInnerRectString="22,22,15,15,-1" x="201" y="-8"/>'),
+        ("store.StrengthBtn",
+         '<component classname="com.pickgliss.ui.controls.SelectedCheckButton" stylename="store.StrengthContinuousBtn" parentStyle="core.simpleSelectBtn" width="88" height="24" textStyle="store.AutoOpenLabel" fieldX="17" fieldY="-2" displacement="false" x="275" y="8"/>'),
+        ("store.SellLeftAlerAutoSplitCk",
+         '<component classname="com.pickgliss.ui.controls.TextButton" stylename="store.FusionEvenSplitButton" parentStyle="core.simplebt" x="201" y="207" width="88" height="24"/>'),
     ],
 }
 
@@ -54,9 +75,12 @@ def patch_attributes(text, element_name, stylename, values):
         raise RuntimeError(f"{stylename} not found")
     element = m.group(0)
     for name, value in values.items():
-        element, n = re.subn(r'(\b' + name + r'=")[^"]*(")', lambda a: a.group(1) + value + a.group(2), element)
-        if n != 1:
-            raise RuntimeError(f"{stylename}: attribute {name} not found")
+        element, n = re.subn(r'(\s' + name + r'=")[^"]*(")', lambda a: a.group(1) + value + a.group(2), element)
+        if n == 0:  # not there yet: add it before the end of the tag
+            end = len(element) - (2 if element.endswith("/>") else 1)
+            element = element[:end].rstrip() + f' {name}="{value}"' + element[end:]
+        elif n != 1:
+            raise RuntimeError(f"{stylename}: attribute {name} found {n} times")
     return text[:m.start()] + element + text[m.end():], element != m.group(0)
 
 
@@ -72,6 +96,16 @@ def patch_text(text, stylename, fore):
     return text[:m.start(2)] + wanted + text[m.end(2):], True
 
 
+def patch_component_after(text, anchor_stylename, component):
+    stylename = re.search(r'\bstylename="([^"]+)"', component).group(1)
+    if f'stylename="{stylename}"' in text:
+        return text, False
+    anchor = re.search(r'<component\b(?=[^>]*\bstylename="' + re.escape(anchor_stylename) + r'")[^>]*>', text)
+    if not anchor:
+        raise RuntimeError(f"{anchor_stylename} not found")
+    return text[:anchor.end()] + "\n" + component + text[anchor.end():], True
+
+
 def patch_file_text(name, text):
     changed = False
     for stylename, fore in PATCHES.get(name, []):
@@ -79,6 +113,9 @@ def patch_file_text(name, text):
         changed |= c
     for element_name, stylename, values in ATTRIBUTES.get(name, []):
         text, c = patch_attributes(text, element_name, stylename, values)
+        changed |= c
+    for anchor_stylename, component in COMPONENTS.get(name, []):
+        text, c = patch_component_after(text, anchor_stylename, component)
         changed |= c
     return text, changed
 
