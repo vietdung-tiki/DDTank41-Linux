@@ -183,8 +183,8 @@ reads them). Follow them in order.
   gets a "Rust port note:" paragraph in its commit message.
 - DND runs Rust services, so its full image is built from `rust-rewrite` after `git merge main` (step 5).
   A client-only deploy can be built on `main`.
-- The repository has two working folders (`git worktree list`): one has `main`, the other `rust-rewrite`. Do
-  the work in the folder that has the right branch; do not switch the branch of a folder someone else works in.
+- The working folder is normally on `main`. Switch it to `rust-rewrite` only for Rust port work (commit or
+  stash first, `git switch rust-rewrite`, then `git merge main`), and back to `main` afterwards.
 - `2.png` contains exactly the classes listed in `CLASSES` (in `deploy/patch-client.sh`), compiled from
   `Source Flash/src` *of the folder you build in*. A change that is not in that folder is removed from the game
   when you deploy. Run `git status` and `git log -3` before every build and know what is in it.
