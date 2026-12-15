@@ -154,6 +154,10 @@ pub struct PlayerData {
     /// (Place, TemplateID, Attack+AttackReset, Defence+DefenceReset, Agility+AgilityReset,
     /// Luck+LuckReset, Level). Empty until CardInventory.LoadFromDatabase (after the store bag).
     pub cards: Vec<[i32; 7]>,
+    /// QuestInventory.
+    pub quests: crate::quest::QuestInventory,
+    /// GamePlayer.LastDrillUpTime (QuestFinishHandler's 1 s throttle).
+    pub last_drill_up_time: NaiveDateTime,
 }
 
 impl PlayerData {
@@ -748,6 +752,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         second_weapon: None,
         prop_texp: [0; 5],
         cards: Vec::new(),
+        quests: Default::default(),
+        last_drill_up_time: ddt_core::netfmt::dt_min(),
         row,
     };
     // m_battle.UpdateLeagueGrade (saved at once)
@@ -803,8 +809,9 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         }
     }
     d.cards.sort_by_key(|c| c[0]);
-    // CardInventory, QuestInventory (SendUpdateQuests 178), AchievementInventory (228/229),
-    // EventLiveInventory: not ported (phase 5).
+    // QuestInventory.LoadFromDatabase (SendUpdateQuests 178 when the player has quests)
+    crate::quest::load(world, client, &mut d).await;
+    // AchievementInventory (228/229), EventLiveInventory: not ported (phase 5).
     d.achievements = rows(world, DbName::Player, "SP_Achievement_Data_All", &[("@UserID", id.into())])
         .await
         .iter()
@@ -864,7 +871,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     load_bag(world, &mut d.farm, id).await;
     commit(client, id, &mut d.farm);
     // PlayerActives / PlayerAvatarCollection: not loaded (phase 5)
-    // m_questInventory.SkipFightPropQuests: phase 5
+    crate::quest::skip_fight_prop_quests(world, client, &mut d).await;
     // ChecVipkExpireDay
     if d.row.dt("VIPExpireDay").date() < today {
         d.row.set("CanTakeVipReward", false);
@@ -923,8 +930,12 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
 }
 
 /// LoadFromDatabase's CheckNewDay branch.
-async fn new_day(world: &World, client: &ClientHandle, d: &mut PlayerData) {
-    // QuestInventory.Restart + reload, OnPlayerLogin: phase 5
+async fn new_day(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData) {
+    // QuestInventory.Restart + LoadFromDatabase again (the quests are in the list twice, their
+    // triggers too, as in C#), OnPlayerLogin
+    crate::quest::restart(world, client, d).await;
+    crate::quest::load(world, client, d).await;
+    crate::quest::fire(world, client, d, crate::quest::Ev::PlayerLogin);
     let n = now();
     d.row.set("NewDay", n);
     d.row.set("BoxGetDate", n);

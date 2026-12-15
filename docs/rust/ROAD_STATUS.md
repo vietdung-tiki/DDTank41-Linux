@@ -41,7 +41,8 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | 1 | SendUpdateInventorySlot(FightBag, [0,1,2]) | 64 | ported |
 | 2 | UpdateItemForUser: equip bag (0) GRID_GOODS, first equip slot gets IsBinds/IsUsed | 64 | ported |
 | 3 | prop (1), guild (11), bank (51), store (12) bags | 64 | ported (one packet per non-empty bag) |
-| - | CardInventory (216), QuestInventory, AchievementInventory (SendInitAchievements / 231), EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
+| - | QuestInventory.LoadFromDatabase: SendUpdateQuests (178) when the player has quests | 178 | ported (phase 5a) |
+| - | CardInventory (216), AchievementInventory (SendInitAchievements / 231), EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
 | 4 | farm bag (13) | 64 | ported |
 | 5 | SendLoginSuccess | 1 | ported (all fields, incl. weekly rank = position in SP_UserMatch_All_DESC) |
 | - | Actives.SendLittleGameActived (only if a little game is open) | - | skipped (never open at login) |
@@ -141,7 +142,7 @@ Ported (crate `game-server`: `props.rs`, `save.rs`, `handlers.rs` new; `player.r
   - 21: ExitWaitingRoom → 21.
   - 218: UserGetGift → 218.
   - 161/213: no-ops, as C#.
-  - 176/179/181: ignored (quests, phase 5).
+  - 176/177/179/181: quests, phase 5a (`quest.rs`).
 
 Not ported / remaining diffs:
 - Quests and achievements (178, 228, 229, and the 176/179/181 answers): phase 5.
@@ -428,3 +429,27 @@ Not ported / known gaps:
 - **Hooks:** OnUsingItem hooks of the bugles (quests/achievements) and ShowCheckCode.
 - **Iteration order:** broadcast order follows `players_snapshot()` (sorted by id), while C# iterates a Dictionary. Same set of packets, possibly a different order between connections.
 - **Escape penalty:** the 2-player mid-game leave is not verified (see Phase 3b).
+
+## Phase 5a: quests (2026-12-16)
+
+`quest.rs` ports Game.Server/Quests: QuestMgr (SP_Quest_All / SP_Quest_Condiction_All / SP_Quest_Goods_All, in `Tables`), QuestInventory, BaseQuest and the conditions.
+- **Login:** LoadFromDatabase where UpdateItemForUser runs it (178 with every loaded quest), SkipFightPropQuests for old players, and on a new day Restart + a second LoadFromDatabase + OnPlayerLogin. The second load puts every quest in the list twice, with its triggers twice, as C# does.
+- **Save:** SaveToDatabase (SP_QuestData_Add) in SaveIntoDatabase after the ranks, and after a finish.
+- **Handlers:** 176 add (all the C# checks; any quest already in the list is refused, "Have"), 177 remove, 179 finish (1 s throttle, rewards, QUEST_FINISH back; like C#, also sent when the quest cannot be finished), 181 check (ClientModifyCondition).
+- **Finish rewards:** items to their bags (equip / prop / "farm" into the equip bag), fight items unlocking WeaklessGuildProgress steps with their gifts, the overflow by mail, gold, money, GP, riches (with SP_Consortia_Riches_Add), offer, gift tokens, and the GM notice. Not ported: reward buffs (no quest has one), the medal count update on RemoveTemplate 11408.
+- **Conditions:** every type's IsCompleted / Reset / event handler. Events run in subscription order through one invocation list (`subs`). Every Value change sends 178 at once outside Begin/CommitChanges, as the C# setter does.
+- **Events raised:**
+  - GameOver2v2, GameMarryTeam, GameOver (fight 35);
+  - AfterKillingLiving (fight 40; the id is the player's own, as in C#, so GameMonsterCondition never counts in PvP);
+  - ItemStrengthen, ItemCompose, ItemFusion (store);
+  - Paid (shop buy);
+  - NewGearEvent (equip moves and same-bag moves);
+  - PlayerLogin (new day).
+- **Events not raised yet (their C# sources are not ported):** MissionOver / MissionTurnOver / GameKillDrop (PvE, phase 6, the TurnProperty drop items), UsingItem, ItemMelt, ItemInsert, EnterHotSpring, AchievementQuest, AcademyEvent, MoneyCharge, pet/farm events.
+- **86 (QuestOneKeyFinishHandler)** is really "host starts the game"; not ported here.
+- **Verification (2026-12-16).** Scenario `q5/run.sh` (scratchpad) runs from the same player-DB snapshot through road-proxy and the AIR client logged in as rstestc1. rstestc1 has ~100 quests and NewDay in the past, so the login goes through Restart + the second load.
+  - Injected: 176 [1592, 538, 1595, 1673]; 181 (538, cond 1, 0); 44 buying 4 × shop 6124 for money (Shop conditions); 179 538, 1592, 1595 and 8 (not finishable); 177 1673.
+  - `q5/cmp.py`: every s2c packet matches byte for byte, including all the 178s. The only differences are dates, the random edictum ids (75), the unported achievements (228/229) and the client-timed 218.
+  - DB (questdata, user row with QuestSite, bags) is identical.
+  - Bugs found and fixed: BagType was read as a column (it is computed from CategoryID); a finished quest was missing from the 178 sent after SaveToDatabase; and, unrelated to quests, 75 could carry negative ids.
+

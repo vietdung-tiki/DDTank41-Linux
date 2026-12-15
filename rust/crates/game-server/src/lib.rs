@@ -20,6 +20,7 @@ pub mod out;
 pub mod player;
 pub mod props;
 pub mod props_default;
+pub mod quest;
 pub mod ring;
 pub mod rooms;
 pub mod save;

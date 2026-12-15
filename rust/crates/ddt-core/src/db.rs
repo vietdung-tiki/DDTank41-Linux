@@ -532,6 +532,14 @@ impl R {
         self.value(name).and_then(value_dt)
     }
 
+    /// A binary column's bytes; NULL (or a non-binary value) reads as empty.
+    pub fn bytes(&self, name: &str) -> Vec<u8> {
+        match self.value(name) {
+            Some(Value::Bytes(b)) => b.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// A DECIMAL column as text, which is how decimal.ToString() prints it (scale kept).
     pub fn decimal_str(&self, name: &str) -> String {
         self.str(name)

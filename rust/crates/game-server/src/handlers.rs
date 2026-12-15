@@ -14,7 +14,7 @@
 //! | 44 | UserBuyItemHandler | `shop.rs` |
 //! | 58, 59, 77, 78, 79, 122 | store handlers (compose, strengthen, overdue, fusion, store item, clear store) | `store.rs` |
 //! | 112, 113, 114, 116 | mail delete / take attachments / read / send | `mail.rs` |
-//! | 176, 179, 181 | QuestAdd / QuestFinish / QuestCheck | ignored (quests are phase 5) |
+//! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
 
 use std::sync::Arc;
 
@@ -124,8 +124,15 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
         }
         37 | 71 | 72 | 73 | 160 => crate::social::handle(world, client, &player, pkg).await?,
         129 => crate::consortia::handle(world, client, &player, pkg).await?,
-        176 | 179 | 181 => {
-            tracing::debug!("quest packet {} ignored (quests are phase 5)", pkg.code);
+        176 | 177 | 179 | 181 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            match pkg.code {
+                176 => crate::quest::add(world, client, d, pkg).await?,
+                177 => crate::quest::remove(world, client, d, pkg)?,
+                179 => crate::quest::finish(world, client, d, pkg).await?,
+                _ => crate::quest::check(world, client, d, pkg)?,
+            }
         }
         _ => return Ok(false),
     }

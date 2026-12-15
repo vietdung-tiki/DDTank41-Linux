@@ -184,7 +184,8 @@ pub fn move_item(world: &World, client: &ClientHandle, d: &mut PlayerData, bt: i
                 d.equip.update_item(from);
                 return false;
             }
-            // OnNewGearEvent: quest/achievement listeners (phase 5)
+            // OnNewGearEvent (quests; achievement listeners not ported)
+            crate::quest::fire(world, client, d, crate::quest::Ev::NewGear { category: fcat });
         }
         if is_equip_slot(from) {
             if let Some(t) = ti.as_ref() {
@@ -192,6 +193,7 @@ pub fn move_item(world: &World, client: &ClientHandle, d: &mut PlayerData, bt: i
                     d.equip.update_item(to);
                     return false;
                 }
+                crate::quest::fire(world, client, d, crate::quest::Ev::NewGear { category: t.category() });
             }
         }
     }
@@ -349,7 +351,8 @@ pub async fn change_place(world: &World, client: &Arc<ClientHandle>, d: &mut Pla
                 }
             }
             move_item(world, client, d, bag_type, place, to_place, count);
-            // OnNewGearEvent: quests (phase 5)
+            // OnNewGearEvent(item) (quests; achievement listeners not ported)
+            crate::quest::fire(world, client, d, crate::quest::Ev::NewGear { category: item.category() });
         } else if bag_type == STORE {
             if let Some(clone) = move_from_store(world, d, &item, place, to_place, to_bag_type) {
                 let full = tr(world, "UserChangeItemPlaceHandler.full", &[]);

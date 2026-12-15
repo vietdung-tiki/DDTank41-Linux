@@ -320,7 +320,10 @@ pub async fn buy(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData, 
         if e_msg == MSG_BIGBUGLE {
             send_mail_response(world, d.id(), MAIL_RESP_RECEIVER);
         }
-        // OnPaid: quest/achievement listeners (phase 5)
+        // OnPaid: the quest conditions (achievement listeners not ported)
+        let pay_goods: String = need.iter().map(|x| format!("{},", x.0)).collect();
+        let ev = crate::quest::Ev::Paid { money: p.money, gold: p.gold, offer: p.offer, gift_token: p.gifttoken, pet_score: p.pet_score, goods: &pay_goods };
+        crate::quest::fire(world, client, d, ev);
         add_log(world, d, "Buy Shop", &content).await;
     } else {
         let r = &d.row;

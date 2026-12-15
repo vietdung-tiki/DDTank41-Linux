@@ -322,7 +322,8 @@ pub fn send_edictum_version(world: &World, c: &ClientHandle) {
     let mut p = Packet::new(75);
     p.write_int(ids.len() as i32);
     for id in ids {
-        p.write_int(id + rand::random::<u32>() as i32 % 10000);
+        // Random.Next(10000): 0..9999
+        p.write_int(id + (rand::random::<u32>() % 10000) as i32);
     }
     c.send(&mut p);
 }

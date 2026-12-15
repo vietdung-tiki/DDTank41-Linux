@@ -68,6 +68,8 @@ pub struct Tables {
     /// CardMgr.list_0 (SP_Get_CardUpdateInfo): (Id, Level) -> (Attack, Defend, Agility, Lucky),
     /// first row wins as the C# list search.
     pub card_updates: HashMap<(i32, i32), [i32; 4]>,
+    /// QuestMgr (SP_Quest_All, SP_Quest_Condiction_All, SP_Quest_Goods_All).
+    pub quests: crate::quest::QuestMgr,
 }
 
 /// StrengthenGoodsInfo column indices in `Tables::strengthen_goods`.
@@ -106,6 +108,7 @@ impl Tables {
                 [r.i32("AddAttack"), r.i32("AddAgility"), r.i32("AddDefence"), r.i32("AddLuck"), r.i32("AddBlood"), r.i32("AddDamage"), r.i32("AddGuard")],
             );
         }
+        t.quests = crate::quest::QuestMgr::from_rows(rows(db, "SP_Quest_All").await, rows(db, "SP_Quest_Condiction_All").await, rows(db, "SP_Quest_Goods_All").await);
         t.pve_infos = rows(db, "SP_PveInfos_All").await.iter().map(|r| (r.i32("ID"), r.i32("LevelLimits"))).collect();
         for r in rows(db, "SP_Item_Strengthen_All").await {
             t.strengthens.entry(r.i32("StrengthenLevel")).or_insert([r.i32("Rock"), r.i32("Rock1"), r.i32("Rock2"), r.i32("Rock3")]);

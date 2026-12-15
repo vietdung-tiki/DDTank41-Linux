@@ -211,18 +211,28 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
             let is_win = pkg.read_bool()?;
             let _gain_xp = pkg.read_int()?;
             let _span = pkg.read_bool()?;
-            let _couple = pkg.read_bool()?;
+            let couple = pkg.read_bool()?;
             let _blood = pkg.read_int()?;
-            let _count = pkg.read_int()?;
+            let count = pkg.read_int()?;
             if let Some(g) = m.current_game(id) {
-                with_player!(m, id, |_w, _c, d| {
+                with_player!(m, id, |w, c, d| {
                     if g.room_type == RT_MATCH {
                         if is_win {
                             d.row.set("Win", d.row.i32("Win") + 1);
                         }
                         d.row.set("Total", d.row.i32("Total") + 1);
                     }
-                    // GameOver events (quests, achievements, 2v2, first blood...): phase 5
+                    // blood == 1: FightOneBloodIsWin (achievements, not ported); then the quest
+                    // events in the C# order: GameOver2v2, GameMarryTeam, GameOver
+                    use crate::quest::{fire, guild_war_counts, Ev};
+                    if count == 4 {
+                        fire(&w, &c, d, Ev::GameOver2v2 { win: is_win });
+                    }
+                    if couple {
+                        fire(&w, &c, d, Ev::MarryTeam { room_type: g.room_type, win: is_win });
+                    }
+                    let guild_counts = guild_war_counts(&w, g.room_type, g.game_type);
+                    fire(&w, &c, d, Ev::GameOver { room_type: g.room_type, game_type: g.game_type, win: is_win, guild_counts });
                 })
             }
         }
@@ -252,11 +262,20 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
         39 => with_player!(m, id, |w, c, d| {
             add_gp(&w, &c, d, pkg.param1).await;
         }),
-        // HandlePlayerOnKillingLiving: quest/achievement events and the world-boss titles
+        // HandlePlayerOnKillingLiving: OnKillingLiving(game, type, pkg.ClientID, isLiving, damage):
+        // the quest conditions (AfterKillingLiving; GameKillDrop is PvE). Achievements and the
+        // world-boss titles (id 1243 / 30004, never the player's own id) are not ported.
         40 => {
-            let _type = pkg.read_int()?;
-            let _living = pkg.read_bool()?;
+            let type_ = pkg.read_int()?;
+            let living = pkg.read_bool()?;
             let _damage = pkg.read_int()?;
+            if let Some(g) = m.current_game(id) {
+                with_player!(m, id, |w, c, d| {
+                    let guild_counts = crate::quest::guild_war_counts(&w, g.room_type, g.game_type);
+                    let ev = crate::quest::Ev::KillingLiving { room_type: g.room_type, game_type: g.game_type, guild_counts, type_, id, living };
+                    crate::quest::fire(&w, &c, d, ev);
+                })
+            }
         }
         41 => tracing::warn!("Fighting {n}: mission over (PvE) is not ported"),
         42 => consortia_fight(m, &mut pkg).await?,

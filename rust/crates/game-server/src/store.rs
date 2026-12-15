@@ -172,7 +172,7 @@ pub async fn strengthen(world: &World, client: &Arc<ClientHandle>, d: &mut Playe
         let old_user = item.user_id;
         d.store.add_item_to(item, 5);
         crate::bag::commit_added(world, client, d, STORE, 5, old_user).await;
-        // OnItemStrengthen: quests (phase 5)
+        crate::quest::fire(world, client, d, crate::quest::Ev::ItemStrengthen { category: cat, level });
         save::save_into_database(world, d).await;
         let item_id = d.store.get(5).map(|i| i.item_id).unwrap_or(item_id);
         if level >= 10 {
@@ -300,7 +300,7 @@ pub async fn compose(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerDa
         out::send_message(client, MSG_NORMAL, &tr(world, "ItemComposeHandler.NoLevel", &[]));
         return Ok(());
     }
-    // success: OnItemCompose (quests, phase 5)
+    crate::quest::fire(world, client, d, crate::quest::Ev::ItemCompose { template_id: stone.template_id });
     d.store.remove_template(stone.template_id, 1);
     commit_bag(world, client, d, STORE).await;
     if let Some(l) = &luck {
@@ -540,7 +540,7 @@ pub async fn fusion_handler(world: &World, client: &Arc<ClientHandle>, d: &mut P
         let mut item = ItemInfo::create_from_template(reward, 1, 105);
         item.is_binds = is_bind;
         item.valid_date = min_valid;
-        // OnItemFusion: quests (phase 5)
+        crate::quest::fire(world, client, d, crate::quest::Ev::ItemFusion { fusion_type: world.tmpl_i32(reward.template_id, "FusionType") });
         out::send_message(client, MSG_NORMAL, &format!("{}{}", tr(world, "ItemFusionHandler.Succeed1", &[]), reward.name));
         if matches!(reward.category_id, 7 | 8 | 9 | 14 | 16 | 17 | 35) {
             save::save_bag_of(world, d, 0).await;
