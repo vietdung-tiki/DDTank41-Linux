@@ -143,8 +143,10 @@ pub struct PlayerData {
     pub event_process: Vec<EventProcess>,
     pub weakless: Vec<u8>,
     pub vip_next_level_days_needed: i32,
-    /// SP_Sys_Eat_Pets_All row (PetInventory.EatPets); None sends zeros.
-    pub eat_pets: Option<R>,
+    /// PetInventory (with EatPets and GamePlayer.Pet).
+    pub pets: crate::pet::PetBag,
+    /// GamePlayer.HoGiap: the pet equips' moe guard of the last UpdatePlayerProperties.
+    pub ho_giap: i32,
     /// GamePlayer.m_showPP (PlayerProp.ViewCurrent sends 167 once it is set).
     pub show_pp: bool,
     /// GamePlayer.m_MainWeapon / m_currentSecondWeapon: ItemID of the item last seen in slots 6/15.
@@ -764,7 +766,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         event_process: Vec::new(),
         weakless: base64_decode(&row.str("WeaklessGuildProgressStr")),
         vip_next_level_days_needed: 0,
-        eat_pets: None,
+        pets: crate::pet::PetBag::new(),
+        ho_giap: 0,
         show_pp: false,
         main_weapon: None,
         second_weapon: None,
@@ -858,8 +861,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         .iter()
         .map(|r| EventProcess { active_type: r.i32("ActiveType"), conditions: r.i32("Conditions"), award_got: r.i32("AwardGot") })
         .collect();
-    // PetInventory: the pets are not loaded (phase 5); EatPets is (SendEatPetsInfo at login)
-    d.eat_pets = rows(world, DbName::Player, "SP_Sys_Eat_Pets_All", &[("@ID", id.into())]).await.into_iter().next();
+    // PetInventory.LoadFromDatabase (one 68/1 with every pet)
+    crate::pet::load(world, client, &mut d).await;
     load_bag(world, &mut d.farm, id).await;
     commit(client, id, &mut d.farm);
     // PlayerActives.LoadFromDatabase
@@ -892,6 +895,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
             d.row.set("GP", l.0);
         }
     }
+    // UpdatePet(m_petBag.GetPetIsEquip())
+    d.pets.update_active();
     // CheckNewDay
     if d.row.dt("NewDay").date() < today {
         new_day(world, client, &mut d).await;
@@ -1072,7 +1077,7 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     out::send_open_vip(client, &d);
     props::update_player_properties(world, client, &mut d).await;
     // PetBag.UpdateEatPets
-    out::send_eat_pets_info(client, d.id(), d.eat_pets.as_ref());
+    crate::pet::send_eat_pets_info(client, d.id(), &d.pets.eat);
     // Actives.SendEvent: chicken box / lucky star activities when open
     if world.prop_date("NewChickenEndTime").map(|e| now().date() < e.date()).unwrap_or(false) {
         out::send_chicken_box_open(world, client, d.id());

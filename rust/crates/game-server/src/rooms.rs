@@ -446,8 +446,28 @@ fn pkt_room_player_add(world: &World, d: &PlayerData, m: &Member, ping_ms: i64) 
     p.write_string(&r.str("honourOfMaster"));
     p.write_bool(d.match_info.daily_league_first);
     p.write_int(d.match_info.daily_league_last_score);
-    // Pet: pets are not loaded (phase 5)
-    p.write_int(0);
+    // GamePlayer.Pet; SkillEquip pairs as (place, id) (int.Parse of a bad pair throws in C#)
+    match d.pets.active_pet() {
+        None => p.write_int(0),
+        Some(pet) => {
+            p.write_int(1);
+            p.write_int(pet.place);
+            p.write_int(pet.template_id);
+            p.write_int(pet.id);
+            p.write_string(pet.name.as_deref().unwrap_or(""));
+            p.write_int(d.id());
+            p.write_int(pet.level);
+            let pairs: Vec<&str> = pet.skill_equip.as_deref().unwrap_or("").split('|').collect();
+            p.write_int(pairs.len() as i32);
+            for t in pairs {
+                let mut it = t.split(',');
+                let a: i32 = it.next().and_then(|x| x.trim().parse().ok()).unwrap_or(0);
+                let b: i32 = it.next().and_then(|x| x.trim().parse().ok()).unwrap_or(0);
+                p.write_int(b);
+                p.write_int(a);
+            }
+        }
+    }
     p
 }
 
@@ -1813,7 +1833,19 @@ impl Mgr {
             tracing::warn!("GameStart: dungeon tickets (map 13) are not ported");
         }
         if !flag {
-            // PetBag.ReduceHunger: pets are not loaded (phase 5)
+            // PetBag.ReduceHunger of each player (not viewers or warrior accounts)
+            for pid in self.rooms[ri].players() {
+                if self.member(pid).is_viewer() {
+                    continue;
+                }
+                let (Some(gp), Some(c)) = (self.game_player(pid), self.world.client_of(pid)) else { continue };
+                let mut g = gp.data.lock().await;
+                if let Some(d) = g.as_mut() {
+                    if !is_player_warrior(d) {
+                        crate::pet::reduce_hunger(&self.world, &c, d);
+                    }
+                }
+            }
             self.start_game_action(ri).await;
         } else {
             self.rooms[ri].is_playing = false;

@@ -2,9 +2,10 @@
 //! (UpdateBaseProperties, UpdateStyle, GetUserNimbus, ApertureEquip, UpdateWeapon,
 //! UpdateSecondWeapon, UpdateFightPower, PlayerProp.ViewCurrent, CommitChanges), with their
 //! packets in the C# order. Contributions ported: equipment (template + compose), latent energy,
-//! hole gems (category 11), exercise (Texp), rank titles (NewTitleMgr), totem, necklace blood.
+//! hole gems (category 11), exercise (Texp), rank titles (NewTitleMgr), totem, necklace blood,
+//! cards, pets (pet.rs: totals, evolution, pet-equip moe levels and HoGiap).
 //! Not ported (logged when a player has them): gold equipment (GoldEquipMgr), fight-spirit gems,
-//! cards, pets/pet equips, suits (PropertySuit), avatar collection.
+//! suits (PropertySuit), avatar collection.
 
 use crate::client::ClientHandle;
 use crate::item::ItemInfo;
@@ -62,9 +63,17 @@ fn honor_rank(d: &PlayerData) -> Option<&crate::player::UserRank> {
     d.ranks.iter().find(|r| r.name.contains(&honor) && r.is_valid())
 }
 
-/// GamePlayer.GetBaseAttack (cards and avatar collection not ported).
+/// The equipped cards' template Property4/5 + Damage/Guard (CardBag.GetCards(0, 4)).
+fn card_base(world: &World, d: &PlayerData, guard: bool) -> i32 {
+    d.card_bag
+        .equipped()
+        .filter_map(|c| world.template(c.template_id).map(|t| if guard { t.property5 + c.guard } else { t.property4 + c.damage }))
+        .sum()
+}
+
+/// GamePlayer.GetBaseAttack (avatar collection not ported).
 pub fn base_attack(world: &World, d: &PlayerData) -> f64 {
-    let mut num2 = 0;
+    let mut num2 = card_base(world, d, false);
     if let Some(r) = honor_rank(d) {
         num2 += r.damage;
     }
@@ -91,9 +100,9 @@ pub fn base_attack(world: &World, d: &PlayerData) -> f64 {
     a as f64
 }
 
-/// GamePlayer.GetBaseDefence (cards, pet guard and avatar collection not ported).
+/// GamePlayer.GetBaseDefence (avatar collection not ported). HoGiap is added at the end.
 pub fn base_defence(world: &World, d: &PlayerData) -> f64 {
-    let mut num = 0;
+    let mut num = card_base(world, d, true);
     if let Some(r) = honor_rank(d) {
         num += r.guard;
     }
@@ -118,7 +127,7 @@ pub fn base_defence(world: &World, d: &PlayerData) -> f64 {
     }
     def += num;
     def += world.tables.totem_prop(d.row.i32("totemId"), TOTEM_GUA);
-    def as f64
+    def as f64 + d.ho_giap as f64
 }
 
 /// GamePlayer.UpdateFightPower (ends with OnPlayerPropertyChanged).
@@ -188,6 +197,8 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     let id = d.id();
     // GetUserCardEuqip (SP_Users_Items_Card_Equip): read and unused, as in C#
     let _ = rows(world, DbName::Player, "SP_Users_Items_Card_Equip", &[("@UserID", id.into())]).await;
+    // m_player.UpdatePet(PetBag.GetPetIsEquip())
+    d.pets.update_active();
     let mut v = [0i32; 4]; // attack, defence, agility, luck
     let mut hp = 0;
     let mut strengthen = 0;
@@ -277,10 +288,11 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     v[2] += world.tables.totem_prop(totem, TOTEM_AGI);
     v[3] += world.tables.totem_prop(totem, TOTEM_LUC);
     hp += world.tables.totem_prop(totem, TOTEM_BLO);
+    let (pet, pet_guard) = crate::pet::property_bonus(world, d);
     for k in 0..4 {
-        v[k] += tx[k] + card[k];
+        v[k] += tx[k] + card[k] + pet[k];
     }
-    hp += tx[4];
+    hp += tx[4] + pet[4];
     // UpdateBaseProperties
     let r = &d.row;
     if v[0] != r.i32("Attack") || v[1] != r.i32("Defence") || v[2] != r.i32("Agility") || v[3] != r.i32("Luck") {
@@ -293,6 +305,7 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     let grade = d.row.i32("Grade");
     let new_hp = ((hp + world.tables.level_plus_blood(grade) + d.row.i32("Defence") / 10) as f64 * base_blood(d)) as i32;
     d.row.set("hp", new_hp);
+    d.ho_giap = pet_guard;
     // UpdateStyle
     if style != d.row.str("Style") || color != d.row.str("Colors") || skin != d.row.str("Skin") {
         d.row.set("Style", style);

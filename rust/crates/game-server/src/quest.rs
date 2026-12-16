@@ -20,8 +20,8 @@
 //! AfterKillingLiving (fight.rs), ItemStrengthen / ItemCompose / ItemFusion (store.rs), Paid
 //! (shop.rs), NewGearEvent (bag.rs), AfterUsingItem (fight props, bugles), PlayerLogin (new day).
 //! Not raised (their C# sources are not ported): MissionOver / MissionTurnOver / GameKillDrop
-//! (PvE), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge and the pet/farm
-//! events. The achievement record conditions (achievement.rs) share the invocation list.
+//! (PvE), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge and the farm
+//! events (AdoptPet is raised by pet.rs). The achievement record conditions (achievement.rs) share the invocation list.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -288,6 +288,8 @@ pub enum Ev<'a> {
     ItemMelt { category: i32 },
     ItemInsert,
     UsingItem { template_id: i32 },
+    /// AdoptPetEvent (AdoptPet handler).
+    AdoptPet,
     Paid { money: i32, gold: i32, offer: i32, gift_token: i32, pet_score: i32, goods: &'a str },
     NewGear { category: i32 },
     PlayerLogin,
@@ -533,6 +535,12 @@ fn on_event(c: &QuestCond, value: i32, ev: &Ev) -> Vec<i32> {
         (3, Ev::UsingItem { template_id }) => {
             if template_id == p1 && v > 0 {
                 set(v - 1, &mut v, &mut out);
+            }
+        }
+        // AdoptPetCondition
+        (48, Ev::AdoptPet) => {
+            if v < p2 {
+                set(v + 1, &mut v, &mut out);
             }
         }
         _ => {}

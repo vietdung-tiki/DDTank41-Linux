@@ -458,16 +458,6 @@ pub fn send_update_player_property(c: &ClientHandle, d: &PlayerData) {
     c.send(&mut p);
 }
 
-/// SendEatPetsInfo: PET (68) sub-code 33.
-pub fn send_eat_pets_info(c: &ClientHandle, id: i32, e: Option<&ddt_core::R>) {
-    let mut p = Packet::with_client(68, id);
-    p.write_byte(33);
-    for k in ["weaponExp", "weaponLevel", "clothesExp", "clothesLevel", "hatExp", "hatLevel"] {
-        p.write_int(e.map(|r| r.i32(k)).unwrap_or(0));
-    }
-    c.send(&mut p);
-}
-
 /// GameProperties.ConvertStringArrayToIntArray.
 fn prop_ints(world: &World, name: &str) -> Vec<i32> {
     world.prop(name).unwrap_or("").split(',').map(|v| v.trim().parse().unwrap_or(0)).collect()

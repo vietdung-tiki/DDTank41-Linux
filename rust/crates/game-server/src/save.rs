@@ -1,8 +1,8 @@
 //! The player's database writes (PlayerBussiness): UpdatePlayer, UpdateUserTexpInfo,
 //! UpdateUserMatchInfo, the bags' UpdateGoods, ranks, extra, buffers, event process, and
 //! GamePlayer.SaveIntoDatabase which runs them (login, the DBAutosaveInterval timer, Quit).
-//! Quests are saved after the ranks. Achievement, pet, farm, actives and avatar saves are not ported (those inventories
-//! are not loaded yet).
+//! Quests are saved after the ranks. The farm (PlayerFarm) and avatar-collection saves are not
+//! ported (those inventories are not loaded yet).
 
 use ddt_core::{DbName, P};
 
@@ -311,6 +311,7 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     crate::achievement::save(world, d).await;
     crate::buffer::save(world, d).await;
     save_extra(world, d).await;
+    crate::pet::save(world, d, true).await;
     crate::actives::save(world, d).await;
 }
 

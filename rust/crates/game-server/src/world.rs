@@ -80,6 +80,8 @@ pub struct Tables {
     pub item_boxes: crate::itembox::ItemBoxes,
     /// DropMgr (SP_Drop_Condiction_All, SP_Drop_Item_All).
     pub drops: crate::drop::DropTables,
+    /// PetMgr and PetMoePropertyMgr.
+    pub pets: crate::pet::PetTables,
     /// EventAwardMgr.m_EventAwards (SP_EventAwardItem_All): ActivityType -> rows in SP order.
     pub event_awards: HashMap<i32, Vec<crate::actives::EventAward>>,
     /// WorldEventMgr.m_luckyStartToptenAward (SP_LuckyStart_Topten_Award_All, first row of an ID).
@@ -167,6 +169,16 @@ impl Tables {
             }
         }
         t.cards = crate::card::CardTables::from_rows(rows(db, "SP_Get_CardUpdateCondiction").await, rows(db, "SP_Get_CardUpdateInfo").await);
+        t.pets = crate::pet::PetTables::from_rows(
+            rows(db, "SP_PetConfig_All").await,
+            rows(db, "SP_PetLevel_All").await,
+            rows(db, "SP_PetSkillTemplateInfo_All").await,
+            rows(db, "SP_PetTemplateInfo_All").await,
+            rows(db, "SP_PetExpItemPriceInfo_All").await,
+            rows(db, "SP_PetFightProperty_All").await,
+            rows(db, "SP_PetStarExp_All").await,
+            rows(db, "SP_Pet_Moe_Property_All").await,
+        );
         for r in rows(db, "SP_Fusion_All").await {
             let mut l = [r.i32("Item1"), r.i32("Item2"), r.i32("Item3"), r.i32("Item4")];
             l.sort();
@@ -317,6 +329,11 @@ impl World {
     /// Random.Next(min, max).
     pub fn rand_range(&self, min: i32, max: i32) -> i32 {
         self.rng.lock().next_range(min, max)
+    }
+
+    /// Random.NextDouble().
+    pub fn rand_double(&self) -> f64 {
+        self.rng.lock().next_double()
     }
 
     /// RandomSafe.Next(min, max): Next(1, 50) draws, then that many Next(min, max), the last one wins.

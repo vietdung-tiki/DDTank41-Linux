@@ -139,3 +139,35 @@ pub fn copy_drop(world: &World, copy_id: i32, user: i32) -> Option<Vec<ItemInfo>
     }
     None
 }
+
+/// eDropType.Trminhpc.
+const DROP_TRMINHPC: i32 = 13;
+
+/// DropInventory.GetPetDrop(copyId, user) (GetDropPets): Some(list) when the drop runs, the list
+/// None when its pet template is missing (C# hands back null); None when there is no drop.
+pub fn pet_drop(world: &World, copy_id: i32, user: i32) -> Option<Option<Vec<i32>>> {
+    let drop_id = world.tables.drops.find_condiction(DROP_TRMINHPC, &copy_id.to_string(), &user.to_string());
+    if drop_id <= 0 {
+        return None;
+    }
+    let list = world.tables.drops.items.get(&drop_id).map(|v| v.as_slice()).unwrap_or(&[]);
+    let Some(max) = list.iter().map(|s| s.random).max() else {
+        tracing::error!("Drop Error：{DROP_TRMINHPC} @ empty drop {drop_id}");
+        return None;
+    };
+    let max_round = world.rand(max);
+    let filt: Vec<&DropItem> = list.iter().filter(|s| s.random >= max_round).collect();
+    let n = filt.len() as i32;
+    if n == 0 {
+        return None;
+    }
+    let mut out: Option<Vec<i32>> = None;
+    for i in random_unrepeat(world, 0, n - 1, 1.min(n)) {
+        let d = filt[i as usize];
+        let _count = world.rand_range(d.begin_data, d.end_data);
+        if world.tables.pets.templates.contains_key(&d.item_id) {
+            out.get_or_insert_with(Vec::new).push(d.item_id);
+        }
+    }
+    Some(out)
+}

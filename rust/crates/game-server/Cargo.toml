@@ -16,6 +16,7 @@ mysql_async.workspace = true
 quick-xml.workspace = true
 rsa = "0.9"
 rand = "0.8"
+serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [[bin]]

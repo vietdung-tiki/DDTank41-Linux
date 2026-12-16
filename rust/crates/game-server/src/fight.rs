@@ -169,7 +169,21 @@ pub async fn add_room_packet(m: &Mgr, ri: usize) -> Packet {
                 p.write_datetime(&r.dt("VIPExpireDay"));
                 p.write_bool(d.match_info.daily_league_first);
                 p.write_int(d.match_info.daily_league_last_score);
-                p.write_bool(false); // Pet: pets are not loaded (phase 5)
+                // GamePlayer.Pet (the equipped pet of the last UpdatePlayerProperties)
+                match d.pets.active_pet() {
+                    Some(pet) => {
+                        p.write_bool(true);
+                        p.write_int(pet.place);
+                        p.write_int(pet.template_id);
+                        p.write_int(pet.id);
+                        p.write_string(pet.name.as_deref().unwrap_or(""));
+                        p.write_int(pet.user_id);
+                        p.write_int(pet.level);
+                        p.write_string(pet.skill.as_deref().unwrap_or(""));
+                        p.write_string(pet.skill_equip.as_deref().unwrap_or(""));
+                    }
+                    None => p.write_bool(false),
+                }
                 p.write_int(0); // CardBuff
                 p
             })
