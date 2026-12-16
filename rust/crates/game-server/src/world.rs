@@ -307,7 +307,9 @@ pub struct World {
     pub players: Mutex<HashMap<i32, Arc<ClientHandle>>>,
     /// One generator for the handlers' static Random / RandomSafe instances. Seeded from env
     /// DDT_ROAD_SEED for repeatable runs, else from the clock.
-    pub rng: Mutex<ddt_core::net::NetRandom>,
+    pub rng: Arc<Mutex<ddt_core::net::NetRandom>>,
+    /// LittleGameWorldMgr.
+    pub little: Arc<crate::little_game::LittleWorld>,
     /// ActiveSystemMgr.m_recordList: the lucky star reward records (TemplateID, Count, nickName).
     pub luck_star_records: Mutex<Vec<(i32, i32, String)>>,
 }

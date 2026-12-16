@@ -138,7 +138,8 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         center: parking_lot::Mutex::new(None),
         login: parking_lot::Mutex::new(HashMap::new()),
         players: parking_lot::Mutex::new(HashMap::new()),
-        rng: parking_lot::Mutex::new(ddt_core::net::NetRandom::new(game_server::world::rng_seed())),
+        rng: Arc::new(parking_lot::Mutex::new(ddt_core::net::NetRandom::new(game_server::world::rng_seed()))),
+        little: Default::default(),
     });
     // RankMgr.Init: UpdateRank + rank dates now, then every hour
     world.reload_ranks().await;
@@ -234,12 +235,25 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
             }
         });
     }
+    // m_LittleGameScanTimer: LittleGameScan at the next minute, then every minute
+    {
+        let w = world.clone();
+        let first = Duration::from_millis(60_000 - u64::from(chrono::Timelike::second(&chrono::Local::now())) * 1000);
+        tokio::spawn(async move {
+            let mut t = tokio::time::interval_at(tokio::time::Instant::now() + first, Duration::from_secs(60));
+            loop {
+                t.tick().await;
+                game_server::little_game::scan(&w);
+            }
+        });
+    }
     init_component(true, "Init Global Timers")?;
     init_component(center::init_login_server(&world).await, "Login To CenterServer")?;
     battle::start(&battles);
     init_component(game_server::ring::start(&battles), "AutoBot Init")?;
     // RobotManager.Init: no robots (countBot = 0, countRoom = 0)
     init_component(true, "RobotManager Start")?;
+    init_component(game_server::little_game::init(&world), "LittleGameWorldMgr Init")?;
     tokio::spawn(client::listen(world.clone(), listener));
     init_component(true, "base.Start()")?;
     tracing::info!("GameServer is now open for connections!");

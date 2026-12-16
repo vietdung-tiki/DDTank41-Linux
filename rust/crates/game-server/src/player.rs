@@ -374,6 +374,8 @@ impl GamePlayer {
     pub async fn quit(&self, world: &World) {
         // CurrentRoom.RemovePlayerUnsafe or WaitingRoom.RemovePlayer
         crate::rooms::quit(self.id).await;
+        // ConsortiaTaskMgr.RemovePlayer (not ported), LittleGameWorldMgr.RemovePlayer
+        crate::little_game::quit(world, self.id);
         {
             let mut g = self.data.lock().await;
             if let Some(d) = g.as_mut() {
@@ -1078,7 +1080,9 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     }
     let consortia = d.row.i32("ConsortiaID");
     out::send_login_success(world, client, &d);
-    // LittleGameWorldMgr.IsOpen is false until a little game starts: SendLittleGameActived skipped
+    if world.little.is_open() {
+        crate::little_game::send_little_game_actived(world, client);
+    }
     out::send_update_public_player(client, &d);
     out::send_weakless_guild_progress(client, d.id(), &d.weakless);
     // ProcessConsortiaAndPet: processors only
