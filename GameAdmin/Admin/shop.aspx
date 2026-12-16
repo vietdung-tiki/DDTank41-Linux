@@ -30,6 +30,8 @@
         #shopSimple .pack { margin: 4px 0 4px 114px; }
         #shopSimple .pack input[type=number] { width: 80px; }
         #shopSimple .packs { display: inline-block; }
+        #shopForm #shopSimple label { display: inline; width: auto; margin: 0; }
+        #shopSimple .muted a { color: #0055AA; text-decoration: underline; }
         #shopForm input[type=number] { width: 105px; }
         #shopForm input[type=datetime-local] { width: 205px; }
         #shopPager { margin: 10px 0; }

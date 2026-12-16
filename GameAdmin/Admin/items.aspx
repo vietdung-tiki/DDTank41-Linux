@@ -525,7 +525,7 @@
                 $j("#itemFormMessage").text("Đang lưu...");
                 call("SaveItemTemplate", { TemplateID: editingItem.TemplateID, Data: JSON.stringify(data) }, function (r) {
                     if (!r.Saved) { $j("#itemFormMessage").text(r.Message); return; }
-                    setMessage(r.Message + " — file client: " + (r.Xml ? "đã tạo lại" : "LỖI") + ", game server: " + (r.Servers ? "đã nạp lại" : "LỖI"), r.Xml && r.Servers);
+                    setMessage(r.Message, r.Xml && r.Servers);
                     closeItem();
                     load();
                 }, function () { $j("#itemFormMessage").text("Không lưu được item."); });
