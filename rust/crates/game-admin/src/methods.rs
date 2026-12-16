@@ -81,6 +81,8 @@ const METHODS: &[(&str, &[(&str, Kind)])] = &[
     ("GetShopItems", &[]),
     ("SaveShopItem", &[("Data", Kind::Str), ("IsUpdate", Kind::Bool)]),
     ("DeleteShopItem", &[("ID", Kind::Int)]),
+    ("GetItemTemplates", &[("Keyword", Kind::Str), ("CategoryID", Kind::Int), ("Sex", Kind::Int), ("Sale", Kind::Int), ("Page", Kind::Int), ("PageSize", Kind::Int)]),
+    ("ReloadShop", &[]),
 ];
 
 /// How a call ended, as Program.cs:CallPageMethod answers it.
@@ -139,6 +141,8 @@ pub async fn call(app: &App, method: &str, body: &str) -> Outcome {
         "GetShopItems" => bussiness::get_shop_items(app).await,
         "SaveShopItem" => Ok(save_shop_item(app, a.str(0), a.bool(1)).await),
         "DeleteShopItem" => Ok(delete_shop_item(app, a.int(0)).await),
+        "GetItemTemplates" => crate::items_page::get_item_templates(app, a.str(0), a.int(1), a.int(2), a.int(3), a.int(4), a.int(5)).await,
+        "ReloadShop" => Ok(crate::items_page::reload_shop(app).await),
         other => unreachable!("page method {other} is listed but not dispatched"),
     };
     match result {
@@ -378,7 +382,7 @@ async fn load_item_icon_filter(app: &App, category_id: i32, keyword: Option<&str
 
 /// AdminMethods.cs:232 FoldText: lower case without Vietnamese accents ("Đá Cường Hoá" -> "da cuong
 /// hoa"): FormD, combining marks dropped, đ/Đ as d.
-fn fold_text(text: &str) -> String {
+pub(crate) fn fold_text(text: &str) -> String {
     text.nfd()
         .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .map(|c| {
