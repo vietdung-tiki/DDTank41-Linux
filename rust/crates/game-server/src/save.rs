@@ -10,7 +10,7 @@ use crate::item::Inventory;
 use crate::player::{vip_next_level_days_needed, EventProcess, PlayerData};
 use crate::world::World;
 
-async fn call(world: &World, proc_: &str, params: &[(&str, P)]) -> Option<ddt_core::ProcResult> {
+pub(crate) async fn call(world: &World, proc_: &str, params: &[(&str, P)]) -> Option<ddt_core::ProcResult> {
     match world.db.call(DbName::Player, proc_, params).await {
         Ok(r) => Some(r),
         Err(e) => {
@@ -293,28 +293,6 @@ async fn save_extra(world: &World, d: &mut PlayerData) {
     }
 }
 
-/// BufferList.SaveToDatabase: SaveBuffer (SP_User_Buff_Add) for each buffer.
-async fn save_buffers(world: &World, d: &PlayerData) {
-    for b in &d.buffers {
-        call(
-            world,
-            "SP_User_Buff_Add",
-            &[
-                ("@UserID", d.id().into()),
-                ("@Type", b.type_.into()),
-                ("@BeginDate", b.begin_date.into()),
-                ("@Data", b.data.clone().into()),
-                ("@IsExist", b.is_exist.into()),
-                ("@ValidDate", b.valid_date.into()),
-                ("@ValidCount", b.valid_count.into()),
-                ("@Value", b.value.into()),
-                ("@TemplateID", b.template_id.into()),
-            ],
-        )
-        .await;
-    }
-}
-
 /// GamePlayer.SaveIntoDatabase (with the UpdateUserTexpInfo / UpdatePlayer / UpdateUserMatchInfo
 /// that LoadFromDatabase runs first; the C# skips UpdatePlayer when nothing changed since the
 /// last one, which writes the same values).
@@ -329,8 +307,9 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     save_ranks(world, d).await;
     d.quests.save(world).await;
     crate::achievement::save(world, d).await;
-    save_buffers(world, d).await;
+    crate::buffer::save(world, d).await;
     save_extra(world, d).await;
+    crate::actives::save(world, d).await;
 }
 
 /// PlayerBussiness.AddGoods: SP_Users_Items_Add, the new ItemID back in the item.

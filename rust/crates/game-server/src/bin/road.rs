@@ -207,6 +207,32 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
             }
         });
     }
+    // BuffScanTimerProc: every minute, BufferList.Update of each player
+    {
+        let w = world.clone();
+        let every = Duration::from_secs(60);
+        tokio::spawn(async move {
+            let mut t = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+            loop {
+                t.tick().await;
+                tracing::info!("Buff Scaning ...");
+                let start = std::time::Instant::now();
+                let clients: Vec<_> = w.players.lock().values().cloned().collect();
+                let mut n = 0;
+                for c in clients {
+                    if let Some(p) = c.player() {
+                        let mut g = p.data.lock().await;
+                        if let Some(d) = g.as_mut() {
+                            game_server::buffer::update(&w, &c, d);
+                            n += 1;
+                        }
+                    }
+                }
+                tracing::info!("Buff Scan complete!");
+                tracing::info!("Buff all {n} players in {}ms", start.elapsed().as_millis());
+            }
+        });
+    }
     init_component(true, "Init Global Timers")?;
     init_component(center::init_login_server(&world).await, "Login To CenterServer")?;
     battle::start(&battles);

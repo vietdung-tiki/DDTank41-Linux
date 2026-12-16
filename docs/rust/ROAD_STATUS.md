@@ -491,3 +491,32 @@ Not ported / known gaps:
     - DB identical: Sys_Users_Record, AchievementData, Sys_User_Rank, user row.
     - Remaining differences: dates, the random edictum ids (75) and quest RandDobule, and client-timed packets (178 answers to the client's 176s, 18/94, 218).
   - The phase 5a quest scenario (rstestc1) now also matches its 228/229s, including the gold and grade 229s raised during a quest finish. DB identical.
+
+## Phase 5c: daily awards, buffers, active system (2026-12-16)
+
+- **Buffers (`buffer.rs`, BufferList / AbstractBuffer):** buffers are started, not just read.
+  - Login (LoadFromDatabase, after the achievements): the user's buffers (SP_User_Buff_All, but not the IsConsortiaBuff1 types 102/104/105/107/109/110) and the guild's (SP_User_Consortia_Buff_All) start inside Begin/CommitChanges, so one 185 + 129/26 goes out when any started. Then Update stops the expired ones (185 + 129/26 each, saved with IsExist 0).
+  - Start per class: same-class merge adds ValidDate (11-73), the guild buffers compare Value (101-112), the world boss buffers replace ValidDate (400-406). Types CreateBuffer does not list start nothing.
+  - RemoveBuffer leaves the type in m_bufferInfos, so a later Start of that type sends 185 but adds nothing (kept).
+  - 129/26 lists every consortia buff template id (SP_Consortia_Buff_Temp_All; the C# capture lists the game DB's 40 rows) with the guild buffer of that id when the player is in a guild.
+  - BuffScanTimerProc (every 60 s): BufferList.Update of each player (`bin/road.rs`).
+  - Save: every buffer but the IsConsortiaBuff1 types, then the stopped ones.
+  - Not modelled: GamePlayer.FightBuffs and the GPAddPlus / OfferAddPlus / CanUseProp / KickProtect fields (the fight derives them from the buffers), the 185 sent to the current room.
+- **ItemBoxMgr (`itembox.rs`):** SP_ItemsBox_All and ItemMgr's time boxes (SP_TimeBox_Award_All); CreateItemBox (every IsSelect row plus one random row among the rest) as the 5-ref overload: -100 gold, -200 point, -300 gift token, 11107 exp, -800 honor.
+- **Handlers (`daily.rs`):**
+  - 5 SyncSystemDate: the packet back with the server time.
+  - 13 DailyAward:
+    - 0: AwardMgr.AddDailyAward (once a day: DayLoginCount + 1, LastAward, the first type-0 Daily_Award row starts as a buffer of ValidDate minutes) and SP_Users_LastAward.
+    - 2: the egg (LastGetEgg, item 112059 into the prop bag).
+    - 3: the VIP box (FindItemBoxTypeAndLv(2, VIPLevel), SP_UpdateUserLastVIPPackTime). The handler passes (gold, point, giftToken, medal, exp) to the overload's (gold, point, giftToken, exp, honor): 11107 counts as medals, as in C#.
+    - 5: DailyLogList (SP_DailyLogList_Single / SP_DailyLogList_Update; the update SP never inserts).
+    - The GM_NOTICE text with the item list ("Name x Count", repeats merged) and its last character replaced by ".".
+  - 103 DailyRecord: the rows of SP_DailyRecordInfo_Single, each deleted.
+  - 258 NoviceActivityGetAward and 259 FirstRechargeGetAward: event rewards (SP_Get_EventRewardInfo_Type / SP_Get_EventRewardGoods_Type, game DB) by mail (eMailType.Manage), UpdateEventCondition(type, condition, false, awardGot), LastOpenCard throttles of 1.5 s / 0.5 s.
+- **PlayerActives (`actives.rs`):** LoadFromDatabase (SP_GetSingleActiveSystem, or the CreateActiveSystemInfo defaults) after the farm bag; SaveToDatabase after Extra (SP_Active_System_Data_Update, or SP_ActiveSystem_Add for a new info). SP_ActiveSystem_Add does not insert UserID, so the row has UserID 0 until the next save updates it by ID; C# behaves the same.
+- **Not ported yet:** EventLiveInventory (no Event_Live row is current), the chicken box / lucky star / labyrinth activities (ActivityPackageHandler, ChickenBoxHandler), 300 (speed-hack check) and 221 (gift).
+- **Fixed on the way (all mail paths):** PlayerBussiness.SendMail calls CenterServiceClient.MailNotice(ReceiverID) after SP_Mail_Send, and the Center sends 117 to an online receiver. `mail::send_mail` did not, so every mail sent by the Rust Road missed that 117.
+- **Verification (2026-12-16):** `tools/road-scenario/run-daily.sh`, rstestc2 (13 with 0/0/2/2/3/5, 103, 258 (1,1) and (1,2), 259, 5).
+  - DB identical: User_Buff, the new Sys_Active_System_Data row, DailyLogList, event process, user row (DayLoginCount, LastAward, LastGetEgg), bags, the reward mails.
+  - Packets: every 3/64/103/117/129-26/185/258/5 matches C# apart from date bytes. The 117 of MailNotice reaches the client just after the handler's message instead of just before it (Center round-trip timing).
+  - Remaining differences, as before: the random edictum ids (75), quest RandDobule, client-timed 178/218/18/94.

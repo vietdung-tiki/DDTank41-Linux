@@ -22,3 +22,10 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
   - Logs in as rstestc2, who has no Sys_Users_Record rows and a NewDay in the past. So the login creates the 90 records in the Hashtable order and goes through the new-day path, where quests and achievements share the PlayerLogin invocation list.
   - Injects 230 for 5081 (title + 50 points), 5094 (20 points), 5094 again (already done) and 999999 (unknown).
   - Dumps Sys_Users_Record, AchievementData, Sys_User_Rank and the user row into `<label>.db.txt`.
+
+## Daily awards (phase 5c)
+
+- `run-daily.sh <dotnet|rust> <label>`: files in `$S/c5`, image `ddtank-game:rs-c5` by default.
+  - rstestc2 again. Before the start: Conditions = 10 for event type 1 (so 258 (1, 1) passes its condition and mails the rewards), and no Sys_Active_System_Data row (the login creates one).
+  - Injects 13 with 0, 0, 2, 2, 3, 5 (daily buffer twice, egg twice, VIP box, daily log), 103, 258 (1, 1) and (1, 2), 259 and 5.
+  - Dumps User_Buff, the last Sys_Active_System_Data rows, DailyLogList, the event process, the user row, the bags, the mails and DailyRecordInfo into `<label>.db.txt`.

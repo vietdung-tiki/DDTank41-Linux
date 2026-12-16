@@ -32,7 +32,8 @@ pub struct MailInfo {
     pub annex_remark: String,
 }
 
-/// PlayerBussiness.SendMail: SP_Mail_Send; the new ID comes back in `mail.id`.
+/// PlayerBussiness.SendMail: SP_Mail_Send (the new ID comes back in `mail.id`), then
+/// CenterServiceClient.MailNotice(ReceiverID).
 pub async fn send_mail(world: &World, mail: &mut MailInfo) -> bool {
     let s = |v: &String| -> P { P::Str(v.clone()) };
     let params: Vec<(&str, P)> = vec![
@@ -69,6 +70,10 @@ pub async fn send_mail(world: &World, mail: &mut MailInfo) -> bool {
     match world.db.call(DbName::Player, "SP_Mail_Send", &params).await {
         Ok(r) => {
             mail.id = r.out_i32("ID").unwrap_or(0);
+            // CenterServiceClient.MailNotice(ReceiverID): the Center sends 117 to an online receiver
+            if let Err(e) = ddt_core::web::center::mail_notice(&world.http, &world.settings, mail.receiver_id).await {
+                tracing::error!("Init: MailNotice: {e:#}");
+            }
             true
         }
         Err(e) => {

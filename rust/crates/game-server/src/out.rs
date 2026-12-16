@@ -334,15 +334,7 @@ pub fn send_buffer_list(c: &ClientHandle, id: i32, buffers: &[Buffer]) {
     let mut p = Packet::with_client(186, id);
     p.write_int(list.len() as i32);
     for b in list {
-        p.write_int(b.type_);
-        p.write_bool(b.is_exist);
-        p.write_datetime(&b.begin_date);
-        // AbstractBuffer.IsPayBuff: types 50-52, 70-73
-        let pay = (50..=52).contains(&b.type_) || (70..=73).contains(&b.type_);
-        p.write_int(if pay { b.valid_date / 60 / 24 } else { b.valid_date });
-        p.write_int(b.value);
-        p.write_int(b.valid_count);
-        p.write_int(b.template_id);
+        crate::buffer::write_buffer(&mut p, b);
     }
     c.send(&mut p);
 }

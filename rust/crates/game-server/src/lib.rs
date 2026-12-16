@@ -4,16 +4,20 @@
 //! up to the hall. See docs/rust/ROAD_STATUS.md for what is ported and what is stubbed.
 
 pub mod achievement;
+pub mod actives;
 pub mod bag;
+pub mod buffer;
 pub mod battle;
 pub mod center;
 pub mod client;
 pub mod config;
 pub mod consortia;
+pub mod daily;
 pub mod connector;
 pub mod fight;
 pub mod handlers;
 pub mod item;
+pub mod itembox;
 pub mod mail;
 pub mod shop;
 pub mod store;

@@ -72,6 +72,13 @@ pub struct Tables {
     pub quests: crate::quest::QuestMgr,
     /// AchievementMgr (SP_Achievement_All, SP_Achievement_Condition_All, SP_Achievement_Reward_All).
     pub achievements: crate::achievement::AchMgr,
+    /// ConsortiaExtraMgr._consortiaBuffTemp ids in load order (SP_Consortia_Buff_Temp_All; the
+    /// C# capture lists the game DB's 40 rows, not the player DB's 34).
+    pub consortia_buff_temp: Vec<i32>,
+    /// AwardMgr._dailyAward values (SP_Daily_Award_All): (Type, TemplateID, ValidDate).
+    pub daily_award: Vec<(i32, i32, i32)>,
+    /// ItemBoxMgr (SP_ItemsBox_All) and ItemMgr._timeBoxs (SP_TimeBox_Award_All).
+    pub item_boxes: crate::itembox::ItemBoxes,
 }
 
 /// StrengthenGoodsInfo column indices in `Tables::strengthen_goods`.
@@ -116,6 +123,19 @@ impl Tables {
             rows(db, "SP_Achievement_Condition_All").await,
             rows(db, "SP_Achievement_Reward_All").await,
         );
+        for r in rows(db, "SP_Consortia_Buff_Temp_All").await {
+            let id = r.i32("id");
+            if !t.consortia_buff_temp.contains(&id) {
+                t.consortia_buff_temp.push(id);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for r in rows(db, "SP_Daily_Award_All").await {
+            if seen.insert(r.i32("ID")) {
+                t.daily_award.push((r.i32("Type"), r.i32("TemplateID"), r.i32("ValidDate")));
+            }
+        }
+        t.item_boxes = crate::itembox::ItemBoxes::from_rows(rows(db, "SP_ItemsBox_All").await, rows(db, "SP_TimeBox_Award_All").await);
         t.pve_infos = rows(db, "SP_PveInfos_All").await.iter().map(|r| (r.i32("ID"), r.i32("LevelLimits"))).collect();
         for r in rows(db, "SP_Item_Strengthen_All").await {
             t.strengthens.entry(r.i32("StrengthenLevel")).or_insert([r.i32("Rock"), r.i32("Rock1"), r.i32("Rock2"), r.i32("Rock3")]);

@@ -138,6 +138,8 @@ pub struct PlayerData {
     pub removed_ranks: Vec<UserRank>,
     pub ach: crate::achievement::AchInventory,
     pub buffers: Vec<Buffer>,
+    /// The rest of BufferList's state (buffer.rs).
+    pub buf: crate::buffer::BufState,
     pub event_process: Vec<EventProcess>,
     pub weakless: Vec<u8>,
     pub vip_next_level_days_needed: i32,
@@ -161,6 +163,10 @@ pub struct PlayerData {
     pub subs: crate::quest::Subs,
     /// GamePlayer.LastDrillUpTime (QuestFinishHandler's 1 s throttle).
     pub last_drill_up_time: NaiveDateTime,
+    /// GamePlayer.LastOpenCard (the award handlers' throttle).
+    pub last_open_card: NaiveDateTime,
+    /// PlayerActives.Info (None until LoadFromDatabase).
+    pub active: Option<crate::actives::ActiveSystemInfo>,
 }
 
 impl PlayerData {
@@ -230,7 +236,7 @@ impl PlayerData {
     }
 
     /// PlayerExtra.GetEventProcess (created with zeros when missing).
-    fn event_process(&mut self, active_type: i32) -> &mut EventProcess {
+    pub(crate) fn event_process(&mut self, active_type: i32) -> &mut EventProcess {
         if let Some(i) = self.event_process.iter().position(|e| e.active_type == active_type) {
             return &mut self.event_process[i];
         }
@@ -676,22 +682,26 @@ async fn load_ranks(world: &World, c: &ClientHandle, d: &mut PlayerData) {
 /// PlayerExtra.UpdateEventCondition(activeType, value): Conditions = max(Conditions, value), saved
 /// (SP_UpdateUsersEventProcess) and sent (258).
 pub async fn update_event_condition(world: &World, c: &ClientHandle, d: &mut PlayerData, active_type: i32, value: i32) {
-    let id = d.id();
-    let e = d.event_process(active_type);
-    if e.conditions < value {
-        e.conditions = value;
-    }
-    let e = *e;
-    save::update_users_event_process(world, id, &e).await;
-    out::send_open_novice_active(world, c, active_type, e.conditions, e.award_got);
+    update_event_condition_ex(world, c, d, active_type, value, false, 0).await;
 }
 
-/// PlayerExtra.UpdateEventCondition(activeType, value, isPlus: true, 0): Conditions += value
-/// (and at least value), saved, then SendOpenNoviceActive.
+/// PlayerExtra.UpdateEventCondition(activeType, value, isPlus: true, 0).
 pub async fn update_event_condition_plus(world: &World, c: &ClientHandle, d: &mut PlayerData, active_type: i32, value: i32) {
+    update_event_condition_ex(world, c, d, active_type, value, true, 0).await;
+}
+
+/// PlayerExtra.UpdateEventCondition(activeType, value, isPlus, awardGot): Conditions += value when
+/// isPlus, AwardGot = awardGot when not 0, Conditions at least value; saved, then
+/// SendOpenNoviceActive.
+pub async fn update_event_condition_ex(world: &World, c: &ClientHandle, d: &mut PlayerData, active_type: i32, value: i32, is_plus: bool, award_got: i32) {
     let id = d.id();
     let e = d.event_process(active_type);
-    e.conditions += value;
+    if is_plus {
+        e.conditions += value;
+    }
+    if award_got != 0 {
+        e.award_got = award_got;
+    }
     if e.conditions < value {
         e.conditions = value;
     }
@@ -746,6 +756,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         removed_ranks: Vec::new(),
         ach: Default::default(),
         buffers: Vec::new(),
+        buf: Default::default(),
         event_process: Vec::new(),
         weakless: base64_decode(&row.str("WeaklessGuildProgressStr")),
         vip_next_level_days_needed: 0,
@@ -758,6 +769,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         quests: Default::default(),
         subs: Default::default(),
         last_drill_up_time: ddt_core::netfmt::dt_min(),
+        last_open_card: ddt_core::netfmt::dt_min(),
+        active: None,
         row,
     };
     d.quests.subs = d.subs.clone();
@@ -818,23 +831,9 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     crate::quest::load(world, client, &mut d).await;
     // AchievementInventory.LoadFromDatabase (228/229/231); EventLiveInventory: not ported.
     crate::achievement::load(world, client, &mut d).await;
+    // BufferList.LoadFromDatabase (185 + 129/26 when a buffer starts or expires)
+    crate::buffer::load(world, client, &mut d).await;
     let n = now();
-    d.buffers = rows(world, DbName::Player, "SP_User_Buff_All", &[("@UserID", id.into())])
-        .await
-        .iter()
-        .map(|r| Buffer {
-            type_: r.i32("Type"),
-            is_exist: r.bool("IsExist"),
-            begin_date: r.dt("BeginDate"),
-            valid_date: r.i32("ValidDate"),
-            value: r.i32("Value"),
-            valid_count: r.i32("ValidCount"),
-            template_id: r.i32("TemplateID"),
-            data: r.str("Data"),
-        })
-        // AbstractBuffer.Start keeps a buffer only while it is valid (ValidDate minutes)
-        .filter(|b| b.is_exist && b.begin_date + Duration::minutes(b.valid_date as i64) > n)
-        .collect();
     load_ranks(world, client, &mut d).await;
     let left_max = world.prop_i32("LeftRouterMaxDay");
     d.extra = match rows(world, DbName::Player, "SP_GetSingleUsersExtra", &[("@UserID", id.into())]).await.into_iter().next() {
@@ -871,7 +870,9 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     d.eat_pets = rows(world, DbName::Player, "SP_Sys_Eat_Pets_All", &[("@ID", id.into())]).await.into_iter().next();
     load_bag(world, &mut d.farm, id).await;
     commit(client, id, &mut d.farm);
-    // PlayerActives / PlayerAvatarCollection: not loaded (phase 5)
+    // PlayerActives.LoadFromDatabase
+    crate::actives::load(world, &mut d).await;
+    // PlayerAvatarCollection: not loaded (phase 5)
     crate::quest::skip_fight_prop_quests(world, client, &mut d).await;
     // ChecVipkExpireDay
     if d.row.dt("VIPExpireDay").date() < today {

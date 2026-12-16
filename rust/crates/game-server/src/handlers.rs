@@ -16,6 +16,7 @@
 //! | 112, 113, 114, 116 | mail delete / take attachments / read / send | `mail.rs` |
 //! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
 //! | 230 | AchievementFinish | `achievement.rs` |
+//! | 5, 13, 103, 258, 259 | SyncSystemDate / DailyAward / DailyRecord / NoviceActivityGetAward / FirstRechargeGetAward | `daily.rs` |
 
 use std::sync::Arc;
 
@@ -133,6 +134,17 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 177 => crate::quest::remove(world, client, d, pkg)?,
                 179 => crate::quest::finish(world, client, d, pkg).await?,
                 _ => crate::quest::check(world, client, d, pkg)?,
+            }
+        }
+        5 => crate::daily::sync_system_date(client, pkg),
+        13 | 103 | 258 | 259 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            match pkg.code {
+                13 => crate::daily::daily_award(world, client, d, pkg).await?,
+                103 => crate::daily::daily_record(world, client, d).await,
+                258 => crate::daily::novice_activity_get_award(world, client, d, pkg).await?,
+                _ => crate::daily::first_recharge_get_award(world, client, d, pkg).await?,
             }
         }
         230 => {
