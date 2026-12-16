@@ -3,9 +3,25 @@
     <style type="text/css">
         #itemTools { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         #itemSearch { width: 260px; }
-        #itemCategories { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px; }
-        #itemCategories button { border: 1px solid #C4C4C4; background: #F5F5F5; padding: 3px 8px; cursor: pointer; border-radius: 3px; }
-        #itemCategories button.current { background: #15222E; color: #B0D551; border-color: #15222E; }
+        #itemCategory { min-width: 200px; }
+        #itemModal { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.45); z-index: 1000; overflow: auto; }
+        #itemForm { background: #FFF; max-width: 1100px; margin: 30px auto; padding: 14px 18px; border-radius: 6px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.4); }
+        #itemForm h3 { margin-top: 0; }
+        #itemForm fieldset { display: block; margin: 8px 0; padding: 8px 10px; border: 1px solid #C4C4C4; }
+        #itemForm legend { font-weight: bold; color: #15222E; }
+        #itemForm label.field { display: inline-block; vertical-align: top; margin: 4px 10px 4px 0; width: 240px; }
+        #itemForm label.field.wide { width: 100%; }
+        #itemForm label.field > span.fieldName { display: block; font-weight: bold; }
+        #itemForm label.field.wide input, #itemForm label.field.wide textarea { width: 96%; }
+        #itemForm input[type=number] { width: 110px; }
+        #itemForm .fieldHelp { display: block; color: #777; font-size: 11px; line-height: 1.35; margin-top: 2px; }
+        #itemForm .groupHelp { color: #444; font-size: 12px; margin: 0 0 6px 0; line-height: 1.5; }
+        #itemModeBar { float: right; }
+        #itemModeBar input { padding: 3px 10px; border: 1px solid #15222E; background: #FFF; cursor: pointer; }
+        #itemModeBar input.current { background: #15222E; color: #B0D551; }
+        #itemHead { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-bottom: 6px; }
+        #itemHead img { width: 56px; height: 56px; object-fit: contain; }
+        #itemHead .muted { color: #777; font-size: 12px; }
         #itemPager { margin: 8px 0; }
         #itemMessage { min-height: 20px; margin: 8px 0; font-weight: bold; }
         #itemMessage.ok { color: #006600; }
@@ -59,9 +75,11 @@
                 <option value="200">200</option>
             </select>
         </label>
+        <label>Danh mục:
+            <select id="itemCategory"><option value="0">Tất cả</option></select>
+        </label>
         <input type="button" id="reloadShop" value="Nạp lại shop" />
     </div>
-    <div id="itemCategories"></div>
     <div id="itemMessage"></div>
 
     <section id="shopPanel" class="panel" style="display:none">
@@ -121,6 +139,21 @@
         <input type="button" id="mail_Close" value="Đóng" />
         <span id="mail_Message"></span>
     </section>
+
+    <div id="itemModal">
+    <section id="itemForm">
+        <div id="itemModeBar"><input type="button" data-mode="simple" value="Đơn giản" /><input type="button" data-mode="expert" value="Chuyên sâu" /></div>
+        <h3 id="itemFormTitle"></h3>
+        <div id="itemHead"></div>
+        <div id="itemFields"></div>
+        <p style="color:#777;font-size:12px">Lưu xong, client (TemplateAllList.xml) và game server được nạp lại item ngay. Người chơi cần tải lại game để thấy tên / mô tả / hình mới.</p>
+        <p>
+            <input type="button" id="saveItem" value="Lưu" />
+            <input type="button" id="cancelItem" value="Huỷ" />
+            <span id="itemFormMessage"></span>
+        </p>
+    </section>
+    </div>
 
     <div id="itemPager">
         <input type="button" id="itemPrev" value="Trang trước" />
@@ -198,18 +231,14 @@
                 });
             }
 
+            var categoryNames = {};
             function renderCategories(list) {
-                var box = $j("#itemCategories").empty();
+                var box = $j("#itemCategory").empty();
                 var total = 0;
-                $j.each(list, function (_, c) { total += c.Count; });
-                var all = $j("<button type=\"button\"></button>").text("Tất cả (" + total + ")").toggleClass("current", state.category === 0);
-                all.click(function () { state.category = 0; state.page = 1; load(); });
-                box.append(all);
-                $j.each(list, function (_, c) {
-                    var b = $j("<button type=\"button\"></button>").text(c.Name + " (" + c.Count + ")").toggleClass("current", state.category === c.ID);
-                    b.click(function () { state.category = c.ID; state.page = 1; load(); });
-                    box.append(b);
-                });
+                $j.each(list, function (_, c) { total += c.Count; categoryNames[c.ID] = c.Name; });
+                box.append($j("<option></option>").val(0).text("Tất cả (" + total + ")"));
+                $j.each(list, function (_, c) { box.append($j("<option></option>").val(c.ID).text(c.Name + " (" + c.Count + ")")); });
+                box.val(String(state.category));
             }
 
             function renderRows(items) {
@@ -233,6 +262,7 @@
                     if (item.ShopIDs.length) { saleCell.attr("title", "ID dòng shop: " + item.ShopIDs.join(", ")); }
                     row.append(saleCell);
                     var actions = $j("<td class=\"itemActions\"></td>");
+                    $j("<input type=\"button\" value=\"Sửa\" />").click(function () { openItem(item.TemplateID); }).appendTo(actions);
                     $j("<input type=\"button\" value=\"+ Shop\" />").click(function () { openShop(item); }).appendTo(actions);
                     $j("<input type=\"button\" value=\"+ Thư\" />").click(function () { addMail(item); }).appendTo(actions);
                     row.append(actions);
@@ -334,6 +364,176 @@
                     setMessage("File shop cho client: " + (r.Xml ? "đã tạo lại" : "LỖI") + " — game server: " + (r.Servers ? "đã nạp lại" : "LỖI"), r.Xml && r.Servers);
                 });
             });
+
+
+            // ---- Item edit popup. Simple shows the fields people usually touch; expert shows every column.
+            // Only the shown fields are sent, and the server writes only the columns it receives.
+            var itemMode = localStorage.getItem("itemEditMode") === "expert" ? "expert" : "simple";
+            var editingItem = null;
+            var qualityNames = [[1, "1 — Trắng"], [2, "2 — Xanh lá"], [3, "3 — Xanh dương"], [4, "4 — Tím"], [5, "5 — Cam"]];
+            var bindNames = [[0, "0 — Không khoá"], [1, "1 — Khoá ngay khi nhận"], [2, "2 — Khoá khi trang bị"], [3, "3 — Khoá khi dùng"]];
+            var sexOptions = [[0, "Chung"], [1, "Nam"], [2, "Nữ"]];
+            var reclaimNames = [[0, "0 — Không"], [1, "1 — Vàng"], [2, "2 — Lễ kim"]];
+            // [title, help, simple?, fields]; field = [column, label, type (text|area|int|bool|category|sex|quality|bind|reclaim), help, wide?]
+            var itemGroups = [
+                ["Thông tin chung", "", true, [
+                    ["Name", "Tên", "text", "Tối đa 50 ký tự.", true],
+                    ["Description", "Mô tả", "area", "Hiện trong khung chi tiết item.", true],
+                    ["CategoryID", "Danh mục", "category", "Quyết định item là gì (vũ khí, nón, đạo cụ…) và ô trang bị."],
+                    ["NeedSex", "Giới tính", "sex", "Ai được dùng."],
+                    ["NeedLevel", "Cấp cần", "int", "Cấp nhân vật tối thiểu để dùng / trang bị."],
+                    ["Pic", "Pic (thư mục hình)", "text", "Tên thư mục ảnh trong resource (image/equip/…/<Pic>/icon.png). Đổi sai sẽ mất hình."],
+                    ["Remark", "Ghi chú", "text", "Ghi chú nội bộ, người chơi không thấy.", true]
+                ]],
+                ["Chỉ số", "Chỉ số cộng thêm khi trang bị.", true, [
+                    ["Attack", "Công", "int", ""], ["Defence", "Thủ", "int", ""], ["Agility", "Nhanh", "int", ""], ["Luck", "May mắn", "int", ""],
+                    ["Level", "Cấp item", "int", "Cấp hiển thị của item."],
+                    ["Quality", "Phẩm chất", "int", "Bậc phẩm chất của item."]
+                ]],
+                ["Sử dụng", "", true, [
+                    ["MaxCount", "Chồng tối đa", "int", "Số cái tối đa trong một ô túi (1 = không chồng)."],
+                    ["BindType", "Khoá", "bind", "Khi nào item thành khoá (không giao dịch được)."],
+                    ["CanEquip", "Trang bị được", "bool", ""],
+                    ["CanUse", "Dùng được", "bool", "Bấm dùng trong túi (đạo cụ, rương…)."],
+                    ["CanStrengthen", "Cường hoá được", "bool", ""],
+                    ["CanCompose", "Hợp thành được", "bool", ""],
+                    ["CanDelete", "Bỏ / huỷ được", "bool", ""],
+                    ["CanDrop", "CanDrop", "bool", ""]
+                ]],
+                ["Thuộc tính riêng", "Ý nghĩa của Property1-8 tuỳ theo danh mục (ví dụ đạo cụ: loại hiệu ứng và giá trị; vũ khí: bom / sát thương…). Chỉ sửa khi biết rõ.", false, [
+                    ["Property1", "Property1", "int", ""], ["Property2", "Property2", "int", ""], ["Property3", "Property3", "int", ""], ["Property4", "Property4", "int", ""],
+                    ["Property5", "Property5", "int", ""], ["Property6", "Property6", "int", ""], ["Property7", "Property7", "int", ""], ["Property8", "Property8", "int", ""],
+                    ["Script", "Script", "text", "Script chạy khi dùng (nếu có)."],
+                    ["Data", "Data", "text", "Dữ liệu thêm, định dạng tuỳ item.", true],
+                    ["Colors", "Colors", "text", "Màu nhuộm của thời trang.", true]
+                ]],
+                ["Thời hạn, lỗ khảm, set", "", false, [
+                    ["Valid", "Valid", "int", "Hạn dùng mặc định (ngày), 0 = vĩnh viễn."],
+                    ["Count", "Count", "int", "Số lượng mặc định."],
+                    ["Hole", "Hole (lỗ khảm)", "text", "Danh sách lỗ khảm, tối đa 50 ký tự."],
+                    ["RefineryLevel", "Cấp tinh luyện", "int", ""],
+                    ["SuitId", "SuitId (set)", "int", "Thuộc bộ nào; đủ bộ thì có thưởng set."],
+                    ["FineSuitType", "FineSuitType", "int", ""],
+                    ["CanTransfer", "Chuyển cấp được", "bool", ""]
+                ]],
+                ["Dung luyện, bán lại", "", false, [
+                    ["FusionType", "FusionType", "int", "Nhóm dung luyện."],
+                    ["FusionRate", "FusionRate", "int", ""],
+                    ["FusionNeedRate", "FusionNeedRate", "int", ""],
+                    ["ReclaimType", "Bán lại nhận", "reclaim", "Loại tiền nhận khi bán item."],
+                    ["ReclaimValue", "Giá bán lại", "int", "Số tiền nhận khi bán."],
+                    ["CanRecycle", "Tái chế được", "bool", ""],
+                    ["FloorPrice", "FloorPrice", "int", "Giá sàn (đấu giá)."],
+                    ["Price", "Price", "int", ""]
+                ]]
+            ];
+
+            function optionsFor(type, value) {
+                var list = type === "sex" ? sexOptions : type === "quality" ? qualityNames : type === "bind" ? bindNames : type === "reclaim" ? reclaimNames : null;
+                if (type === "category") {
+                    list = [];
+                    $j.each(categoryNames, function (id, name) { list.push([Number(id), id + " — " + name]); });
+                }
+                var select = $j("<select></select>");
+                var found = false;
+                $j.each(list, function (_, o) { select.append($j("<option></option>").val(o[0]).text(o[1])); if (o[0] === Number(value)) { found = true; } });
+                if (!found) { select.append($j("<option></option>").val(value).text(String(value))); }
+                return select.val(value);
+            }
+
+            function renderItemForm() {
+                var d = editingItem;
+                var box = $j("#itemFields").empty();
+                $j.each(itemGroups, function (_, group) {
+                    if (itemMode === "simple" && !group[2]) { return; }
+                    var fieldset = $j("<fieldset></fieldset>").append($j("<legend></legend>").text(group[0]));
+                    if (group[1]) { fieldset.append($j("<div class=\"groupHelp\"></div>").text(group[1])); }
+                    $j.each(group[3], function (_, f) {
+                        var key = f[0], type = f[2], value = d[key], input;
+                        if (type === "bool") {
+                            input = $j("<input type=\"checkbox\" />").prop("checked", !!value);
+                        } else if (type === "area") {
+                            input = $j("<textarea rows=\"3\"></textarea>").val(value == null ? "" : value);
+                        } else if (type === "text") {
+                            input = $j("<input type=\"text\" />").val(value == null ? "" : value);
+                        } else if (type === "int") {
+                            input = $j("<input type=\"number\" step=\"1\" />").val(value == null ? 0 : value);
+                        } else {
+                            input = optionsFor(type, value);
+                        }
+                        input.attr({ "data-key": key, "data-type": type });
+                        var label = $j("<label class=\"field\"></label>").toggleClass("wide", !!f[4] && itemMode === "expert" || type === "area")
+                            .append($j("<span class=\"fieldName\"></span>").text(f[1] + (itemMode === "expert" && f[1] !== key ? " (" + key + ")" : "")))
+                            .append(input);
+                        if (f[3]) { label.append($j("<span class=\"fieldHelp\"></span>").text(f[3])); }
+                        fieldset.append(label);
+                    });
+                    box.append(fieldset);
+                });
+                $j("#itemModeBar input").each(function () { $j(this).toggleClass("current", $j(this).attr("data-mode") === itemMode); });
+            }
+
+            // Copies the shown inputs into editingItem; returns an error text or "".
+            function collectItem() {
+                var error = "";
+                $j("#itemFields [data-key]").each(function () {
+                    var input = $j(this), key = input.attr("data-key"), type = input.attr("data-type");
+                    if (type === "bool") {
+                        editingItem[key] = input.prop("checked");
+                    } else if (type === "text" || type === "area") {
+                        editingItem[key] = input.val();
+                    } else {
+                        var v = input.val() === "" ? 0 : Number(input.val());
+                        if (!Number.isInteger(v)) { error = error || key + " phải là số nguyên."; }
+                        editingItem[key] = v;
+                    }
+                });
+                if (!error && !$j.trim(editingItem.Name || "")) { error = "Tên item không được để trống."; }
+                return error;
+            }
+
+            function openItem(templateId) {
+                call("GetItemTemplate", { TemplateID: templateId }, function (d) {
+                    if (!d) { setMessage("Không tìm thấy item " + templateId + ".", false); return; }
+                    editingItem = d;
+                    $j("#itemFormTitle").text("Sửa item " + templateId);
+                    var head = $j("#itemHead").empty();
+                    head.append($j("<img />").attr("src", d.IconUrl || "../Images/7road.png").on("error", function () { $j(this).off("error").attr("src", "../Images/7road.png"); }));
+                    head.append($j("<div></div>").append($j("<b></b>").text(d.Name))
+                        .append($j("<div class=\"muted\"></div>").text("TemplateID " + templateId + " · " + (categoryNames[d.CategoryID] || "Danh mục " + d.CategoryID))));
+                    $j("#itemFormMessage").text("");
+                    renderItemForm();
+                    $j("#itemModal").show().scrollTop(0);
+                });
+            }
+
+            function closeItem() { $j("#itemModal").hide(); editingItem = null; }
+
+            $j("#itemModeBar input").click(function () {
+                if (!editingItem) { return; }
+                var error = collectItem();
+                if (error) { $j("#itemFormMessage").text(error); return; }
+                itemMode = $j(this).attr("data-mode");
+                localStorage.setItem("itemEditMode", itemMode);
+                renderItemForm();
+            });
+            $j("#saveItem").click(function () {
+                var error = collectItem();
+                if (error) { $j("#itemFormMessage").text(error); return; }
+                var data = {};
+                $j.each(itemGroups, function (_, g) { $j.each(g[3], function (_, f) { if (f[0] in editingItem) { data[f[0]] = editingItem[f[0]]; } }); });
+                $j("#itemFormMessage").text("Đang lưu...");
+                call("SaveItemTemplate", { TemplateID: editingItem.TemplateID, Data: JSON.stringify(data) }, function (r) {
+                    if (!r.Saved) { $j("#itemFormMessage").text(r.Message); return; }
+                    setMessage(r.Message + " — file client: " + (r.Xml ? "đã tạo lại" : "LỖI") + ", game server: " + (r.Servers ? "đã nạp lại" : "LỖI"), r.Xml && r.Servers);
+                    closeItem();
+                    load();
+                }, function () { $j("#itemFormMessage").text("Không lưu được item."); });
+            });
+            $j("#cancelItem").click(closeItem);
+            $j("#itemModal").on("mousedown", function (e) { if (e.target === this) { closeItem(); } });
+            $j(document).on("keydown", function (e) { if (e.key === "Escape" && editingItem) { closeItem(); } });
+            $j("#itemCategory").change(function () { state.category = parseInt($j(this).val(), 10) || 0; state.page = 1; load(); });
 
             $j("#itemSearch").on("input", function () {
                 clearTimeout(searchTimer);

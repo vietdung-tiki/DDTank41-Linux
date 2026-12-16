@@ -18,6 +18,18 @@
         .packRow { border-top: 1px dashed #DDD; padding-top: 4px; }
         #shopPreview { background: #F4F8EC; border: 1px solid #B0D551; padding: 6px 10px; margin: 8px 0; }
         .shopPrice { white-space: nowrap; font-size: 12px; }
+        #shopModeBar { float: right; }
+        #shopModeBar input { padding: 3px 10px; border: 1px solid #15222E; background: #FFF; cursor: pointer; }
+        #shopModeBar input.current { background: #15222E; color: #B0D551; }
+        #shopModeNote { color: #996600; margin: 4px 0; }
+        #shopSimple .row { margin: 10px 0; }
+        #shopSimple .row > b { display: inline-block; width: 110px; vertical-align: top; }
+        #shopSimple .head { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+        #shopSimple .head img { width: 48px; height: 48px; object-fit: contain; }
+        #shopSimple .muted { color: #777; font-size: 12px; }
+        #shopSimple .pack { margin: 4px 0 4px 114px; }
+        #shopSimple .pack input[type=number] { width: 80px; }
+        #shopSimple .packs { display: inline-block; }
         #shopForm input[type=number] { width: 105px; }
         #shopForm input[type=datetime-local] { width: 205px; }
         #shopPager { margin: 10px 0; }
@@ -67,7 +79,10 @@
     <div id="shopMessage"></div>
     <div id="shopModal">
     <section id="shopForm">
+        <div id="shopModeBar"><input type="button" data-mode="simple" value="Đơn giản" /><input type="button" data-mode="expert" value="Chuyên sâu" /></div>
         <h3 id="shopFormTitle"></h3>
+        <div id="shopModeNote"></div>
+        <div id="shopSimple"></div>
         <div id="shopFields"></div>
         <div id="shopPreview"></div>
         <p>
@@ -273,9 +288,196 @@
                 }
             }
 
-            function openForm(item, isUpdate) {
-                current = $j.extend({}, item);
-                editing = isUpdate;
+            // ---- Simple mode: tab, sale time, up to 3 packs (one charge each), bind / renew / label / limit.
+            // Rows it cannot show (several charges in a pack, Beat other than 1, a free or unknown-currency pack)
+            // open in expert mode so that saving never drops a setting.
+            var mode = localStorage.getItem("shopEditMode") === "expert" ? "expert" : "simple";
+            var simpleCurrencies = [[-1, "Xu"], [-2, "Vàng"], [-3, "Công trạng"], [-4, "Lễ kim"], [11408, "Huân chương"], [-6, "Điểm tích luỹ"], [-8, "Điểm pet"], [-9, "Điểm sát thương"]];
+            // ShopGoodItem.as: the label icon's frames (shop.xml shop.GoodLabelIcon).
+            var labelNames = [[0, "Không"], [1, "Mới"], [2, "Hot"], [3, "Đề xuất"], [4, "Giảm giá"], [5, "Có thời hạn"], [6, "Giới hạn số lượng"], [7, "Miễn phí"]];
+            var NO_TAB = "none";
+            var FOREVER = "2050-01-01T00:00:00";
+
+            function isCurrencyListed(code) {
+                return simpleCurrencies.some(function (c) { return c[0] === Number(code); });
+            }
+
+            function packOn(d, p) {
+                return Number(d[p + "Unit"]) !== -1;
+            }
+
+            // Why the row cannot be edited in simple mode, or "" when it can.
+            function simpleProblem(d) {
+                if (Number(d.Beat) !== 1) { return "Beat (hệ số giá) khác 1"; }
+                var problem = "";
+                $j.each(["A", "B", "C"], function (_, p) {
+                    if (problem || !packOn(d, p)) { return; }
+                    if (Number(d[p + "Value2"]) > 0 || Number(d[p + "Value3"]) > 0) { problem = "gói " + p + " trả bằng nhiều loại tiền"; return; }
+                    if (editing && Number(d[p + "Value1"]) <= 0) { problem = "gói " + p + " không có giá (miễn phí)"; return; }
+                    if (!isCurrencyListed(d[p + "Price1"])) { problem = "gói " + p + " dùng loại tiền mã " + d[p + "Price1"]; }
+                });
+                return problem;
+            }
+
+            // ShopID from the tab: guild tabs 50-54 are guild shops 11-15; reward tabs keep their own shop.
+            function shopIdForTab(tab, old) {
+                tab = Number(tab);
+                if (tab >= 50 && tab <= 54) { return tab - 39; }
+                if (tab === 72 || tab === 91 || tab === 110) { return tab; }
+                return [1, 3, 4].indexOf(Number(old)) >= 0 ? Number(old) : 1;
+            }
+
+            function itemTitle(d) {
+                var row = null;
+                for (var i = 0; i < rows.length; i++) { if (rows[i].TemplateID === Number(d.TemplateID)) { row = rows[i]; break; } }
+                return row;
+            }
+
+            function packRow(p, d) {
+                var unitKind = Number(d[p + "Unit"]) === 0 ? "forever" : (Number(d.BuyType) === 1 ? "count" : "days");
+                var row = $j("<div class=\"pack\"></div>").attr("data-pack", p);
+                var amount = $j("<input type=\"number\" class=\"pAmount\" min=\"1\" />").val(Number(d[p + "Unit"]) > 0 ? d[p + "Unit"] : 7);
+                var kind = $j("<select class=\"pKind\"><option value=\"days\">ngày</option><option value=\"count\">cái</option><option value=\"forever\">vĩnh viễn</option></select>").val(unitKind);
+                var price = $j("<input type=\"number\" class=\"pPrice\" min=\"1\" />").val(Number(d[p + "Value1"]) || "");
+                var currency = $j("<select class=\"pCurrency\"></select>");
+                $j.each(simpleCurrencies, function (_, c) { currency.append($j("<option></option>").val(c[0]).text(c[1])); });
+                currency.val(isCurrencyListed(d[p + "Price1"]) ? Number(d[p + "Price1"]) : -1);
+                var remove = $j("<input type=\"button\" value=\"✕\" title=\"Bỏ gói này\" />").click(function () { row.remove(); refreshSimple(); });
+                function syncAmount() { amount.toggle(kind.val() !== "forever"); }
+                kind.change(syncAmount);
+                syncAmount();
+                return row.append(amount, " ", kind, " &nbsp; giá ", price, " ", currency, " ", remove);
+            }
+
+            function renderSimple() {
+                var d = current;
+                var box = $j("#shopSimple").empty();
+                var known = itemTitle(d);
+                var head = $j("<div class=\"head\"></div>");
+                if (editing) {
+                    head.append($j("<img />").attr("src", (known && known.IconUrl) || "../Images/7road.png").on("error", function () { $j(this).off("error").attr("src", "../Images/7road.png"); }));
+                    head.append($j("<div></div>").append($j("<b></b>").text(known ? known.ItemName : "Item " + d.TemplateID))
+                        .append($j("<div class=\"muted\"></div>").text("TemplateID " + d.TemplateID + (known && known.CategoryName ? " · " + known.CategoryName : "") + " · ID dòng " + d.ID + " · ShopID " + d.ShopID)));
+                } else {
+                    head.append($j("<b>TemplateID món bán:</b>")).append($j("<input type=\"number\" id=\"s_TemplateID\" />").val(d.TemplateID))
+                        .append($j("<span class=\"muted\">ID dòng tự đặt = TemplateID × 100 + ShopID. Tìm TemplateID ở trang Items.</span>"));
+                }
+                box.append(head);
+
+                var tab = $j("<select id=\"s_Tab\"></select>").append($j("<option></option>").val(NO_TAB).text("— Không bán (gỡ khỏi tab) —"));
+                $j.each(tabNames, function (id, name) { tab.append($j("<option></option>").val(id).text(name)); });
+                $j.each(hiddenTabs, function (id, name) { tab.append($j("<option></option>").val(id).text(name + " (ẩn)")); });
+                tab.val(d.ShowInShop ? String(d.ShowType) : NO_TAB);
+                box.append($j("<div class=\"row\"></div>").append("<b>Bán ở tab</b>", tab));
+
+                var always = dateValue(d.EndDate).substring(0, 4) >= "2049";
+                var when = $j("<div class=\"row\"></div>").append("<b>Thời gian</b>")
+                    .append($j("<label><input type=\"radio\" name=\"s_When\" value=\"always\" /> Luôn bán</label>"))
+                    .append(" &nbsp; ")
+                    .append($j("<label><input type=\"radio\" name=\"s_When\" value=\"range\" /> Từ </label>"))
+                    .append($j("<input type=\"datetime-local\" step=\"1\" id=\"s_Start\" />").val(dateValue(d.StartDate)))
+                    .append(" đến ")
+                    .append($j("<input type=\"datetime-local\" step=\"1\" id=\"s_End\" />").val(dateValue(d.EndDate)));
+                when.find("input[value=" + (always ? "always" : "range") + "]").prop("checked", true);
+                box.append(when);
+
+                var packs = $j("<div class=\"packs\" id=\"s_Packs\"></div>");
+                $j.each(["A", "B", "C"], function (_, p) { if (packOn(d, p)) { packs.append(packRow(p, d)); } });
+                var add = $j("<input type=\"button\" id=\"s_AddPack\" value=\"+ Thêm gói\" />").click(function () {
+                    var blank = { BuyType: d.BuyType, AUnit: 30, AValue1: "", APrice1: -1 };
+                    $j("#s_Packs").append(packRow("A", blank));
+                    refreshSimple();
+                });
+                var presets = $j("<span class=\"muted\"> nhanh: </span>");
+                $j.each([[7, "days", "7 ngày"], [30, "days", "30 ngày"], [0, "forever", "Vĩnh viễn"], [1, "count", "1 cái"], [10, "count", "10 cái"]], function (_, pr) {
+                    $j("<a href=\"javascript:void(0)\"></a>").text(pr[2]).css("margin-right", "8px").click(function () {
+                        var blank = { BuyType: pr[1] === "count" ? 1 : 0, AUnit: pr[0], AValue1: "", APrice1: -1 };
+                        $j("#s_Packs").append(packRow("A", blank));
+                        refreshSimple();
+                    }).appendTo(presets);
+                });
+                box.append($j("<div class=\"row\"></div>").append("<b>Gói giá</b>", packs));
+                box.append($j("<div class=\"pack\"></div>").append(add, presets, $j("<span class=\"muted\"> (tối đa 3 gói; mỗi gói là một lựa chọn khi mua)</span>")));
+
+                var label = $j("<select id=\"s_Label\"></select>");
+                $j.each(labelNames, function (_, l) { label.append($j("<option></option>").val(l[0]).text(l[1])); });
+                label.val(Number(d.Label) || 0);
+                var limit = $j("<input type=\"number\" id=\"s_Limit\" min=\"1\" placeholder=\"không giới hạn\" style=\"width:110px\" />").val(Number(d.LimitCount) > 0 ? d.LimitCount : "");
+                box.append($j("<div class=\"row\"></div>").append("<b>Tuỳ chọn</b>")
+                    .append($j("<label><input type=\"checkbox\" id=\"s_Bind\" /> Khoá khi mua</label>")).append(" &nbsp; ")
+                    .append($j("<label><input type=\"checkbox\" id=\"s_Continue\" /> Cho gia hạn</label>")).append(" &nbsp; Nhãn ")
+                    .append(label).append(" &nbsp; Giới hạn số lượng ").append(limit));
+                $j("#s_Bind").prop("checked", Number(d.IsBind) === 1);
+                $j("#s_Continue").prop("checked", !!d.IsContinue);
+                box.off("input change").on("input change", refreshSimple);
+                refreshSimple();
+            }
+
+            // Reads the simple form into a full row; a string is an error to show.
+            function collectSimple() {
+                var d = $j.extend({}, current);
+                if (!editing) {
+                    d.TemplateID = parseInt($j("#s_TemplateID").val(), 10) || 0;
+                    if (d.TemplateID <= 0) { return "Nhập TemplateID của món bán."; }
+                }
+                var tab = $j("#s_Tab").val();
+                d.ShowInShop = tab !== NO_TAB;
+                if (d.ShowInShop) { d.ShowType = Number(tab); }
+                d.ShopID = shopIdForTab(d.ShowInShop ? d.ShowType : 0, current.ShopID);
+                if ($j("input[name=s_When]:checked").val() === "always") {
+                    d.EndDate = FOREVER;
+                    if (!d.StartDate || dateValue(d.StartDate) > new Date().toISOString().substring(0, 19)) { d.StartDate = "2000-01-01T00:00:00"; }
+                } else {
+                    d.StartDate = $j("#s_Start").val();
+                    d.EndDate = $j("#s_End").val();
+                    if (!d.StartDate || !d.EndDate) { return "Nhập ngày bắt đầu và kết thúc."; }
+                }
+                var packs = $j("#s_Packs .pack");
+                if (packs.length === 0) { return "Cần ít nhất một gói giá."; }
+                if (packs.length > 3) { return "Tối đa 3 gói."; }
+                var kinds = {};
+                var error = "";
+                $j.each(["A", "B", "C"], function (i, p) {
+                    d[p + "Price2"] = -1; d[p + "Value2"] = 0; d[p + "Price3"] = -1; d[p + "Value3"] = 0;
+                    var row = packs.eq(i);
+                    if (!row.length) { d[p + "Unit"] = -1; d[p + "Price1"] = -1; d[p + "Value1"] = 0; return; }
+                    var kind = row.find(".pKind").val();
+                    var amount = parseInt(row.find(".pAmount").val(), 10) || 0;
+                    var price = parseInt(row.find(".pPrice").val(), 10) || 0;
+                    if (kind !== "forever" && amount <= 0) { error = error || "Gói " + (i + 1) + ": nhập số ngày / số lượng."; }
+                    if (price <= 0) { error = error || "Gói " + (i + 1) + ": nhập giá."; }
+                    if (kind !== "forever") { kinds[kind] = true; }
+                    d[p + "Unit"] = kind === "forever" ? 0 : amount;
+                    d[p + "Price1"] = Number(row.find(".pCurrency").val());
+                    d[p + "Value1"] = price;
+                });
+                if (error) { return error; }
+                if (kinds.days && kinds.count) { return "Một dòng không thể vừa bán theo ngày vừa theo số lượng (BuyType chung cho cả dòng)."; }
+                d.BuyType = kinds.count ? 1 : 0;
+                d.IsBind = $j("#s_Bind").prop("checked") ? 1 : 0;
+                d.IsContinue = $j("#s_Continue").prop("checked");
+                d.Label = Number($j("#s_Label").val());
+                d.LimitCount = parseInt($j("#s_Limit").val(), 10) > 0 ? parseInt($j("#s_Limit").val(), 10) : -1;
+                if (!editing) {
+                    d.ID = d.TemplateID * 100 + d.ShopID;
+                    for (var n = 1; rows.some(function (r) { return r.ID === d.ID; }) && n < 1000; n++) { d.ID = d.TemplateID * 1000 + n; }
+                }
+                return d;
+            }
+
+            function refreshSimple() {
+                $j("#s_AddPack").prop("disabled", $j("#s_Packs .pack").length >= 3);
+                var d = collectSimple();
+                if (typeof d === "string") {
+                    $j("#shopPreview").html("<b>Chưa đủ:</b> ").append(document.createTextNode(d));
+                    return;
+                }
+                var lines = priceLines(d);
+                $j("#shopPreview").html("<b>Người chơi sẽ thấy:</b> " + (lines.length ? lines.join(" &nbsp;|&nbsp; ") : "—") +
+                    (d.ShowInShop ? " &nbsp;·&nbsp; tab " : " &nbsp;·&nbsp; ") + (d.ShowInShop ? (tabNames[d.ShowType] || hiddenTabs[d.ShowType] || d.ShowType) : "<b>không bán</b>"));
+            }
+
+            function fillExpert() {
                 makeForm();
                 $j.each(fieldGroups, function (_, group) {
                     $j.each(group[2], function (_, field) {
@@ -288,11 +490,36 @@
                         }
                     });
                 });
-                $j("#shop_ID").prop("readonly", isUpdate);
-                $j("#shopFormTitle").text(isUpdate ? "Sửa món ID " + item.ID : "Thêm món mới");
-                $j("#shopFormMessage").text("");
-                $j("#shopModal").show().scrollTop(0);
+                $j("#shop_ID").prop("readonly", editing);
                 updateHints();
+            }
+
+            // Shows the form in mode m, carrying over what was typed in the other one.
+            function showMode(m, fromOpen) {
+                if (!fromOpen) {
+                    var taken = $j("#shopSimple").is(":visible") ? collectSimple() : collectForm();
+                    if (typeof taken === "string") { $j("#shopFormMessage").text(taken); return; }
+                    current = taken;
+                }
+                var note = "";
+                if (m === "simple") {
+                    var problem = simpleProblem(current);
+                    if (problem) { note = "Dòng này có cài đặt nâng cao (" + problem + "), chỉ sửa được ở chế độ Chuyên sâu."; m = "expert"; }
+                }
+                $j("#shopModeNote").text(note);
+                $j("#shopModeBar input").each(function () { $j(this).toggleClass("current", $j(this).attr("data-mode") === m); });
+                $j("#shopSimple").toggle(m === "simple");
+                $j("#shopFields").toggle(m === "expert");
+                $j("#shopFormMessage").text("");
+                if (m === "simple") { renderSimple(); } else { fillExpert(); }
+            }
+
+            function openForm(item, isUpdate) {
+                current = $j.extend({}, item);
+                editing = isUpdate;
+                $j("#shopFormTitle").text(isUpdate ? "Sửa món ID " + item.ID : "Thêm món mới");
+                $j("#shopModal").show().scrollTop(0);
+                showMode(mode, true);
             }
 
             // ShopType.as: the tabs the client shows. Other types are used by the game itself
@@ -413,7 +640,7 @@
                 var start = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().substring(0, 19);
                 openForm({
                     ID: "", ShopID: 1, GroupID: 0, TemplateID: "", BuyType: 0, IsContinue: true, IsBind: 0, IsVouch: 0,
-                    Label: 0, Beat: 1, AUnit: 0, APrice1: -1, AValue1: 0, APrice2: -1, AValue2: 0, APrice3: -1, AValue3: 0,
+                    Label: 0, Beat: 1, AUnit: 7, APrice1: -1, AValue1: 0, APrice2: -1, AValue2: 0, APrice3: -1, AValue3: 0,
                     BUnit: -1, BPrice1: -1, BValue1: 0, BPrice2: -1, BValue2: 0, BPrice3: -1, BValue3: 0,
                     CUnit: -1, CPrice1: -1, CValue1: 0, CPrice2: -1, CValue2: 0, CPrice3: -1, CValue3: 0,
                     IsCheap: false, LimitCount: -1, StartDate: start, EndDate: "2050-01-01T00:00:00",
@@ -433,8 +660,14 @@
             });
             $j("#shopPreviousPage").click(function () { if (currentPage > 1) { currentPage--; render(); } });
             $j("#shopNextPage").click(function () { currentPage++; render(); });
+            $j("#shopModeBar input").click(function () {
+                mode = $j(this).attr("data-mode");
+                localStorage.setItem("shopEditMode", mode);
+                showMode(mode, false);
+            });
             $j("#saveShopItem").click(function () {
-                var data = collectForm();
+                var data = $j("#shopSimple").is(":visible") ? collectSimple() : collectForm();
+                if (typeof data === "string") { $j("#shopFormMessage").text(data); return; }
                 call("SaveShopItem", { Data: JSON.stringify(data), IsUpdate: editing }, function (result) {
                     $j("#shopFormMessage").text(result.Message);
                     if (result.Saved) {
