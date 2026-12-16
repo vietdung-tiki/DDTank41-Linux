@@ -1,6 +1,6 @@
 # Road.Service (Game.Server) port: status (phase 1, 2026-12-09)
 
-Plan: GAMESERVER_PLAN.md. Phase 1 = skeleton + login + hall.
+Plan: GAMESERVER_PLAN.md. Phase 1 = skeleton + login + hall. C# bugs found while porting (to fix after the port): CSHARP_BUGS_TODO.md.
 
 ## What is ported
 Crate `rust/crates/game-server`, binary `road [Road.Service.dll.config appSettings.local.config]` (run from
@@ -519,7 +519,7 @@ Not ported / known gaps:
   - 87 lucky star: enter (2500 money, 14 LUCKY_STAR awards with the coin 201193 in slot 0, 21 / 27 top ten / 22 records), turn (one Lucky Star 201192, 7 s cooldown, the Random-weighted draw, 23; the coin pays the pot as ActiveMoney), turn complete (24 + the award item).
   - 84 ActivityPackageHandler, ChickActivation: query, open key (SP_Active_ChickCode), awards (daily / Fri-Sun / Saturday weekly / level) by system mail. ChickActiveData keeps the C# invariant-culture dates.
   - Save: dirty chicken box rows (SP_NewChickenBox_Add / SP_UpdateNewChickenBox), then the flushed ones (Position -1 deletes them).
-  - C# quirks kept: an open card is marked selected before the money check; TURN_COMPLETE compares the template's CategoryID with the coin id (so the coin is given as an item too) and can be repeated; level award 8 looks up Quality 10000, which has no rows; the day checks compare days of the month.
+  - C# quirks kept (all listed in [CSHARP_BUGS_TODO.md](CSHARP_BUGS_TODO.md)): an open card is marked selected before the money check; TURN_COMPLETE compares the template's CategoryID with the coin id (so the coin is given as an item too) and can be repeated; level award 8 looks up Quality 10000, which has no rows; the day checks compare days of the month.
   - Guarded where C# throws: a type with no event awards, too few distinct templates (C# loops forever), START_TURN or TURN_COMPLETE before ENTER_GAME, an award index outside 1-10.
   - Center 90/4 (lucky star record) is sent; the Center has no handler for it.
 - **Not ported yet:** EventLiveInventory (no Event_Live row is current), the labyrinth, 300 (speed-hack check) and 221 (gift).
