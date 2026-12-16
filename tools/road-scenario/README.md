@@ -29,3 +29,13 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
   - rstestc2 again. Before the start: Conditions = 10 for event type 1 (so 258 (1, 1) passes its condition and mails the rewards), and no Sys_Active_System_Data row (the login creates one).
   - Injects 13 with 0, 0, 2, 2, 3, 5 (daily buffer twice, egg twice, VIP box, daily log), 103, 258 (1, 1) and (1, 2), 259 and 5.
   - Dumps User_Buff, the last Sys_Active_System_Data rows, DailyLogList, the event process, the user row, the bags, the mails and DailyRecordInfo into `<label>.db.txt`.
+
+## Minigames (phase 5c)
+
+- `run-minigame.sh <dotnet|rust> <label>`: files in `$S/c6`, image `ddtank-game:rs-c6` by default.
+  - rstestc2 with Money 100000, 3 Lucky Stars (201192) in the prop bag and an unused chick code TESTCHICK00001.
+  - Injects 87: enter chicken box (10), shuffle (15), open card 0 twice (13), eagle eye 1 (11), paid flush (14), show all (12), lucky star enter (31), turn (33) + complete (34), a turn inside the 7 s cooldown, another turn + complete, close (32).
+  - Then 84 ChickActivation: query, open key, daily award twice, level award 1, an unavailable award, query.
+  - Dumps Sys_Active_System_Data, a New_ChickenBox_Data summary, ChickActive_Number, money, bags, mails and the event process into `<label>.db.txt`.
+  - The awards are random, so compare with `seq.py <label>.jsonl` (one line per packet after the first injection): codes, lengths and order must match; item ids and counts will not.
+

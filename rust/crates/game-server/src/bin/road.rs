@@ -134,6 +134,7 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         rank_dates: parking_lot::Mutex::new(HashMap::new()),
         waiting_room: parking_lot::Mutex::new(Vec::new()),
         edictums: parking_lot::Mutex::new(edictums),
+        luck_star_records: parking_lot::Mutex::new(Vec::new()),
         center: parking_lot::Mutex::new(None),
         login: parking_lot::Mutex::new(HashMap::new()),
         players: parking_lot::Mutex::new(HashMap::new()),

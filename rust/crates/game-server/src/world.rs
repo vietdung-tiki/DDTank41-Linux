@@ -79,6 +79,12 @@ pub struct Tables {
     pub daily_award: Vec<(i32, i32, i32)>,
     /// ItemBoxMgr (SP_ItemsBox_All) and ItemMgr._timeBoxs (SP_TimeBox_Award_All).
     pub item_boxes: crate::itembox::ItemBoxes,
+    /// EventAwardMgr.m_EventAwards (SP_EventAwardItem_All): ActivityType -> rows in SP order.
+    pub event_awards: HashMap<i32, Vec<crate::actives::EventAward>>,
+    /// WorldEventMgr.m_luckyStartToptenAward (SP_LuckyStart_Topten_Award_All, first row of an ID).
+    pub lucky_topten: Vec<crate::actives::ToptenAward>,
+    /// ActiveMgr.m_ActivitySystemItems (SP_ActivitySystemItem_All): ActivityType -> rows.
+    pub activity_items: HashMap<i32, Vec<crate::actives::ActivityItem>>,
 }
 
 /// StrengthenGoodsInfo column indices in `Tables::strengthen_goods`.
@@ -136,6 +142,18 @@ impl Tables {
             }
         }
         t.item_boxes = crate::itembox::ItemBoxes::from_rows(rows(db, "SP_ItemsBox_All").await, rows(db, "SP_TimeBox_Award_All").await);
+        for r in rows(db, "SP_EventAwardItem_All").await {
+            t.event_awards.entry(r.i32("ActivityType")).or_default().push(crate::actives::EventAward::from_row(&r));
+        }
+        for r in rows(db, "SP_LuckyStart_Topten_Award_All").await {
+            let a = crate::actives::ToptenAward::from_row(&r);
+            if !t.lucky_topten.iter().any(|x| x.id == a.id) {
+                t.lucky_topten.push(a);
+            }
+        }
+        for r in rows(db, "SP_ActivitySystemItem_All").await {
+            t.activity_items.entry(r.i32("ActivityType")).or_default().push(crate::actives::ActivityItem::from_row(&r));
+        }
         t.pve_infos = rows(db, "SP_PveInfos_All").await.iter().map(|r| (r.i32("ID"), r.i32("LevelLimits"))).collect();
         for r in rows(db, "SP_Item_Strengthen_All").await {
             t.strengthens.entry(r.i32("StrengthenLevel")).or_insert([r.i32("Rock"), r.i32("Rock1"), r.i32("Rock2"), r.i32("Rock3")]);
@@ -278,6 +296,8 @@ pub struct World {
     /// One generator for the handlers' static Random / RandomSafe instances. Seeded from env
     /// DDT_ROAD_SEED for repeatable runs, else from the clock.
     pub rng: Mutex<ddt_core::net::NetRandom>,
+    /// ActiveSystemMgr.m_recordList: the lucky star reward records (TemplateID, Count, nickName).
+    pub luck_star_records: Mutex<Vec<(i32, i32, String)>>,
 }
 
 /// The seed of `World::rng`.

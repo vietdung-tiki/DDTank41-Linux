@@ -167,6 +167,8 @@ pub struct PlayerData {
     pub last_open_card: NaiveDateTime,
     /// PlayerActives.Info (None until LoadFromDatabase).
     pub active: Option<crate::actives::ActiveSystemInfo>,
+    /// PlayerActives' chicken box / lucky star state.
+    pub actv: crate::actives::Actives,
 }
 
 impl PlayerData {
@@ -771,6 +773,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         last_drill_up_time: ddt_core::netfmt::dt_min(),
         last_open_card: ddt_core::netfmt::dt_min(),
         active: None,
+        actv: crate::actives::Actives { lucky_start_turn: now(), ..Default::default() },
         row,
     };
     d.quests.subs = d.subs.clone();

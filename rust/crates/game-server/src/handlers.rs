@@ -16,6 +16,7 @@
 //! | 112, 113, 114, 116 | mail delete / take attachments / read / send | `mail.rs` |
 //! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
 //! | 230 | AchievementFinish | `achievement.rs` |
+//! | 84, 87 | ActivityPackage (ChickActivation) / ChickenBox (chicken box + lucky star) | `actives.rs` |
 //! | 5, 13, 103, 258, 259 | SyncSystemDate / DailyAward / DailyRecord / NoviceActivityGetAward / FirstRechargeGetAward | `daily.rs` |
 
 use std::sync::Arc;
@@ -145,6 +146,15 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 103 => crate::daily::daily_record(world, client, d).await,
                 258 => crate::daily::novice_activity_get_award(world, client, d, pkg).await?,
                 _ => crate::daily::first_recharge_get_award(world, client, d, pkg).await?,
+            }
+        }
+        84 | 87 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            if pkg.code == 84 {
+                crate::actives::activity_package(world, client, d, pkg).await?;
+            } else {
+                crate::actives::chicken_box(world, client, d, pkg).await?;
             }
         }
         230 => {

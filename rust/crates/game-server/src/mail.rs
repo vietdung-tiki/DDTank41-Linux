@@ -338,8 +338,15 @@ pub async fn add_template_item(world: &World, client: &Arc<ClientHandle>, d: &mu
 /// GamePlayer.AddTemplate(cloneItem, bagType, cloneItem.Count, gameView, "no"): the bag type only
 /// shows in the log; the item goes to its own bag.
 pub async fn add_template_item_view(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData, item: ItemInfo, bt: i32, view: &str) -> bool {
+    add_template_named(world, client, d, item, bt, view, "no").await
+}
+
+/// GamePlayer.AddTemplate(cloneItem, bagType, cloneItem.Count, gameView, Name). A Name other than
+/// "no" also sends SendItemNotice (only broadcast when the item IsTips, which these items never
+/// are) and the "AddTemplate.Notice" message.
+pub async fn add_template_named(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData, item: ItemInfo, bt: i32, view: &str, name: &str) -> bool {
     let log = format!(
-        "ItemInfo: {},{},{}|eBageType: {}|Count: {}|eGameView: {view}|Name: no",
+        "ItemInfo: {},{},{}|eBageType: {}|Count: {}|eGameView: {view}|Name: {name}",
         item_name(&item),
         item.item_id,
         item.template_id,
@@ -347,13 +354,65 @@ pub async fn add_template_item_view(world: &World, client: &Arc<ClientHandle>, d
         item.count
     );
     crate::shop::add_log(world, d, "AddTemplate: ", &log).await;
+    let tname = item.template.map(|t| t.name.clone()).unwrap_or_else(|| "null".into());
+    let count = item.count;
     let old_user = item.user_id;
     match stack_or_add(world, d, item) {
         Ok((b, Some(place))) => crate::bag::commit_added(world, client, d, b, place, old_user).await,
         Ok((b, None)) => crate::bag::commit_bag(world, client, d, b).await,
         Err(item) => bag_full_send_to_mail(world, client, d, vec![item]).await,
     }
+    if name != "no" {
+        out::send_message(client, 0, &crate::bag::tr(world, "AddTemplate.Notice", &[&tname, &count]));
+    }
     true
+}
+
+/// WorldEventMgr.SendItemsToMail(infos, PlayerId, Nickname, title, content): MaxCount-1 stacks
+/// split into clones of 1, mails of 5 annexes from "Hệ Thống" (SenderID 0, type 9); new items
+/// (ItemID 0) are AddGoods'ed. The result is the last SendMail's.
+pub async fn world_send_items_to_mail(world: &World, items: Vec<ItemInfo>, player_id: i32, nickname: &str, title: &str, content: Option<&str>) -> bool {
+    let mut list = Vec::new();
+    for item in items {
+        match item.template {
+            Some(t) if item.max_count() == 1 => {
+                for _ in 0..item.count {
+                    let mut c = ItemInfo::clone_from_template(t, &item);
+                    c.count = 1;
+                    list.push(c);
+                }
+            }
+            _ => list.push(item),
+        }
+    }
+    let mut flag = false;
+    for chunk in list.chunks_mut(5) {
+        let mut mail = MailInfo {
+            title: title.to_string(),
+            receiver: nickname.to_string(),
+            receiver_id: player_id,
+            sender: "Hệ Thống".into(),
+            sender_id: 0,
+            type_: 9,
+            ..Default::default()
+        };
+        let mut remark = crate::bag::tr(world, "Game.Server.GameUtils.CommonBag.AnnexRemark", &[]);
+        let mut remark2 = String::new();
+        for (k, it) in chunk.iter_mut().enumerate() {
+            if it.item_id == 0 {
+                save::add_goods(world, it).await;
+            }
+            let name = it.template.map(|t| t.name.clone()).unwrap_or_default();
+            mail.annex[k] = it.item_id.to_string();
+            remark.push_str(&format!("{}、{}x{};", k + 1, name, it.count));
+            remark2.push_str(&format!("{}、{}x{};", k + 1, name, it.count));
+            mail.annex_name[k] = name;
+        }
+        mail.annex_remark = remark;
+        mail.content = content.map(|c| c.to_string()).unwrap_or(remark2);
+        flag = send_mail(world, &mut mail).await;
+    }
+    flag
 }
 
 /// UserDeleteMailHandler (112).
