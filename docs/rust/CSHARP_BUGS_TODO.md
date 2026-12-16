@@ -27,6 +27,11 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **EquipSkillPet accepts any skill id** (68/7). The id is only checked against the other equipped slots, not against the pet's Skill list. Fix: require the skill to be in `pet.Skill`.
 - [ ] **EatPet type 1 trusts the client's template id and counts pets several times** (68/33). The points use the `templateID` from the packet (so any star level), and `UpGrade` runs once per pet with the running total, so the first pets count again for each later one. Fix: use the pet's own TemplateID and add each pet's points once.
 - [ ] **RefreshPet takes two free-refresh items** (68/5). `PropBag.RemoveTemplate(id, 1)` and then `player.RemoveTemplate(id, 1)`. Fix: remove one.
+- [ ] **Plant without a seed** (81/2 GrowFields). The field is planted from the client's template id; `FarmBag.RemoveTemplate(id, 1)` runs afterwards and its failure is ignored. Any template with Property4 can be planted for free, over a growing crop too. Fix: remove the seed first and require an empty field.
+- [ ] **Farm helper paid twice, and its harvest is set by the client** (81/9 HelperSwitchField). `MoneyDirect(num4)` runs before the `num3 == -1` check, so a gift-token payment (`-2`) also takes the Money; the seeds come from `RemoveTemplate(seed, haveCount)` whose failure is ignored; `getCount` (the crops mailed when the helper stops) comes from the packet. Fix: pick the currency first, require the seeds, derive the crop count server-side.
+- [ ] **PayField trusts the client's rent time** (81/6). Any `payFieldTime` that is not the month value is charged the week price; the field ids are not range-checked (IndexOutOfRangeException after the money is taken). Fix: accept only the two configured times and check the ids before paying.
+- [ ] **FarmGropFastforward charges every planted field for one** (81/18). The cost is FastGrowNeedMoney x all planted fields even when only `fieldId` is sped up; an out-of-range `fieldId` throws after the payment. Fix: charge 1 field when `isAllField` is false and check the id first.
+- [ ] **BuyPetExpItem with isBand pays nothing when Money is short** (68/19). `MoneyDirect(n, IsAntiMult: true)` checks Money + MoneyLock but `RemoveMoney(n, true, ...)` only takes Money, and returns 0 without failing the purchase. Fix: check Money alone when IsAntiMult.
 
 ## Bugs
 
@@ -57,6 +62,14 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **UpdateUserPet / UpdateEatPets never clear IsDirty**, so every save rewrites every pet and the eat-pets row. Harmless but wasteful. Fix: clear it after a good update.
 - [ ] **ReleasePet / AdoptPet on a missing pet** (68/8 / 68/6): ReleasePet still says Msg19 and saves; AdoptPet with an index past the list throws (NullReferenceException) after the checks. Fix: check the slot.
 - [ ] **RenamePet / EquipSkillPet with a place outside 0-19** throw IndexOutOfRangeException; RenamePet has already taken the money. Fix: check the place first.
+- [ ] **Friends can only steal growing crops** (81/4 GainFriendFields): `if (GetOtherFieldAt(fieldId).isDig()) return false;` has the test the wrong way round, so ripe fields are refused and unripe ones lose a crop. Fix: `!isDig()`.
+- [ ] **Farm daily reset never runs** (`Farm.ResetFarmProp` in LoadFromDatabase's new-day block): the farm is loaded later (LoadFarmLand), so `m_farm` is null and isArrange / buyExpRemainNum (pet food purchases, 68/19) never reset. Fix: reset after LoadFarmLand, and on the day change while online.
+- [ ] **HelperPayField takes the money and extends nothing** (81/8): it answers with a new blank UserFarmInfo carrying only AutoValidDate; the player's farm is not touched. Fix: add the time to the farm.
+- [ ] **The farm helper's crop count grows with time past the end** (CropHelperSwitchField): `num = AutoValidDate*60 - elapsedMs` mixes minutes-ish units with milliseconds, so `(1 - num/num2) * KillCropId / 1000` jumps in steps; it is capped at KillCropId. Fix: compute the elapsed fraction in one unit.
+- [ ] **EnterFarm's daily adopt refresh gives the four starter pets again** (81/1): the LastRefreshPet branch calls CreateFirstAdoptList, not CreateAdoptList. Fix: use CreateAdoptList.
+- [ ] **UpdateFarm / UpdateFields never clear IsDirty** (as pets): every save rewrites the farm and its fields. Fix: clear after a good update.
+- [ ] **PlayerFarmInventory.AddFieldTo / AddOtherFieldTo always return false** (they store the field, then test the slot they just filled), so PlayerFarm's FarmID fix-up never runs. Harmless today. Fix: test before storing.
+- [ ] **A visitor keeps getting the owner's farm updates after leaving** (ViFarms is never cleared and the check is `visitor.Farm.Status == visitor.ID`, true in any friend's farm). Fix: remove the visitor on ExitFarm / another farm, or compare with the visited farm id.
 
 ## Crashes / hangs (Rust already guards these)
 
@@ -68,6 +81,7 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **Gift with a shop item whose template is missing** (221). `ItemMgr.FindItemTemplate` returns null after `RemoveMoney`: NullReferenceException, the money is gone and nothing is sent. Fix: check the template before taking the money.
 
 - [ ] **CreateAdoptList loops forever when drop 613 never yields a pet** (68/5 paid refresh, farm entry). Rust stops after 10000 tries and logs it. Fix: bound the loop.
+- [ ] **Farm handlers throw on bad ids** (81/2, 81/4, 81/7, 81/18): fields are indexed without range or null checks (GrowField on an unpaid field, stealing from an empty field: NullReferenceException in `FindItemTemplate(0).Property4`). FarmLogicProcessor logs and drops the packet; some throws come after a payment (see Exploits). Rust bails at the same points.
 - [ ] **CreatePet throws for star 7+ templates** (`Random.Next(min, max)` with min > max when `1.7 - star*0.1 <= 1`). Fix: clamp.
 
 ## Data / SQL

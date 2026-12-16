@@ -55,7 +55,8 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | 9 | SendDailyAward | 13 | ported |
 | - | LoadMarryMessage | - | not sent (phase 4) |
 | 10 | Rank.SendUserRanks | 34 | ported (valid ranks; RankMgr date titles 602/688 added by RankMgr.FindRankDate are not) |
-| - | UpdateHonor (honorId != 0), Farm.LoadFarmLand | - | not sent |
+| - | UpdateHonor (honorId != 0) | - | not sent |
+| - | Farm.LoadFarmLand (SP_Get_SingleFarm / SP_Get_SingleFields, or CreateFarm) | - | ported (no packet) |
 | 11 | SendOpenVIP | 92 | ported |
 | - | EquipBag.UpdatePlayerProperties (property/style recompute + its packets), PetBag.UpdateEatPets, Actives.SendEvent | - | **not sent** (phase 2/5): attack/defence/agility/luck/style come from the DB row as C# saved them |
 | 12 | SendEnthrallLight | 227 | ported |
@@ -448,7 +449,7 @@ Not ported / known gaps:
   - Paid (shop buy);
   - NewGearEvent (equip moves and same-bag moves);
   - PlayerLogin (new day).
-- **Events not raised yet (their C# sources are not ported):** MissionOver / MissionTurnOver / GameKillDrop (PvE, phase 6, the TurnProperty drop items), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge, pet/farm events. UsingItem (fight props, bugles) and AchievementQuest (230) are raised since phase 5b.
+- **Events not raised yet (their C# sources are not ported):** MissionOver / MissionTurnOver / GameKillDrop (PvE, phase 6, the TurnProperty drop items), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge. CropPrimary (49), SeedFoodPet (51, nothing raises it in C#) and AdoptPet (48) are raised since phase 5e. UsingItem (fight props, bugles) and AchievementQuest (230) are raised since phase 5b.
 - **86 (QuestOneKeyFinishHandler)** is really "host starts the game"; not ported here.
 - **Verification (2026-12-16).** Scenario `q5/run.sh` (scratchpad) runs from the same player-DB snapshot through road-proxy and the AIR client logged in as rstestc1. rstestc1 has ~100 quests and NewDay in the past, so the login goes through Restart + the second load.
   - Injected: 176 [1592, 538, 1595, 1673]; 181 (538, cond 1, 0); 44 buying 4 × shop 6124 for money (Shop conditions); 179 538, 1592, 1595 and 8 (not finishable); 177 1673.
@@ -569,10 +570,20 @@ Not ported / known gaps:
   - GameStart runs ReduceHunger for each player.
   - AdoptPet raises the AdoptPetCondition (48) quest event.
 - **Not ported:**
-  - 19 BuyPetExpItem (needs the farm).
-  - Farm.EnterFarm's adopt list (farm).
   - UpdatePetFiveKillSlot on a VIP level-up (VIP level-ups are not ported).
 - **Verification (2026-12-17):** `tools/road-scenario/run-pet.sh`, rstestc2 at grade 30, 22 injected 68s.
   - DB identical apart from the random grows/stats and the adopted pet (random list): sys_users_pet rows, BaseProp structure, adoptpetlist, sys_eat_pets, money / petScore / evolution, the goods.
   - All 116 packets after the first injection match in code and order. Three 68s differ in length only by the random adopted pet's name.
   - The run also shows the C# feed-from-prop-bag exploit: the food is not used up.
+
+### Phase 5e: farm
+
+- **PlayerFarm (`farm.rs`):** UserFarmInfo + 30 UserFieldInfo slots. Login loads SP_Get_SingleFarm / SP_Get_SingleFields, or CreateFarm (8 fields, 100 years, the pet_config PayFieldMoney / PayAutoMoney, buyExpRemainNum 20). Save: SP_Users_Farm_Update/Add and SP_Users_Fields_Update/Add. As in C# the farm and every field are rewritten on each save (the DB load sets IsDirty, only the Add SPs clear it).
+- **81 handlers** (a static lock mirrors FarmProcessor._syncStop): 1 enter farm (own: crop helper stop check, the first/daily adopt list; friend: the live farm of an online owner, the DB or the "Null" placeholder otherwise, ViFarms), 2 grow, 4 gain (own crop by mail on overflow; steal from a friend with GainCount > 9), 6 pay field, 7 kill crop, 8 helper pay, 9 helper switch (stop mails the crops), 16 exit, 18 fast forward. Unknown sub-types print the C# error lines.
+- **68/19 BuyPetExpItem** (in `farm.rs`): pet_exp_item_price, item 334102, buyExpRemainNum.
+- **GamePlayer.farm_status / vi_farms** are atomics so the friend-farm code can read another player without taking their data lock.
+- **Integer math** keeps C#'s wrap-around and `(int)double` overflow to int.MinValue; DateTime.AddDays outside years 1-9999 throws as in C#.
+- **Verification (2026-12-17):** `tools/road-scenario/run-farm.sh`, rstestc2 at grade 30 with two seed stacks and three prepared fields on user 1; 22 injected packets (own farm, grow, fast forward, gain, kill, pay field, 68/19, helper on/pay/off, friend farm, four steals, exit, unknown sub-type).
+  - DB identical (farm, fields, adopt list, user row, goods, mails).
+  - All packets match in code, order and bytes apart from dates and the 117 Center timing.
+  - The first run showed C#'s inverted steal check (only a growing crop can be stolen); Rust keeps it, logged in CSHARP_BUGS_TODO.md.
