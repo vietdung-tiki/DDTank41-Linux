@@ -145,6 +145,8 @@ pub struct PlayerData {
     pub vip_next_level_days_needed: i32,
     /// PetInventory (with EatPets and GamePlayer.Pet).
     pub pets: crate::pet::PetBag,
+    /// PlayerFarm (the farm bag 13 is `farm`).
+    pub farmland: crate::farm::PlayerFarm,
     /// GamePlayer.HoGiap: the pet equips' moe guard of the last UpdatePlayerProperties.
     pub ho_giap: i32,
     /// GamePlayer.m_showPP (PlayerProp.ViewCurrent sends 167 once it is set).
@@ -272,6 +274,10 @@ pub struct GamePlayer {
     pub friends: Mutex<std::collections::HashMap<i32, i32>>,
     /// GamePlayer.LastChatTime (DateTime.Today at construction).
     pub last_chat: Mutex<NaiveDateTime>,
+    /// PlayerFarm.Status (m_farmstatus): 0 out, 1 in the own farm, the own id in a friend's.
+    pub farm_status: AtomicI32,
+    /// GamePlayer.ViFarms: ids of the players that entered this player's farm.
+    pub vi_farms: Mutex<Vec<i32>>,
 }
 
 fn ticks_ms() -> i64 {
@@ -296,6 +302,16 @@ impl GamePlayer {
             vip_level: AtomicI32::new(0),
             friends: Mutex::new(Default::default()),
             last_chat: Mutex::new(now().date().and_hms_opt(0, 0, 0).unwrap_or_default()),
+            farm_status: AtomicI32::new(0),
+            vi_farms: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// GamePlayer.ViFarmsAdd.
+    pub fn vi_farms_add(&self, id: i32) {
+        let mut v = self.vi_farms.lock();
+        if !v.contains(&id) {
+            v.push(id);
         }
     }
 
@@ -767,6 +783,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         weakless: base64_decode(&row.str("WeaklessGuildProgressStr")),
         vip_next_level_days_needed: 0,
         pets: crate::pet::PetBag::new(),
+        farmland: crate::farm::PlayerFarm::new(),
         ho_giap: 0,
         show_pp: false,
         main_weapon: None,
@@ -978,7 +995,8 @@ async fn new_day(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData) 
         save::update_users_event_process(world, id, &e).await;
     }
     d.row.set("MaxBuyHonor", 0);
-    // Farm.ResetFarmProp: phase 5
+    // Farm.ResetFarmProp: a no-op here, the farm is loaded later (LoadFarmLand); the daily
+    // isArrange / buyExpRemainNum reset never happens (CSHARP_BUGS_TODO)
     // AccumulativeUpdate
     let days = d.row.i32("accumulativeLoginDays");
     if days < 7 {
@@ -1070,10 +1088,11 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     // nothing sent), then m_showPP = true
     d.show_pp = true;
     out::send_user_ranks(client, player.id, &d.ranks);
-    // UpdateHonor (honorId != 0) and Farm.LoadFarmLand: phase 5
+    // UpdateHonor (honorId != 0): phase 5
     if d.row.i32("honorId") != 0 {
         tracing::warn!("Login: UpdateHonor({}) not ported", d.row.i32("honorId"));
     }
+    crate::farm::load(world, &mut d).await;
     out::send_open_vip(client, &d);
     props::update_player_properties(world, client, &mut d).await;
     // PetBag.UpdateEatPets

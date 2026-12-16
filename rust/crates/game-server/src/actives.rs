@@ -306,7 +306,7 @@ fn send_hide_message(c: &ClientHandle, msg: &str) {
 }
 
 /// GamePlayer.SendInsufficientMoney(type): 88 [byte type, false].
-fn send_insufficient_money(c: &ClientHandle, id: i32, type_: u8) {
+pub fn send_insufficient_money(c: &ClientHandle, id: i32, type_: u8) {
     let mut p = Packet::with_client(88, id);
     p.write_byte(type_);
     p.write_bool(false);

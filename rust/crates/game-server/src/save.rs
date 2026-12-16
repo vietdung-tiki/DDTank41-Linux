@@ -312,6 +312,7 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     crate::buffer::save(world, d).await;
     save_extra(world, d).await;
     crate::pet::save(world, d, true).await;
+    crate::farm::save(world, d).await;
     crate::actives::save(world, d).await;
 }
 

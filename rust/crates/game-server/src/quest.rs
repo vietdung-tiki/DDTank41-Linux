@@ -290,6 +290,10 @@ pub enum Ev<'a> {
     UsingItem { template_id: i32 },
     /// AdoptPetEvent (AdoptPet handler).
     AdoptPet,
+    /// CropPrimaryEvent (PlayerFarm.GainField).
+    CropPrimary,
+    /// SeedFoodPetEvent (GrowFields).
+    SeedFoodPet,
     Paid { money: i32, gold: i32, offer: i32, gift_token: i32, pet_score: i32, goods: &'a str },
     NewGear { category: i32 },
     PlayerLogin,
@@ -537,8 +541,8 @@ fn on_event(c: &QuestCond, value: i32, ev: &Ev) -> Vec<i32> {
                 set(v - 1, &mut v, &mut out);
             }
         }
-        // AdoptPetCondition
-        (48, Ev::AdoptPet) => {
+        // AdoptPetCondition, CropPrimaryCondition, SeedFoodPetCondition
+        (48, Ev::AdoptPet) | (49, Ev::CropPrimary) | (51, Ev::SeedFoodPet) => {
             if v < p2 {
                 set(v + 1, &mut v, &mut out);
             }

@@ -1182,6 +1182,23 @@ fn create_adopt_list(world: &World, user_id: i32, player_level: i32, vip: i32) -
     out
 }
 
+/// PetMgr.CreateFirstAdoptList: the four starter pets in places 0-3 (a missing template is
+/// skipped; C# throws).
+pub fn create_first_adopt_list(world: &World, user_id: i32, player_level: i32, vip: i32) -> Vec<Pet> {
+    let mut out = Vec::new();
+    for (index, id) in [100301, 110301, 120301, 130301].into_iter().enumerate() {
+        let Some(info) = world.tables.pets.templates.get(&id) else {
+            tracing::error!("CreateFirstAdoptList: no pet template {id} (NullReferenceException)");
+            continue;
+        };
+        if let Some(mut p) = create_pet(world, info, user_id, index as i32, player_level, vip) {
+            p.is_exit = true;
+            out.push(p);
+        }
+    }
+    out
+}
+
 /// PetMgr.GetEvolutionPropArr: only growArr is used by the caller.
 fn evolution_grow_arr(p: &Pet, t: &PetTemplate) -> [f64; 5] {
     let cur_grow = [p.blood_grow as f64, p.attack_grow as f64, p.defence_grow as f64, p.agility_grow as f64, p.luck_grow as f64];
@@ -1535,10 +1552,7 @@ pub async fn handle(world: &World, client: &Arc<ClientHandle>, me: &crate::playe
         22 => rising_star(world, client, d, pkg).await,
         23 => evolution(world, client, d, pkg).await,
         33 => eat_pet(world, client, d, pkg).await,
-        19 => {
-            tracing::warn!("BuyPetExpItem (68/19): the farm is not ported");
-            Ok(())
-        }
+        19 => crate::farm::buy_pet_exp_item(world, client, d, pkg).await,
         _ => {
             tracing::error!("LoadCommandHandler code024: {sub}");
             println!("______________ERROR______________");
