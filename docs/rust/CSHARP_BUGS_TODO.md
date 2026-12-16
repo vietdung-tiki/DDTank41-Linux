@@ -11,6 +11,7 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 
 ## Exploits
 
+- [ ] **LittleGame ReportScore (166/64) trusts the client's score**: `Player.AddScore(value)` with any positive value the client sends, for any bogu it is catching. Fix: use the bogu's Score.
 - [ ] **Lucky star TURN_COMPLETE can be repeated** (87 cmd 34, `ChickenBoxHandler` / `actives.rs`).
   - Nothing clears `Award` after the reward, so a client that resends 34 gets the last award again each time.
   - Fix: take the award (set `Award = null`) when it is given; ignore 34 without a pending award.
@@ -35,6 +36,12 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 
 ## Bugs
 
+- [ ] **LittleGame RemoveAllBogu skips bogu 1000000000** (`Key > 1000000000`): the first bogu of a session is never respawned, and boguCount is reset to 0 while it is still there (RemoveBogu can push it negative). Fix: `>=`.
+- [ ] **LittleGame: a removed bogu keeps its timers**: m_moverTimer is never disposed (moves of dead bogus until the GC collects them; Rust stops it), and the catching timer still fires Escaping 10 s later, broadcasting a "livingUnInhale"/move for a bogu no longer in the world (Rust keeps this).
+- [ ] **LittleGame LeaveWorld / Close without being in the world**: RemovePlayer always does `playerCount -= 1`, so a second leave makes it negative (bogus keep moving with nobody inside).
+- [ ] **LittleGame EnterWorld twice** subscribes Actions_DidEnqueue twice before ScenariObjects.Add throws: every action is then sent twice and the second dequeue throws on an empty queue.
+- [ ] **LittleGame SendLoadComplete** writes every player's actions with the requester's Direction / IsBack.
+- [ ] **LittleGame Escaping disposes only the latest catching timer**: two catches within 10 s make the first timer's Escaping cancel the second.
 - [ ] **Lucky star coin given as an item** (87 cmd 34). TURN_COMPLETE compares `template.CategoryID` with `coinTemplateID` (201193) instead of `TemplateID`, so the coin is also added to the bag as item 201193. Fix: compare `TemplateID`.
 - [ ] **Chick activation level award 8** (84 / 2 / GETAWARD type 12). `qualityArr` holds 10000 instead of 10008, so the level-50 award finds no rows. The bit is still set, so the award is lost. Fix: 10008.
 - [ ] **Chick activation day checks use the day of the month** (`EveryDay.Day < DateTime.Now.Day`, same for AfterThreeDays). On the 1st of a month, a claim made on the 31st of the previous month blocks the award (31 < 1 is false). Fix: compare dates.

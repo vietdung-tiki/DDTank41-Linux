@@ -57,6 +57,7 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | 10 | Rank.SendUserRanks | 34 | ported (valid ranks; RankMgr date titles 602/688 added by RankMgr.FindRankDate are not) |
 | - | UpdateHonor (honorId != 0) | - | not sent |
 | - | Farm.LoadFarmLand (SP_Get_SingleFarm / SP_Get_SingleFields, or CreateFarm) | - | ported (no packet) |
+| - | Actives.SendLittleGameActived (when the little game is open) | 80 | ported |
 | 11 | SendOpenVIP | 92 | ported |
 | - | EquipBag.UpdatePlayerProperties (property/style recompute + its packets), PetBag.UpdateEatPets, Actives.SendEvent | - | **not sent** (phase 2/5): attack/defence/agility/luck/style come from the DB row as C# saved them |
 | 12 | SendEnthrallLight | 227 | ported |
@@ -587,3 +588,11 @@ Not ported / known gaps:
   - DB identical (farm, fields, adopt list, user row, goods, mails).
   - All packets match in code, order and bytes apart from dates and the 117 Center timing.
   - The first run showed C#'s inverted steal check (only a growing crop can be stolen); Rust keeps it, logged in CSHARP_BUGS_TODO.md.
+
+### Phase 5f: LittleGame (166)
+
+- **`little_game.rs`:** LittleGameWorldMgr (map.data points, LittleGameBoguConfig, BoguGenerator, open/close, the 60 s spawn timer), the Bogu objects (mover and catching timers, Escaping), PlayerLittleGameInfo with the TriggeredQueue semantics (each DidEnqueue subscription sends the queue head and dequeues; a duplicate EnterWorld subscribes twice), and the 166 sub-types 2/3/4/32/33/64/65/66. ScenariObjects keeps .NET Dictionary enumeration order (freed slots reused last-freed first).
+- GameServer.LittleGameScan runs every minute (open at LittleGameStartHourse, close after LittleGameTimeSpendingHours, the 5-minute notices); login sends 80 when open; Quit removes the player. Randoms come from World.rng (C#'s shared Det generator). The GM commands Open/Close are dead code in C# (no dispatcher) and are not ported.
+- Other players' public fields in LoadComplete come from a snapshot each player refreshes on its own 166 packets.
+- **Verification (2026-12-17):** `tools/road-scenario/run-littlegame.sh` (rstestc2, game opened by the scan). Score identical (200). Every packet sequence (inhale/uninhale actions, normalbogu/bogugiveup, livingDie + remove + property update, the removed bogu's Escaping 10 s later, the double subscription's duplicated action, empty 96 and InvalidOperationException) matches C#'s model; the runs differ in when the scan opened the game relative to the first EnterWorld (C# opened earlier) and in the random bogu positions/models.
+- **Not ported yet:** WorldBoss (WORLDBOSS_CMD, BaseWorldBossRoom, WorldBossScan): its fight needs the PvE engine (phase 6).
