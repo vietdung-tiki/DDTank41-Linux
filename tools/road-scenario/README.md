@@ -47,3 +47,5 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
 ## Cards (phase 5d)
 
 `run-card.sh <dotnet|rust> <label>`: rstestc2 with three cards (314102 x50 at 6, 314103 level 21 at 7 and its equipped copy at 0) and a card box 20101 x3 in equip slot 31. Injects 216 (2, 3, 0 ...), 196 (0 then 1), 18 (self, RsCenter), 216 cmd 1, 204, 216 cmd 4, then the early return (216 0 [5,5]) and moves that no longer send 216.
+
+- `run-pet.sh <dotnet|rust> <label>`: pets (68 sub-types 1, 2, 4, 5, 6, 7, 8, 9, 17, 18, 20-23, 33) for rstestc2 at grade 30, with an egg, food, a pet hammer and the stones in the bags.

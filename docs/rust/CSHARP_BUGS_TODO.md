@@ -23,6 +23,10 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
   - Fix: compute the remaining time on CLEAN_OUT, round the minutes up, refuse when no floor is left.
 - [ ] **Labyrinth CLEAN_OUT charges again while a clean-out runs** (131 / 3). Nothing checks `isCleanOut`; the timer restarts. Fix: refuse when already cleaning out.
 - [ ] **Free card from CardDataHandler cmd 1** (216 / 1 `place`). It adds a card 314101 (Count -1) at any empty place, equipped slots included, with nothing paid. Equipped, it adds the template's stats. Fix: drop cmd 1 (or check what the client means by it).
+- [ ] **Free pet exp from a non-store bag** (68/4 FeedPet). The food is read from the client's bag type, but `StoreBag.RemoveCountFromStack(item, n)` only removes it when the item really is in the store bag (12). Food in another bag gives its exp and hunger and is never used up. Fix: remove from the item's own bag.
+- [ ] **EquipSkillPet accepts any skill id** (68/7). The id is only checked against the other equipped slots, not against the pet's Skill list. Fix: require the skill to be in `pet.Skill`.
+- [ ] **EatPet type 1 trusts the client's template id and counts pets several times** (68/33). The points use the `templateID` from the packet (so any star level), and `UpGrade` runs once per pet with the running total, so the first pets count again for each later one. Fix: use the pet's own TemplateID and add each pet's points once.
+- [ ] **RefreshPet takes two free-refresh items** (68/5). `PropBag.RemoveTemplate(id, 1)` and then `player.RemoveTemplate(id, 1)`. Fix: remove one.
 
 ## Bugs
 
@@ -47,6 +51,13 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **MissionEquipCard achievements (83-87, 91-93, 95) almost never count.** `SuitCardEquip(0, 4, id)` searches slots 0-3 only, and `MissionEquipCard()` adds 1 per equipped card whatever its level (at most 5), compared with 3/6/9/12. Only the 3-card set 83 (314101-314103 in slots 0-3, exactly 3 cards equipped) can reach 1. Fix: search slots 0-4, count by level ranges as the code seems to intend.
 - [ ] **Cards lost when the card bag is full** (`CardInventory.AddCard`: AddCardTo fails silently). 204 removes the caddy items anyway. Fix: check for room first, or mail the cards.
 
+- [ ] **SendPetInfo has no skill count** (68/1 for UpdatePet). SendUpdateUserPet writes `skills.Length` before the skill pairs; SendPetInfo writes the pairs only, so the client reads the rest of the pet shifted. Fix: write the count.
+- [ ] **Stage-2 pets evolve at any level** (`PetMgr.UpdateEvolution`). A TemplateID ending in 2 always goes to +1 on a level-up, even below EvolutionLevel2. Fix: check `lv >= EvolutionLevel2`.
+- [ ] **PetRisingStar removes the wrong count** (68/22). At the threshold it removes `(exp - needExp) / Property2` stones, the part that is not needed, instead of `needExp / Property2`; when that is 0 the removal fails and the pet never rises. Fix: remove the needed count.
+- [ ] **UpdateUserPet / UpdateEatPets never clear IsDirty**, so every save rewrites every pet and the eat-pets row. Harmless but wasteful. Fix: clear it after a good update.
+- [ ] **ReleasePet / AdoptPet on a missing pet** (68/8 / 68/6): ReleasePet still says Msg19 and saves; AdoptPet with an index past the list throws (NullReferenceException) after the checks. Fix: check the slot.
+- [ ] **RenamePet / EquipSkillPet with a place outside 0-19** throw IndexOutOfRangeException; RenamePet has already taken the money. Fix: check the place first.
+
 ## Crashes / hangs (Rust already guards these)
 
 - [ ] **Chicken box / lucky star award tables with too few distinct templates**: `CreateChickenBoxAward` / `CreateLuckyStartAward` loop forever (they need 18 / 14 distinct TemplateIDs). An empty type throws (`Max()` of an empty list).
@@ -55,6 +66,9 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **Fusion (78) with 1-3 items** throws, so the client gets no answer.
 - [ ] **Labyrinth floors past 40** (`GamePlayer.labyrinthGolds` has 40 entries, `CreateExps` 99). Floor 41+ throws IndexOutOfRangeException: in the clean-out timer the tick counter stays 0 and then goes negative, so the timer never awards another floor; UpdateLabyrinth (PvE) throws too. Rust reports the same error and stops the same way. Fix: extend the table to 99 floors.
 - [ ] **Gift with a shop item whose template is missing** (221). `ItemMgr.FindItemTemplate` returns null after `RemoveMoney`: NullReferenceException, the money is gone and nothing is sent. Fix: check the template before taking the money.
+
+- [ ] **CreateAdoptList loops forever when drop 613 never yields a pet** (68/5 paid refresh, farm entry). Rust stops after 10000 tries and logs it. Fix: bound the loop.
+- [ ] **CreatePet throws for star 7+ templates** (`Random.Next(min, max)` with min > max when `1.7 - star*0.1 <= 1`). Fix: clamp.
 
 ## Data / SQL
 

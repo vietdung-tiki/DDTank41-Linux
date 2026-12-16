@@ -44,7 +44,8 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | - | QuestInventory.LoadFromDatabase: SendUpdateQuests (178) when the player has quests | 178 | ported (phase 5a) |
 | - | AchievementInventory.LoadFromDatabase: SendInitAchievements (228 + 229), 231 when the player has achievements | 228, 229, 231 | ported (phase 5b) |
 | - | CardInventory.LoadFromDatabase: one 216 with every card (after the store bag) | 216 | ported (phase 5d) |
-| - | EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
+| - | PetInventory.LoadFromDatabase: one 68/1 with every pet (only when the player has pets) | 68 | ported (phase 5e) |
+| - | EventLiveInventory, avatar collection load | various | **not sent** (phase 5) |
 | 4 | farm bag (13) | 64 | ported |
 | 5 | SendLoginSuccess | 1 | ported (all fields, incl. weekly rank = position in SP_UserMatch_All_DESC) |
 | - | Actives.SendLittleGameActived (only if a little game is open) | - | skipped (never open at login) |
@@ -550,3 +551,28 @@ Not ported / known gaps:
   - DB identical: User_Buff, the new Sys_Active_System_Data row, DailyLogList, event process, user row (DayLoginCount, LastAward, LastGetEgg), bags, the reward mails.
   - Packets: every 3/64/103/117/129-26/185/258/5 matches C# apart from date bytes. The 117 of MailNotice reaches the client just after the handler's message instead of just before it (Center round-trip timing).
   - Remaining differences, as before: the random edictum ids (75), quest RandDobule, client-timed 178/218/18/94.
+
+### Phase 5e: pets
+
+- **PetInventory (`pet.rs`):** 20 pets, 8 adoptable. The pets sit in an arena and the slots hold indices, so GamePlayer.Pet (the equipped pet of the last UpdatePlayerProperties) keeps C#'s reference semantics (a released pet stays the fight pet until the next recompute).
+  - Load: the adopt list, the eat pets, then the pets inside Begin/CommitChanges (one 68/1), with the old-to-new BaseProp migration for pets without BaseProp.
+  - Save (SaveIntoDatabase, saveAdopt): SP_UserPet_Update / SP_User_Add_Pet (ID back), the new adopt pets, SP_Sys_Eat_Pets_Add/Update, then the removed pets.
+  - IsDirty follows C#: only AddUserPet / AddUserAdoptPet / AddEatPets clear it.
+- **PetMgr / PetMoePropertyMgr tables** (8 SPs, first row of a key wins). They provide CreatePet (5 draws), BuildProp, UpdateEvolution / GetEvolutionPropArr (NextDouble grows), GetPetSkillByKindID (kind 12 special case), ActiveEquipSkill, GetLevel / GetGP, and CreateAdoptList from drop 613 (`drop::pet_drop`, eDropType.Trminhpc).
+- **BaseProp:** Json.NET output written by hand: declaration order, IsDirty last, null strings, the C# escaping. In `run-pet.sh` the Rust BaseProp equals C#'s character for character apart from the random values.
+  - eQPets writes `"Template":null` where Json.NET dumps the whole ItemTemplateInfo. That field is never read back.
+- **68 handlers:** 1 view (online or DB, 20 per packet, the C# SendPetInfo without a skill count), 2 add, 4 feed, 5 refresh, 6 adopt, 7 equip skill, 8 release, 9 rename, 17 fight, 18 revert, 20/21 pet equips, 22 rising star, 23 evolution, 33 eat pets. The grade < 25 gate (Msg23) comes first.
+- **Elsewhere:**
+  - UpdatePlayerProperties adds the pet totals, PetFightProperty(evolutionGrade) and the moe levels of the pet's equips. The moe guard goes into GetBaseDefence as HoGiap.
+  - Also fixed: the equipped cards' Property4/5 + Damage/Guard in GetBaseAttack/GetBaseDefence, missed in 5d.
+  - The fight-server player (64) and SendRoomPlayerAdd (94/4) carry the pet.
+  - GameStart runs ReduceHunger for each player.
+  - AdoptPet raises the AdoptPetCondition (48) quest event.
+- **Not ported:**
+  - 19 BuyPetExpItem (needs the farm).
+  - Farm.EnterFarm's adopt list (farm).
+  - UpdatePetFiveKillSlot on a VIP level-up (VIP level-ups are not ported).
+- **Verification (2026-12-17):** `tools/road-scenario/run-pet.sh`, rstestc2 at grade 30, 22 injected 68s.
+  - DB identical apart from the random grows/stats and the adopted pet (random list): sys_users_pet rows, BaseProp structure, adoptpetlist, sys_eat_pets, money / petScore / evolution, the goods.
+  - All 116 packets after the first injection match in code and order. Three 68s differ in length only by the random adopted pet's name.
+  - The run also shows the C# feed-from-prop-bag exploit: the food is not used up.
