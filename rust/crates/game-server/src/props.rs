@@ -234,14 +234,14 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     // CardBag.GetCards(0, 4): template + card values into the card sum, the CardUpdate rows of
     // levels 1..=Level into the base sum (CardBuff is fight-only)
     let mut card = [0i32; 4];
-    for c in &d.cards {
-        let Some(t) = world.template(c[1]) else { continue };
-        card[0] += t.attack + c[2];
-        card[1] += t.defence + c[3];
-        card[2] += t.agility + c[4];
-        card[3] += t.luck + c[5];
-        for lv in 1..=c[6] {
-            if let Some(u) = world.tables.card_updates.get(&(c[1], lv)) {
+    for c in d.card_bag.equipped() {
+        let Some(t) = world.template(c.template_id) else { continue };
+        card[0] += t.attack + c.total_attack();
+        card[1] += t.defence + c.total_defence();
+        card[2] += t.agility + c.total_agility();
+        card[3] += t.luck + c.total_luck();
+        for lv in 1..=c.level {
+            if let Some(u) = world.tables.cards.updates.get(&(c.template_id, lv)) {
                 for k in 0..4 {
                     v[k] += u[k];
                 }

@@ -22,6 +22,7 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
   - After a finished clean-out (currentFloor = myProgress), CLEAN_OUT + SPEEDED_UP awards the last floor again each time.
   - Fix: compute the remaining time on CLEAN_OUT, round the minutes up, refuse when no floor is left.
 - [ ] **Labyrinth CLEAN_OUT charges again while a clean-out runs** (131 / 3). Nothing checks `isCleanOut`; the timer restarts. Fix: refuse when already cleaning out.
+- [ ] **Free card from CardDataHandler cmd 1** (216 / 1 `place`). It adds a card 314101 (Count -1) at any empty place, equipped slots included, with nothing paid. Equipped, it adds the template's stats. Fix: drop cmd 1 (or check what the client means by it).
 
 ## Bugs
 
@@ -40,6 +41,11 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **The clean-out timer is never stopped at logout** (`PlayerActives._labyrinthTimer`). It keeps ticking on the unloaded GamePlayer; its rewards are never saved. The Rust timer ends with the client. Fix: StopLabyrinthTimer in Quit (and save the progress).
 - [ ] **Speed-hack check can ban a normal client** (300 `baoltfunction`). TimeCheckHack is set at login, so a client whose first 300 arrives less than 4:45 after login (its timer started before a reconnect, for example) gets a 20-minute ban and a server-wide notice. Fix: ignore the first check after login, or count several early checks before banning.
 - [ ] **Gift charm lost for an online receiver when the mail fails** (221). SP_Users_UpdateCharmGP adds charmGP in the DB, but the online receiver's `charmGP` is only raised when SendMail succeeds, and their next save writes the old value. Fix: update the in-memory value whatever the mail result (or send the mail first).
+- [ ] **CardDataHandler early returns never commit** (216). `BeginChanges` runs first; `return 0` for cmd 0 with slot == place >= 5, cmd 2 with a bad count or template, cmd 3 with slot < 5 skips `CommitChanges`. The bag's change counter stays raised, so no card change sends 216 again until the next login (checked in `run-card.sh`). Fix: try/finally around the switch.
+- [ ] **Card box cmd 2 uses the whole stack** (216 / 2 `slot, count`). `count` is only validated; `RemoveCountFromStack(item, item.Count)` takes every box. Fix: use `count`.
+- [ ] **Card level-up spends cards before the info check** (216 / 3). When `CardMgr.GetCardUpdateInfo` has no row, the cards and the GP of that step are already taken. Fix: check first.
+- [ ] **MissionEquipCard achievements (83-87, 91-93, 95) almost never count.** `SuitCardEquip(0, 4, id)` searches slots 0-3 only, and `MissionEquipCard()` adds 1 per equipped card whatever its level (at most 5), compared with 3/6/9/12. Only the 3-card set 83 (314101-314103 in slots 0-3, exactly 3 cards equipped) can reach 1. Fix: search slots 0-4, count by level ranges as the code seems to intend.
+- [ ] **Cards lost when the card bag is full** (`CardInventory.AddCard`: AddCardTo fails silently). 204 removes the caddy items anyway. Fix: check for room first, or mail the cards.
 
 ## Crashes / hangs (Rust already guards these)
 

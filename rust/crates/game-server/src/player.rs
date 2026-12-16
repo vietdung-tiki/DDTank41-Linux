@@ -152,10 +152,8 @@ pub struct PlayerData {
     pub second_weapon: Option<i32>,
     /// PlayerProp.Current["Texp"] (attack, defence, agility, luck, hp).
     pub prop_texp: [i32; 5],
-    /// CardBag (capacity 100) slots 0-4 as UpdatePlayerProperties reads them (GetCards(0, 4)):
-    /// (Place, TemplateID, Attack+AttackReset, Defence+DefenceReset, Agility+AgilityReset,
-    /// Luck+LuckReset, Level). Empty until CardInventory.LoadFromDatabase (after the store bag).
-    pub cards: Vec<[i32; 7]>,
+    /// CardInventory (capacity 100, begin slot 5; 0-4 equipped).
+    pub card_bag: crate::card::CardBag,
     /// QuestInventory.
     pub quests: crate::quest::QuestInventory,
     /// The GamePlayer events' invocation list (quest and achievement conditions), shared with
@@ -771,7 +769,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         main_weapon: None,
         second_weapon: None,
         prop_texp: [0; 5],
-        cards: Vec::new(),
+        card_bag: Default::default(),
         quests: Default::default(),
         subs: Default::default(),
         last_drill_up_time: ddt_core::netfmt::dt_min(),
@@ -819,23 +817,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     commit(client, id, &mut d.bank);
     load_bag(world, &mut d.store, id).await;
     commit(client, id, &mut d.store);
-    // CardInventory.LoadFromDatabase (SP_GetSingleUserCard, AddCardTo by Place: the first card of
-    // a place wins). Its card-slot packets are not ported; the equipped slots feed the stats.
-    for r in rows(world, DbName::Player, "SP_GetSingleUserCard", &[("@UserID", id.into())]).await {
-        let place = r.i32("Place");
-        if (0..5).contains(&place) && !d.cards.iter().any(|c| c[0] == place) {
-            d.cards.push([
-                place,
-                r.i32("TemplateID"),
-                r.i32("Attack") + r.i32("AttackReset"),
-                r.i32("Defence") + r.i32("DefenceReset"),
-                r.i32("Agility") + r.i32("AgilityReset"),
-                r.i32("Luck") + r.i32("LuckReset"),
-                r.i32("Level"),
-            ]);
-        }
-    }
-    d.cards.sort_by_key(|c| c[0]);
+    // CardInventory.LoadFromDatabase (one 216 with every card)
+    crate::card::load(world, client, &mut d).await;
     // QuestInventory.LoadFromDatabase (SendUpdateQuests 178 when the player has quests)
     crate::quest::load(world, client, &mut d).await;
     // AchievementInventory.LoadFromDatabase (228/229/231); EventLiveInventory: not ported.

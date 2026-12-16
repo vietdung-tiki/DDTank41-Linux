@@ -7,6 +7,7 @@ pub mod achievement;
 pub mod actives;
 pub mod bag;
 pub mod buffer;
+pub mod card;
 pub mod battle;
 pub mod center;
 pub mod client;

@@ -65,9 +65,8 @@ pub struct Tables {
     pub strengthen_goods: Vec<[i32; 5]>,
     /// FusionMgr._fusions: sorted non-zero Item1..4 concatenated -> Reward (first row wins).
     pub fusions: HashMap<String, i32>,
-    /// CardMgr.list_0 (SP_Get_CardUpdateInfo): (Id, Level) -> (Attack, Defend, Agility, Lucky),
-    /// first row wins as the C# list search.
-    pub card_updates: HashMap<(i32, i32), [i32; 4]>,
+    /// CardMgr (SP_Get_CardUpdateCondiction, SP_Get_CardUpdateInfo).
+    pub cards: crate::card::CardTables,
     /// QuestMgr (SP_Quest_All, SP_Quest_Condiction_All, SP_Quest_Goods_All).
     pub quests: crate::quest::QuestMgr,
     /// AchievementMgr (SP_Achievement_All, SP_Achievement_Condition_All, SP_Achievement_Reward_All).
@@ -167,9 +166,7 @@ impl Tables {
                 t.strengthen_goods.push([id, r.i32("Level"), r.i32("CurrentEquip"), r.i32("GainEquip"), r.i32("OrginEquip")]);
             }
         }
-        for r in rows(db, "SP_Get_CardUpdateInfo").await {
-            t.card_updates.entry((r.i32("Id"), r.i32("Level"))).or_insert([r.i32("Attack"), r.i32("Defend"), r.i32("Agility"), r.i32("Lucky")]);
-        }
+        t.cards = crate::card::CardTables::from_rows(rows(db, "SP_Get_CardUpdateCondiction").await, rows(db, "SP_Get_CardUpdateInfo").await);
         for r in rows(db, "SP_Fusion_All").await {
             let mut l = [r.i32("Item1"), r.i32("Item2"), r.i32("Item3"), r.i32("Item4")];
             l.sort();

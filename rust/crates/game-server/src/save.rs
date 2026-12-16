@@ -305,6 +305,7 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     for bag in [&mut d.equip, &mut d.prop, &mut d.consortia_bag, &mut d.bank, &mut d.store, &mut d.farm] {
         save_bag(world, bag, &live).await;
     }
+    crate::card::save(world, d).await;
     save_ranks(world, d).await;
     d.quests.save(world).await;
     crate::achievement::save(world, d).await;

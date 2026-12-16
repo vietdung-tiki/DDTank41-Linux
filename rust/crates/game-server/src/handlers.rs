@@ -17,6 +17,7 @@
 //! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
 //! | 230 | AchievementFinish | `achievement.rs` |
 //! | 84, 87 | ActivityPackage (ChickActivation) / ChickenBox (chicken box + lucky star) | `actives.rs` |
+//! | 216, 196, 18, 204 | CardData / CardReset / GetPlayerCard / OpenAllCardBox | `card.rs` |
 //! | 131 | LabyrinthHandler (the clean-out; floors are PvE) | `labyrinth.rs` |
 //! | 300, 221 | baoltfunction (speed-hack check) / UserSendGiftHandler | `misc.rs` |
 //! | 5, 13, 103, 258, 259 | SyncSystemDate / DailyAward / DailyRecord / NoviceActivityGetAward / FirstRechargeGetAward | `daily.rs` |
@@ -159,6 +160,16 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 crate::actives::chicken_box(world, client, d, pkg).await?;
             }
         }
+        216 | 196 | 204 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            match pkg.code {
+                216 => crate::card::card_data(world, client, d, pkg).await?,
+                196 => crate::card::card_reset(world, client, d, pkg).await?,
+                _ => crate::card::open_all_card_box(world, client, d).await?,
+            }
+        }
+        18 => crate::card::get_player_card(world, client, &player, pkg).await?,
         131 => {
             let mut g = player.data.lock().await;
             let Some(d) = g.as_mut() else { return Ok(true) };

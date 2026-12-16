@@ -308,6 +308,8 @@ pub enum Ev<'a> {
     PlayerDispatches,
     PlayerSpa { minutes: i32 },
     VipUpgrade { level: i32 },
+    /// EquipCardEvent (CardDataHandler: a card equipped or an equipped card levelled).
+    EquipCard,
 }
 
 /// The world, the client and the player id a QuestInventory method may send to.

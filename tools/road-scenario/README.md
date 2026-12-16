@@ -43,3 +43,7 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
 ## Labyrinth, gift, speed-hack (phase 5c)
 
 `run-laby.sh <dotnet|rust> <label>`: rstestc2 with a labyrinth row (progress 4, last date yesterday), 3 x 11916 in the prop bag, 10000 gift tokens. Injects 131 (2, 1, 3, wait 5 s, 4, 5, 6, 6, 9, 7), 221 to RsCenter and to self, then 300 right after login (bans for 20 minutes: restore `q5/snap-player.sql` afterwards).
+
+## Cards (phase 5d)
+
+`run-card.sh <dotnet|rust> <label>`: rstestc2 with three cards (314102 x50 at 6, 314103 level 21 at 7 and its equipped copy at 0) and a card box 20101 x3 in equip slot 31. Injects 216 (2, 3, 0 ...), 196 (0 then 1), 18 (self, RsCenter), 216 cmd 1, 204, 216 cmd 4, then the early return (216 0 [5,5]) and moves that no longer send 216.

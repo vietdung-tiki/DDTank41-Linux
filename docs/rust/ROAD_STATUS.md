@@ -43,7 +43,8 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | 3 | prop (1), guild (11), bank (51), store (12) bags | 64 | ported (one packet per non-empty bag) |
 | - | QuestInventory.LoadFromDatabase: SendUpdateQuests (178) when the player has quests | 178 | ported (phase 5a) |
 | - | AchievementInventory.LoadFromDatabase: SendInitAchievements (228 + 229), 231 when the player has achievements | 228, 229, 231 | ported (phase 5b) |
-| - | CardInventory (216), EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
+| - | CardInventory.LoadFromDatabase: one 216 with every card (after the store bag) | 216 | ported (phase 5d) |
+| - | EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
 | 4 | farm bag (13) | 64 | ported |
 | 5 | SendLoginSuccess | 1 | ported (all fields, incl. weekly rank = position in SP_UserMatch_All_DESC) |
 | - | Actives.SendLittleGameActived (only if a little game is open) | - | skipped (never open at login) |
@@ -530,6 +531,18 @@ Not ported / known gaps:
 - **300 baoltfunction (`misc.rs`):** the speed-hack check. A 300 less than 4:45 after the last (or after login) sends the message, the system notice (10, this server only), AddLog "Speed", saves, bans 20 min (SP_Admin_ForbidUser) and disconnects; otherwise 300 [0] back.
 - **221 UserSendGiftHandler (`misc.rs`):** shop AValue1 x count money, SP_Users_Gift_Add, SP_Users_UpdateCharmGP, the type 55 mail; an online receiver gets charmGP, 67 and the Gift mail response (117 type 4).
 - **Not ported yet:** EventLiveInventory (no Event_Live row is current).
+
+### Phase 5d: cards
+
+- **CardInventory (`card.rs`):** capacity 100, bag slots from 5, slots 0-4 hold the equipped copies (Clone: CardID 0, Count 0, a new row at the next save). Load sends one 216 with every card; save updates dirty cards (SP_UpdateUserCard), adds new ones (SP_UserCard_Add, the CardID back), then updates the removed ones (Place -1). The BeginChanges counter is kept per player, so CardDataHandler's early returns stop the 216s as in C#.
+- **CardMgr:** SP_Get_CardUpdateCondiction (Level -> row; MaxLevel = row count) and SP_Get_CardUpdateInfo ((Id, Level), first row wins, now with Damage and Guard). UpdatePlayerProperties reads the equipped cards from the bag.
+- **216 CardDataHandler:** 0 equip (a Clone, EquipCardEvent, UpdatePlayerProperties) / unequip / move or stack; 1 the free 314101 card; 2 open card boxes from the equip bag (the whole stack, Count + 1-2 per box); 3 level up with every card the player has (the main-branch C#); 4 read only.
+- **196 CardResetHandler:** roll (ResetCardCount cards, else ResetMoney; RandomSafe.NextSmallValue(5, NextSmallValue(6, 50)) or 39 with CardResetAlwaysMax), 196 [4, ...]; apply (to the equipped copy too, UpdatePlayerProperties, Msg1).
+- **18 GetPlayerCardHandler:** the equipped cards of an online player, else SP_Users_Items_Card_Equip when SP_Users_SingleByUserID finds the player.
+- **204 OpenAllCardBoxHandler:** every caddy item removed, 1-2 cards of its Property5 each, the message.
+- **EquipCardEvent:** the MissionEquipCard* record conditions (83-87, 91-93, 95) with the C# set / count checks.
+- **Not ported:** 183 CardUseHandler (buff / VIP / GP cards, not the card bag).
+- **Verification (2026-12-16):** `tools/road-scenario/run-card.sh` (3 cards loaded, a card box in equip slot 31; 216 cmds 2, 3, 0 equip / equip again / unequip / move, 196 roll + apply, 18 self and offline, 216 cmd 1, 204 with an empty caddy, 216 cmd 4, then the early-return leak and two moves that send nothing). DB identical. All 60 packets after the first injection, and the login 216 (9th packet), match in code, length and order; the values differ only where C# draws: the box card count, the reset rolls, and the record totals (229) that follow the stats.
 - **Labyrinth / gift / speed-hack verification (2026-12-16):** `tools/road-scenario/run-laby.sh` (131 2,1,3,4,5,6,6,9,7; 221 to RsCenter and to self; 300 right after login, which bans). DB identical (labyrinth row, money, gift tokens, GP / Grade / hardCurrency, the 11916s, Sys_Users_Gift, charmGP, the gift mail, the logs, the ban). Packets identical in code, length and order apart from the timer's 131 [2] ticks (one more in the Rust run: 5 s wait). The 300 that passes (no ban) needs a 5-minute wait and was not run.
 - **Minigame verification (2026-12-16):** `tools/road-scenario/run-minigame.sh`. DB identical apart from the two lucky star items, whose template and count come from the draw. All 74 non-message packets after the first injection match in code, length and order, except three 64s whose length depends on the item drawn. The 117s of the award mails arrive at different times (Center round trip).
 - **Fixed on the way (all mail paths):** PlayerBussiness.SendMail calls CenterServiceClient.MailNotice(ReceiverID) after SP_Mail_Send, and the Center sends 117 to an online receiver. `mail::send_mail` did not, so every mail sent by the Rust Road missed that 117.

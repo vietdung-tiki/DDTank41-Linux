@@ -18,7 +18,7 @@
 //! UpdateFightPower), LevelUp, PlayerAddItem (Gold, GiftToken, RichesRob, Medal), FightAddOffer,
 //! FightOneBloodIsWin, GameOver, AfterKillingLiving, ItemStrengthen, AfterUsingItem and
 //! PlayerLogin. Not raised because their C# sources are not ported: MissionOver /
-//! MissionTurnOver (PvE), EquipCardEvent (cards in UpdatePlayerProperties), PlayerMarry,
+//! MissionTurnOver (PvE), PlayerMarry,
 //! PlayerDispatches, PlayerSpa, VIPUpgrade (Event_0), AcademyEvent. PlayerQuestFinish is never
 //! raised in C# either (QuestBlue / QuestDaily / QuestGoodManCard never count).
 
@@ -445,6 +445,31 @@ pub fn on_event(c: &ClientHandle, d: &mut PlayerData, t: i32, ev: &Ev<'_>) {
         }
         (41, Ev::FightOneBloodIsWin { room_type: RT_MATCH, win: true }) => update(c, d, t, 1),
         (74, Ev::VipUpgrade { level }) => update_max(c, d, t, *level),
+        // MissionEquipCard*Condition: every card of the set in slots 0-3 (SuitCardEquip(0, 4, ..)
+        // excludes slot 4) and MissionEquipCard (the number of equipped cards) 3/6/9/12 -> 1-4
+        (83..=87 | 91 | 92 | 93 | 95, Ev::EquipCard) => {
+            let set: &[i32] = match t {
+                83 => &[314101, 314102, 314103],
+                84 => &[314107, 314106, 314105, 314104],
+                85 => &[314112, 314111, 314110, 314109, 314108],
+                86 => &[314116, 314115, 314114, 314113],
+                87 => &[314120, 314119, 314118, 314117],
+                91 => &[314125, 314124, 314123, 314122, 314121],
+                92 => &[314129, 314128, 314127, 314126],
+                93 => &[314134, 314133, 314132, 314131, 314130],
+                _ => &[314139, 314138, 314137, 314136, 314135],
+            };
+            if set.iter().all(|&x| d.card_bag.suit_card_equip(x)) {
+                let p = match d.card_bag.mission_equip_card() {
+                    3 => 1,
+                    6 => 2,
+                    9 => 3,
+                    12 => 4,
+                    _ => return,
+                };
+                update_max(c, d, t, p);
+            }
+        }
         (75, Ev::Academy { type_: 1 }) | (76, Ev::Academy { type_: 2 }) | (77, Ev::Academy { type_: 0 }) | (78, Ev::Academy { type_: 3 }) => {
             update_max(c, d, t, 1)
         }
