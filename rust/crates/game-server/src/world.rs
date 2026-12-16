@@ -79,6 +79,8 @@ pub struct Tables {
     pub daily_award: Vec<(i32, i32, i32)>,
     /// ItemBoxMgr (SP_ItemsBox_All) and ItemMgr._timeBoxs (SP_TimeBox_Award_All).
     pub item_boxes: crate::itembox::ItemBoxes,
+    /// DropMgr (SP_Drop_Condiction_All, SP_Drop_Item_All).
+    pub drops: crate::drop::DropTables,
     /// EventAwardMgr.m_EventAwards (SP_EventAwardItem_All): ActivityType -> rows in SP order.
     pub event_awards: HashMap<i32, Vec<crate::actives::EventAward>>,
     /// WorldEventMgr.m_luckyStartToptenAward (SP_LuckyStart_Topten_Award_All, first row of an ID).
@@ -142,6 +144,7 @@ impl Tables {
             }
         }
         t.item_boxes = crate::itembox::ItemBoxes::from_rows(rows(db, "SP_ItemsBox_All").await, rows(db, "SP_TimeBox_Award_All").await);
+        t.drops = crate::drop::DropTables::from_rows(rows(db, "SP_Drop_Condiction_All").await, rows(db, "SP_Drop_Item_All").await);
         for r in rows(db, "SP_EventAwardItem_All").await {
             t.event_awards.entry(r.i32("ActivityType")).or_default().push(crate::actives::EventAward::from_row(&r));
         }

@@ -169,6 +169,10 @@ pub struct PlayerData {
     pub active: Option<crate::actives::ActiveSystemInfo>,
     /// PlayerActives' chicken box / lucky star state.
     pub actv: crate::actives::Actives,
+    /// GamePlayer.TimeCheckHack (unix seconds): set at load and login, by each good 300.
+    pub time_check_hack: i64,
+    /// GamePlayer.userLabyrinthInfo and the clean-out timer.
+    pub laby: crate::labyrinth::LabyState,
 }
 
 impl PlayerData {
@@ -774,6 +778,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         last_open_card: ddt_core::netfmt::dt_min(),
         active: None,
         actv: crate::actives::Actives { lucky_start_turn: now(), ..Default::default() },
+        time_check_hack: crate::misc::unix_now(),
+        laby: crate::labyrinth::LabyState::new(world),
         row,
     };
     d.quests.subs = d.subs.clone();
@@ -1096,6 +1102,7 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     out::send_edictum_version(world, client);
     out::send_buffer_list(client, player.id, &d.buffers);
     crate::achievement::send_update_achievement_data(client, player.id, &d.ach.data);
+    d.time_check_hack = crate::misc::unix_now();
     // OpenAllNoviceActive (reads SP_Get_User_EventProcess again)
     for r in rows(world, DbName::Player, "SP_Get_User_EventProcess", &[("@UserID", player.id.into())]).await {
         out::send_open_novice_active(world, client, r.i32("ActiveType"), r.i32("Conditions"), r.i32("AwardGot"));

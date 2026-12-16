@@ -39,3 +39,7 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
   - Dumps Sys_Active_System_Data, a New_ChickenBox_Data summary, ChickActive_Number, money, bags, mails and the event process into `<label>.db.txt`.
   - The awards are random, so compare with `seq.py <label>.jsonl` (one line per packet after the first injection): codes, lengths and order must match; item ids and counts will not.
 
+
+## Labyrinth, gift, speed-hack (phase 5c)
+
+`run-laby.sh <dotnet|rust> <label>`: rstestc2 with a labyrinth row (progress 4, last date yesterday), 3 x 11916 in the prop bag, 10000 gift tokens. Injects 131 (2, 1, 3, wait 5 s, 4, 5, 6, 6, 9, 7), 221 to RsCenter and to self, then 300 right after login (bans for 20 minutes: restore `q5/snap-player.sql` afterwards).

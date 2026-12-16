@@ -17,6 +17,11 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **Chicken box card marked selected before the money check** (87 cmd 13).
   - `IsSelected` / `IsBinds` are set before `MoneyDirect`. Without enough money the card stays selected and the player gets nothing for it.
   - Not an exploit for the player, but they lose the card. Fix: set the flags after the payment succeeds.
+- [ ] **Labyrinth speed-up is free under a minute** (131 / 4 SPEEDED_UP_CLEAN_OUT). The price is `WarriorFamRaidPricePerMin * (currentRemainTime / 60)`, and `MoneyDirect(0)` succeeds.
+  - A CLEAN_OUT sent without REQUEST_UPDATE first keeps remainTime at 0, so every floor left is awarded at once for the gift token price alone.
+  - After a finished clean-out (currentFloor = myProgress), CLEAN_OUT + SPEEDED_UP awards the last floor again each time.
+  - Fix: compute the remaining time on CLEAN_OUT, round the minutes up, refuse when no floor is left.
+- [ ] **Labyrinth CLEAN_OUT charges again while a clean-out runs** (131 / 3). Nothing checks `isCleanOut`; the timer restarts. Fix: refuse when already cleaning out.
 
 ## Bugs
 
@@ -31,6 +36,10 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **SP_ActiveSystem_Add does not insert UserID.** The new Sys_Active_System_Data row has UserID 0 until the next save updates it by ID. Fix: insert UserID.
 - [ ] **GameMonsterCondition never counts in PvP.** AfterKillingLiving (fight 40) passes the player's own id. Check whether that is intended.
 - [ ] **PassConsortiaApplyUsers cast** (128/1). `(bool)@tempSex` throws InvalidCastException because p_tempSex is INT in the MariaDB procedure. So Sex, Right, consortiaRepute and LoginName go out as false / 0 / 0 / "". Fix: read it as int, or change the procedure.
+- [ ] **The double reward item 11916 is used on every labyrinth floor** (`PlayerActives.method_1`, `GamePlayer.UpdateLabyrinth`). `GetItemByTemplateID(0, 11916) == null || !RemoveTemplate(11916, 1)` removes one whenever the player has it, even with the double reward off. Fix: only take it when `isDoubleAward`.
+- [ ] **The clean-out timer is never stopped at logout** (`PlayerActives._labyrinthTimer`). It keeps ticking on the unloaded GamePlayer; its rewards are never saved. The Rust timer ends with the client. Fix: StopLabyrinthTimer in Quit (and save the progress).
+- [ ] **Speed-hack check can ban a normal client** (300 `baoltfunction`). TimeCheckHack is set at login, so a client whose first 300 arrives less than 4:45 after login (its timer started before a reconnect, for example) gets a 20-minute ban and a server-wide notice. Fix: ignore the first check after login, or count several early checks before banning.
+- [ ] **Gift charm lost for an online receiver when the mail fails** (221). SP_Users_UpdateCharmGP adds charmGP in the DB, but the online receiver's `charmGP` is only raised when SendMail succeeds, and their next save writes the old value. Fix: update the in-memory value whatever the mail result (or send the mail first).
 
 ## Crashes / hangs (Rust already guards these)
 
@@ -38,9 +47,12 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **START_TURN or TURN_COMPLETE before ENTER_GAME** throws NullReferenceException. START_TURN has already removed the Lucky Star item by then, so the player loses it.
 - [ ] **Chick activation GETAWARD type 12 with an index outside 1-10** throws IndexOutOfRangeException.
 - [ ] **Fusion (78) with 1-3 items** throws, so the client gets no answer.
+- [ ] **Labyrinth floors past 40** (`GamePlayer.labyrinthGolds` has 40 entries, `CreateExps` 99). Floor 41+ throws IndexOutOfRangeException: in the clean-out timer the tick counter stays 0 and then goes negative, so the timer never awards another floor; UpdateLabyrinth (PvE) throws too. Rust reports the same error and stops the same way. Fix: extend the table to 99 floors.
+- [ ] **Gift with a shop item whose template is missing** (221). `ItemMgr.FindItemTemplate` returns null after `RemoveMoney`: NullReferenceException, the money is gone and nothing is sent. Fix: check the template before taking the money.
 
 ## Data / SQL
 
 - [ ] **SP_Active_ChickCode** checks `v_count2` but stores the count in `v_count`, so the "already used" branch (2) never fires. The handler's IsKeyOpened check hides it today. Fix: `SELECT COUNT(...) INTO v_count2`.
 - [ ] **m_RemoveChickenBoxRewards is never cleared** (PlayerActives). Every save deletes the same rows again (harmless, but the list grows). Rust clears it after the save.
 - [ ] **SP_Mail_Delete on MariaDB**: fixed in `Database/mariadb/Project_Player34.routines.sql` (NULLIF of empty Annex). Existing DBs (dnd) still need the procedure re-created.
+- [ ] **The labyrinth is only saved when the character is dirty** (`SaveIntoDatabase` writes UpdateLabyrinthInfo inside `if (m_character.IsDirty)`). A labyrinth change without a character change (REQUEST_UPDATE's daily reset, RESET_LABYRINTH, STOP) is lost at logout. Rust writes it on every save.

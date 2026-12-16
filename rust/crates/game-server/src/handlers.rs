@@ -17,6 +17,8 @@
 //! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
 //! | 230 | AchievementFinish | `achievement.rs` |
 //! | 84, 87 | ActivityPackage (ChickActivation) / ChickenBox (chicken box + lucky star) | `actives.rs` |
+//! | 131 | LabyrinthHandler (the clean-out; floors are PvE) | `labyrinth.rs` |
+//! | 300, 221 | baoltfunction (speed-hack check) / UserSendGiftHandler | `misc.rs` |
 //! | 5, 13, 103, 258, 259 | SyncSystemDate / DailyAward / DailyRecord / NoviceActivityGetAward / FirstRechargeGetAward | `daily.rs` |
 
 use std::sync::Arc;
@@ -157,6 +159,17 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 crate::actives::chicken_box(world, client, d, pkg).await?;
             }
         }
+        131 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            crate::labyrinth::handle(world, client, d, pkg).await?;
+        }
+        300 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            crate::misc::baolt_function(world, client, d, pkg).await?;
+        }
+        221 => crate::misc::user_send_gift(world, client, &player, pkg).await?,
         230 => {
             let mut g = player.data.lock().await;
             let Some(d) = g.as_mut() else { return Ok(true) };

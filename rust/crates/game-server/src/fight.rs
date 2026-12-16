@@ -388,13 +388,19 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
 }
 
 /// GamePlayer.AddGP.
-pub async fn add_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, mut gp: i32) -> i32 {
+pub async fn add_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, gp: i32) -> i32 {
+    add_gp_x2(world, c, d, gp, true).await
+}
+
+/// GamePlayer.AddGP(gp, x2): GPAddPlus only applies when x2 (the count_addgp counter, unused,
+/// is only bumped by AddGP(gp)).
+pub async fn add_gp_x2(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, mut gp: i32, x2: bool) -> i32 {
     if crate::rooms::is_player_warrior(d) || gp < 0 {
         return 0;
     }
     // RateMgr Experience_Rate: the `rate` table is empty (1)
     let plus = add_plus(d, 13);
-    if plus > 0.0 {
+    if plus > 0.0 && x2 {
         gp = (gp as f64 * plus) as i32;
     }
     let mut v = d.row.i32("GP").wrapping_add(gp);

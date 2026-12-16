@@ -299,6 +299,7 @@ async fn save_extra(world: &World, d: &mut PlayerData) {
 pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     update_texp(world, d).await;
     update_player(world, d).await;
+    crate::labyrinth::save(world, d).await;
     save_match_info(world, d).await;
     let live = live_uids(d);
     for bag in [&mut d.equip, &mut d.prop, &mut d.consortia_bag, &mut d.bank, &mut d.store, &mut d.farm] {
