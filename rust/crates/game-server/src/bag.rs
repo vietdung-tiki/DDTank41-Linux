@@ -649,7 +649,7 @@ pub async fn reclaim(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerDa
     Ok(())
 }
 
-/// GamePlayer.AddGold (OnPlayerAddItem listeners: quests, phase 5).
+/// GamePlayer.AddGold.
 pub fn add_gold(client: &ClientHandle, d: &mut PlayerData, value: i32) -> i32 {
     if value <= 0 {
         return 0;
@@ -660,6 +660,7 @@ pub fn add_gold(client: &ClientHandle, d: &mut PlayerData, value: i32) -> i32 {
         out::send_message(client, MSG_NORMAL, "Vàng đã đạt giới hạn!");
     }
     d.row.set("Gold", g);
+    crate::achievement::fire_local(client, d, crate::quest::Ev::AddItem { kind: "Gold", value });
     props::on_properties_changed(client, d);
     value
 }
@@ -670,6 +671,7 @@ pub fn add_gift_token(client: &ClientHandle, d: &mut PlayerData, value: i32) -> 
         return 0;
     }
     d.row.set("GiftToken", d.row.i32("GiftToken") + value);
+    crate::achievement::fire_local(client, d, crate::quest::Ev::AddItem { kind: "GiftToken", value });
     props::on_properties_changed(client, d);
     value
 }

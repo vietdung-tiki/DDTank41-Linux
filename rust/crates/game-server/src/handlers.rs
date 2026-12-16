@@ -15,6 +15,7 @@
 //! | 58, 59, 77, 78, 79, 122 | store handlers (compose, strengthen, overdue, fusion, store item, clear store) | `store.rs` |
 //! | 112, 113, 114, 116 | mail delete / take attachments / read / send | `mail.rs` |
 //! | 176, 177, 179, 181 | QuestAdd / QuestRemove / QuestFinish / QuestCheck | `quest.rs` |
+//! | 230 | AchievementFinish | `achievement.rs` |
 
 use std::sync::Arc;
 
@@ -64,8 +65,8 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
             }
             // PlayerState = (ePlayerState)typeScene
             player.player_state.store(scene, std::sync::atomic::Ordering::Relaxed);
-            let g = player.data.lock().await;
-            let Some(d) = g.as_ref() else { return Ok(true) };
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
             // BeginChanges / CommitChanges -> OnPropertiesChanged
             props::on_properties_changed(client, d);
             drop(g);
@@ -133,6 +134,11 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
                 179 => crate::quest::finish(world, client, d, pkg).await?,
                 _ => crate::quest::check(world, client, d, pkg)?,
             }
+        }
+        230 => {
+            let mut g = player.data.lock().await;
+            let Some(d) = g.as_mut() else { return Ok(true) };
+            crate::achievement::finish(world, client, d, pkg).await?;
         }
         _ => return Ok(false),
     }

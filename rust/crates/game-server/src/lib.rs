@@ -3,6 +3,7 @@
 //! the Fighting servers (BattleMgr / FightServerConnector), the LOGIN packet and GamePlayer.Login
 //! up to the hall. See docs/rust/ROAD_STATUS.md for what is ported and what is stubbed.
 
+pub mod achievement;
 pub mod bag;
 pub mod battle;
 pub mod center;

@@ -14,3 +14,11 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
   4. Injects quest packets through `<label>.jsonl.inject`.
   5. Dumps questdata, the user row and the bags into `<label>.db.txt`.
 - `cmp.py a.jsonl b.jsonl`: aligns the s2c packets of two runs by code, and decodes 178 when two 178s differ.
+
+## Achievements (phase 5b)
+
+- `run-ach.sh <dotnet|rust> <label>`: the achievement scenario, files in `$S/a5`.
+  - Same snapshot and stack as `run.sh` (it calls `q5/game.sh`); the image defaults to `ddtank-game:rs-a5` (`IMG=` to change it).
+  - Logs in as rstestc2, who has no Sys_Users_Record rows and a NewDay in the past. So the login creates the 90 records in the Hashtable order and goes through the new-day path, where quests and achievements share the PlayerLogin invocation list.
+  - Injects 230 for 5081 (title + 50 points), 5094 (20 points), 5094 again (already done) and 999999 (unknown).
+  - Dumps Sys_Users_Record, AchievementData, Sys_User_Rank and the user row into `<label>.db.txt`.

@@ -210,9 +210,9 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
         35 => {
             let is_win = pkg.read_bool()?;
             let _gain_xp = pkg.read_int()?;
-            let _span = pkg.read_bool()?;
+            let span = pkg.read_bool()?;
             let couple = pkg.read_bool()?;
-            let _blood = pkg.read_int()?;
+            let blood = pkg.read_int()?;
             let count = pkg.read_int()?;
             if let Some(g) = m.current_game(id) {
                 with_player!(m, id, |w, c, d| {
@@ -222,9 +222,12 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
                         }
                         d.row.set("Total", d.row.i32("Total") + 1);
                     }
-                    // blood == 1: FightOneBloodIsWin (achievements, not ported); then the quest
-                    // events in the C# order: GameOver2v2, GameMarryTeam, GameOver
+                    // the events in the C# order: FightOneBloodIsWin, GameOver2v2,
+                    // GameMarryTeam, GameOver
                     use crate::quest::{fire, guild_war_counts, Ev};
+                    if blood == 1 {
+                        fire(&w, &c, d, Ev::FightOneBloodIsWin { room_type: g.room_type, win: is_win });
+                    }
                     if count == 4 {
                         fire(&w, &c, d, Ev::GameOver2v2 { win: is_win });
                     }
@@ -232,7 +235,7 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
                         fire(&w, &c, d, Ev::MarryTeam { room_type: g.room_type, win: is_win });
                     }
                     let guild_counts = guild_war_counts(&w, g.room_type, g.game_type);
-                    fire(&w, &c, d, Ev::GameOver { room_type: g.room_type, game_type: g.game_type, win: is_win, guild_counts });
+                    fire(&w, &c, d, Ev::GameOver { room_type: g.room_type, game_type: g.game_type, win: is_win, guild_counts, span, couple });
                 })
             }
         }
@@ -332,10 +335,12 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
         }
         52 => {
             let v = pkg.read_int()?;
-            if v == pkg.param1 {
+            // AddRobRiches: value > 0 only
+            if v == pkg.param1 && v > 0 {
                 with_player!(m, id, |_w, c, d| {
                     // AddRobRiches
                     d.row.set("RichesRob", d.row.i32("RichesRob") + v);
+                    crate::achievement::fire_local(&c, d, crate::quest::Ev::AddItem { kind: "RichesRob", value: v });
                     props::on_properties_changed(&c, d);
                 })
             }
@@ -413,7 +418,7 @@ pub async fn add_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, mu
             }
         }
     }
-    props::update_fight_power(world, d);
+    props::update_fight_power(world, c, d);
     props::on_properties_changed(c, d);
     gp
 }
@@ -442,7 +447,8 @@ async fn set_level(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, val
         d.weakless = crate::player::base64_decode(s);
         d.row.set("WeaklessGuildProgressStr", s);
     }
-    // AcademyMgr.UpdateAwardApp (masters), OnLevelUp listeners: phase 4/5
+    // AcademyMgr.UpdateAwardApp (masters): not ported
+    crate::achievement::fire_local(c, d, crate::quest::Ev::LevelUp { level: value });
     props::on_properties_changed(c, d);
 }
 
@@ -464,6 +470,7 @@ async fn remove_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, gp:
     let level = world.tables.level_of(d.row.i32("GP"));
     set_level(world, c, d, level).await;
     crate::player::update_event_condition(world, c, d, 1, level).await;
+    crate::achievement::fire_local(c, d, crate::quest::Ev::LevelUp { level });
     let max = world.tables.max_level();
     if level == max {
         if let Some(l) = world.tables.levels.get(&max) {
@@ -482,7 +489,7 @@ pub fn add_offer(c: &ClientHandle, d: &mut PlayerData, mut value: i32, is_rate: 
         value *= if plus == 0 { 1 } else { plus };
     }
     d.row.set("Offer", d.row.i32("Offer") + value);
-    // OnFightAddOffer listeners: quests (phase 5)
+    crate::achievement::fire_local(c, d, crate::quest::Ev::FightAddOffer { offer: value });
     props::on_properties_changed(c, d);
     value
 }
@@ -504,6 +511,7 @@ async fn use_prop_item(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData,
     if bag_t == 1 && (10001..=10008).contains(&template_id) {
         // PropItemMgr.FindFightingProp: the fight props are templates 10001-10008
         if is_living && world.template(template_id).is_some() {
+            crate::quest::fire(world, c, d, crate::quest::Ev::UsingItem { template_id });
             if place == -1 && can_use_prop(d) {
                 return true;
             }
@@ -514,8 +522,9 @@ async fn use_prop_item(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData,
                 return true;
             }
         }
-    } else if let Some(i) = d.fight.get(place) {
-        if i.template_id == template_id {
+    } else if let Some(used) = d.fight.get(place).map(|i| i.template_id) {
+        crate::quest::fire(world, c, d, crate::quest::Ev::UsingItem { template_id: used });
+        if used == template_id {
             let ok = d.fight.remove_at(place).is_some();
             bag::commit_bag(world, c, d, d.fight.bag_type).await;
             return ok;

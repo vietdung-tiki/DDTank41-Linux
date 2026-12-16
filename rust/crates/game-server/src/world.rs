@@ -70,6 +70,8 @@ pub struct Tables {
     pub card_updates: HashMap<(i32, i32), [i32; 4]>,
     /// QuestMgr (SP_Quest_All, SP_Quest_Condiction_All, SP_Quest_Goods_All).
     pub quests: crate::quest::QuestMgr,
+    /// AchievementMgr (SP_Achievement_All, SP_Achievement_Condition_All, SP_Achievement_Reward_All).
+    pub achievements: crate::achievement::AchMgr,
 }
 
 /// StrengthenGoodsInfo column indices in `Tables::strengthen_goods`.
@@ -109,6 +111,11 @@ impl Tables {
             );
         }
         t.quests = crate::quest::QuestMgr::from_rows(rows(db, "SP_Quest_All").await, rows(db, "SP_Quest_Condiction_All").await, rows(db, "SP_Quest_Goods_All").await);
+        t.achievements = crate::achievement::AchMgr::from_rows(
+            rows(db, "SP_Achievement_All").await,
+            rows(db, "SP_Achievement_Condition_All").await,
+            rows(db, "SP_Achievement_Reward_All").await,
+        );
         t.pve_infos = rows(db, "SP_PveInfos_All").await.iter().map(|r| (r.i32("ID"), r.i32("LevelLimits"))).collect();
         for r in rows(db, "SP_Item_Strengthen_All").await {
             t.strengthens.entry(r.i32("StrengthenLevel")).or_insert([r.i32("Rock"), r.i32("Rock1"), r.i32("Rock2"), r.i32("Rock3")]);

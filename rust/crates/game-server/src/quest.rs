@@ -18,9 +18,10 @@
 //!
 //! Events raised from the ported code: GameOver / GameOver2v2 / GameMarryTeam and
 //! AfterKillingLiving (fight.rs), ItemStrengthen / ItemCompose / ItemFusion (store.rs), Paid
-//! (shop.rs), NewGearEvent (bag.rs), PlayerLogin (new day). Not raised (their C# sources are not
-//! ported): MissionOver / MissionTurnOver / GameKillDrop (PvE), UsingItem, ItemMelt, ItemInsert,
-//! EnterHotSpring, AchievementQuest, AcademyEvent, MoneyCharge and the pet/farm events.
+//! (shop.rs), NewGearEvent (bag.rs), AfterUsingItem (fight props, bugles), PlayerLogin (new day).
+//! Not raised (their C# sources are not ported): MissionOver / MissionTurnOver / GameKillDrop
+//! (PvE), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge and the pet/farm
+//! events. The achievement record conditions (achievement.rs) share the invocation list.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -247,24 +248,40 @@ pub struct QuestInventory {
     datas: Vec<i32>,
     changed: Vec<u64>,
     change_count: i32,
-    /// The event invocation list: (quest key, condition index).
-    subs: Vec<(u64, usize)>,
+    /// The GamePlayer events' invocation list, shared with the achievement conditions
+    /// (BaseUserRecord.CreateCondition subscribes between the first and the second
+    /// LoadFromDatabase of a new day, so the order is interleaved as in C#).
+    /// Shared with `PlayerData::subs`: the handlers that move the inventory out of the player
+    /// (`std::mem::take`) keep the same list, so events raised meanwhile still reach the
+    /// achievement conditions.
+    pub(crate) subs: Subs,
     next_key: u64,
+}
+
+/// The GamePlayer events' shared invocation list.
+pub type Subs = Arc<parking_lot::Mutex<Vec<Sub>>>;
+
+/// One delegate of a GamePlayer event: a quest condition (quest key, condition index) or an
+/// achievement record condition (record type).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sub {
+    Quest(u64, usize),
+    Ach(i32),
 }
 
 /// A GamePlayer event a condition listens to.
 #[derive(Clone, Copy, Debug)]
 pub enum Ev<'a> {
     /// GameOver(game, isWin, ...): RoomType, GameType, GuildWarRules.Counts(game).
-    GameOver { room_type: i32, game_type: i32, win: bool, guild_counts: bool },
+    GameOver { room_type: i32, game_type: i32, win: bool, guild_counts: bool, span: bool, couple: bool },
     /// GameOver2v2(isWin) (playerCount == 4).
     GameOver2v2 { win: bool },
     /// GameMarryTeam(game, isWin, ...) (isCouple).
     MarryTeam { room_type: i32, win: bool },
     /// AfterKillingLiving(game, type, id, isLiving, ...).
     KillingLiving { room_type: i32, game_type: i32, guild_counts: bool, type_: i32, id: i32, living: bool },
-    MissionOver { mission: i32, win: bool },
-    MissionTurnOver { mission: i32, turn: i32 },
+    MissionOver { game_type: i32, mission: i32, win: bool },
+    MissionTurnOver { room_type: i32, mission: i32, turn: i32 },
     ItemStrengthen { category: i32, level: i32 },
     ItemCompose { template_id: i32 },
     ItemFusion { fusion_type: i32 },
@@ -278,6 +295,19 @@ pub enum Ev<'a> {
     AchievementQuest,
     Academy { type_: i32 },
     MoneyCharge { money: i32 },
+    // Achievement-only events (no quest condition listens to them):
+    /// PlayerPropertyChanged(PlayerInfo) (OnPropertiesChanged, UpdateFightPower).
+    PropertyChanged,
+    /// LevelUp(player): the new Level.
+    LevelUp { level: i32 },
+    /// PlayerAddItem(type, value): "Gold", "GiftToken", "RichesRob", "Medal".
+    AddItem { kind: &'a str, value: i32 },
+    FightAddOffer { offer: i32 },
+    FightOneBloodIsWin { room_type: i32, win: bool },
+    PlayerMarry,
+    PlayerDispatches,
+    PlayerSpa { minutes: i32 },
+    VipUpgrade { level: i32 },
 }
 
 /// The world, the client and the player id a QuestInventory method may send to.
@@ -361,7 +391,7 @@ fn on_event(c: &QuestCond, value: i32, ev: &Ev) -> Vec<i32> {
                 set(v - 1, &mut v, &mut out);
             }
         }
-        (8, Ev::MissionOver { mission, win }) => {
+        (8, Ev::MissionOver { mission, win, .. }) => {
             if win && mission == p1 && v > 0 {
                 set(v - 1, &mut v, &mut out);
             }
@@ -411,7 +441,7 @@ fn on_event(c: &QuestCond, value: i32, ev: &Ev) -> Vec<i32> {
             }
         }
         // GameMissionOverCondition (MissionTurnOver: wins only)
-        (21, Ev::MissionTurnOver { mission, turn }) => {
+        (21, Ev::MissionTurnOver { mission, turn, .. }) => {
             if (mission == p1 || p1 == -1) && turn <= p2 && v > 0 {
                 set(0, &mut v, &mut out);
             }
@@ -742,7 +772,7 @@ impl QuestInventory {
         let Some(id) = self.get_ref(key).map(|q| q.id) else { return };
         let conds = cx.world.tables.quests.conds(id);
         for (ci, c) in conds.iter().enumerate() {
-            self.subs.push((key, ci));
+            self.subs.lock().push(Sub::Quest(key, ci));
             if c.type_ == 47 {
                 self.set_value(cx, key, ci, c.para2);
             }
@@ -753,8 +783,9 @@ impl QuestInventory {
     fn remove_trigger(&mut self, world: &World, key: u64) {
         let Some(id) = self.get_ref(key).map(|q| q.id) else { return };
         for ci in 0..world.tables.quests.conds(id).len() {
-            if let Some(i) = self.subs.iter().rposition(|&s| s == (key, ci)) {
-                self.subs.remove(i);
+            let mut subs = self.subs.lock();
+            if let Some(i) = subs.iter().rposition(|&s| s == Sub::Quest(key, ci)) {
+                subs.remove(i);
             }
         }
     }
@@ -821,16 +852,13 @@ impl QuestInventory {
         self.add_to_player(cx, key);
     }
 
-    /// The events: every subscribed condition's handler, in subscription order.
-    pub fn fire(&mut self, cx: &Ctx<'_>, ev: Ev<'_>) {
-        let subs = self.subs.clone();
-        for (key, ci) in subs {
-            let Some(q) = self.get_ref(key) else { continue };
-            let Some(c) = cx.world.tables.quests.conds(q.id).get(ci) else { continue };
-            let Some(&v) = q.values.get(ci) else { continue };
-            for n in on_event(c, v, &ev) {
-                self.set_value(cx, key, ci, n);
-            }
+    /// One quest condition's handler for an event.
+    fn fire_one(&mut self, cx: &Ctx<'_>, key: u64, ci: usize, ev: &Ev<'_>) {
+        let Some(q) = self.get_ref(key) else { return };
+        let Some(c) = cx.world.tables.quests.conds(q.id).get(ci) else { return };
+        let Some(&v) = q.values.get(ci) else { return };
+        for n in on_event(c, v, ev) {
+            self.set_value(cx, key, ci, n);
         }
     }
 
@@ -1199,10 +1227,19 @@ pub async fn restart(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData) {
     d.quests = q;
 }
 
-/// Raises a GamePlayer event for the quest conditions.
+/// Raises a GamePlayer event.
+///
+/// Walks the shared invocation list (a snapshot, as a C# multicast delegate does): quest
+/// conditions and achievement record conditions in their subscription order.
 pub fn fire(world: &World, c: &ClientHandle, d: &mut PlayerData, ev: Ev<'_>) {
     let cx = Ctx { world, c, pid: d.id() };
-    d.quests.fire(&cx, ev);
+    let subs = d.subs.lock().clone();
+    for s in subs {
+        match s {
+            Sub::Quest(key, ci) => d.quests.fire_one(&cx, key, ci, &ev),
+            Sub::Ach(t) => crate::achievement::on_event(c, d, t, &ev),
+        }
+    }
 }
 
 /// GuildWarRules.Counts.
@@ -1333,6 +1370,7 @@ async fn finish_inner(cx: &Ctx<'_>, c: &Arc<ClientHandle>, q: &mut QuestInventor
                     // LoadMedals / OnPlayerAddItem("Medal")
                     let medal = d.medal_num();
                     d.row.set("Medal", medal);
+                    crate::achievement::fire_local(cx.c, d, Ev::AddItem { kind: "Medal", value: n });
                 }
                 len += max;
             }

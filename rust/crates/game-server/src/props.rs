@@ -18,11 +18,13 @@ const STYLE_INDEX: [usize; 15] = [1, 2, 3, 4, 5, 6, 11, 13, 14, 15, 16, 17, 18, 
 
 /// GamePlayer.OnPropertiesChanged -> UpdateProperties: SendUpdatePrivateInfo (38) +
 /// SendUpdatePublicPlayer (67), which also goes to the other players of the current room.
-/// (Not suppressed by BeginChanges in C#.)
-pub fn on_properties_changed(c: &ClientHandle, d: &PlayerData) {
+/// (Not suppressed by BeginChanges in C#.) Then OnPlayerPropertyChanged (the achievement
+/// records).
+pub fn on_properties_changed(c: &ClientHandle, d: &mut PlayerData) {
     out::send_update_private_info(c, d);
     let p = out::send_update_public_player(c, d);
     crate::rooms::post(crate::rooms::Msg::ToRoomOthers(d.row.i32("UserID"), p));
+    crate::achievement::fire_local(c, d, crate::quest::Ev::PropertyChanged);
 }
 
 fn template_prop<'a>(world: &'a World, id: i32) -> Option<&'a game_logic::data::item_template_info::ItemTemplateInfo> {
@@ -119,8 +121,8 @@ pub fn base_defence(world: &World, d: &PlayerData) -> f64 {
     def as f64
 }
 
-/// GamePlayer.UpdateFightPower.
-pub fn update_fight_power(world: &World, d: &mut PlayerData) {
+/// GamePlayer.UpdateFightPower (ends with OnPlayerPropertyChanged).
+pub fn update_fight_power(world: &World, c: &ClientHandle, d: &mut PlayerData) {
     let r = &d.row;
     let hp = r.i32("hp");
     let num = r.i32("Attack") + r.i32("Defence") + r.i32("Agility") + r.i32("Luck");
@@ -134,6 +136,7 @@ pub fn update_fight_power(world: &World, d: &mut PlayerData) {
         fp = i32::MAX;
     }
     d.row.set("FightPower", fp);
+    crate::achievement::fire_local(c, d, crate::quest::Ev::PropertyChanged);
 }
 
 /// PlayerEquipInventory.GetUserNimbus: Nimbus from the strengthen levels of hat/cloth (1, 5) and
@@ -319,7 +322,7 @@ pub async fn update_player_properties(world: &World, c: &ClientHandle, d: &mut P
     }
     // UpdateReduceDame / UpdateHealstone: fight-only state; PlayerProp "Texp"
     d.prop_texp = tx;
-    update_fight_power(world, d);
+    update_fight_power(world, c, d);
     // PlayerProp.ViewCurrent
     if d.show_pp {
         out::send_update_player_property(c, d);

@@ -136,7 +136,7 @@ pub struct PlayerData {
     pub ranks: Vec<UserRank>,
     /// PlayerRank.m_removeRank (saved with IsExit = false).
     pub removed_ranks: Vec<UserRank>,
-    pub achievements: Vec<(i32, NaiveDateTime)>,
+    pub ach: crate::achievement::AchInventory,
     pub buffers: Vec<Buffer>,
     pub event_process: Vec<EventProcess>,
     pub weakless: Vec<u8>,
@@ -156,6 +156,9 @@ pub struct PlayerData {
     pub cards: Vec<[i32; 7]>,
     /// QuestInventory.
     pub quests: crate::quest::QuestInventory,
+    /// The GamePlayer events' invocation list (quest and achievement conditions), shared with
+    /// `quests`.
+    pub subs: crate::quest::Subs,
     /// GamePlayer.LastDrillUpTime (QuestFinishHandler's 1 s throttle).
     pub last_drill_up_time: NaiveDateTime,
 }
@@ -741,7 +744,7 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         count_function2: 0,
         ranks: Vec::new(),
         removed_ranks: Vec::new(),
-        achievements: Vec::new(),
+        ach: Default::default(),
         buffers: Vec::new(),
         event_process: Vec::new(),
         weakless: base64_decode(&row.str("WeaklessGuildProgressStr")),
@@ -753,9 +756,11 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         prop_texp: [0; 5],
         cards: Vec::new(),
         quests: Default::default(),
+        subs: Default::default(),
         last_drill_up_time: ddt_core::netfmt::dt_min(),
         row,
     };
+    d.quests.subs = d.subs.clone();
     // m_battle.UpdateLeagueGrade (saved at once)
     let grade = d.row.i32("Grade");
     if grade < 30 {
@@ -811,12 +816,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     d.cards.sort_by_key(|c| c[0]);
     // QuestInventory.LoadFromDatabase (SendUpdateQuests 178 when the player has quests)
     crate::quest::load(world, client, &mut d).await;
-    // AchievementInventory (228/229), EventLiveInventory: not ported (phase 5).
-    d.achievements = rows(world, DbName::Player, "SP_Achievement_Data_All", &[("@UserID", id.into())])
-        .await
-        .iter()
-        .map(|r| (r.i32("AchievementID"), r.dt("CompletedDate")))
-        .collect();
+    // AchievementInventory.LoadFromDatabase (228/229/231); EventLiveInventory: not ported.
+    crate::achievement::load(world, client, &mut d).await;
     let n = now();
     d.buffers = rows(world, DbName::Player, "SP_User_Buff_All", &[("@UserID", id.into())])
         .await
@@ -887,8 +888,11 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         tracing::warn!("UpdateLevel: grade {} -> {level} (level-up rewards not ported)", d.row.i32("Grade"));
         update_event_condition(world, client, &mut d, 1, level).await;
         d.row.set("Grade", level);
+        crate::achievement::fire_local(client, &mut d, crate::quest::Ev::LevelUp { level });
     }
     update_event_condition(world, client, &mut d, 1, level).await;
+    // OnLevelUp(Level)
+    crate::achievement::fire_local(client, &mut d, crate::quest::Ev::LevelUp { level });
     let max = world.tables.max_level();
     if level == max {
         if let Some(l) = world.tables.levels.get(&max) {
@@ -919,12 +923,17 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
     if d.row.i32("totemId") > max_totem {
         d.row.set("totemId", max_totem);
     }
+    // UpdateUserTexpInfo, UpdatePlayer, UpdateUserMatchInfo: before LoadRepute, which ranks the
+    // FightPower saved by UpdatePlayer
+    save::update_texp(world, &d).await;
+    save::update_player(world, &mut d).await;
+    save::save_match_info(world, &mut d).await;
     // LoadMedals / LoadRepute
     let medal = d.medal_num();
     d.row.set("Medal", medal);
     let repute = rows(world, DbName::Player, "SP_User_Repute", &[("@UserID", id.into())]).await.first().map(|r| r.i32("RowNumber")).unwrap_or(0);
     d.row.set("Repute", repute);
-    // UpdateUserTexpInfo, UpdatePlayer, UpdateUserMatchInfo, SaveIntoDatabase
+    // SaveIntoDatabase (writes the player row again, with Repute)
     save::save_into_database(world, &mut d).await;
     Some(d)
 }
@@ -1082,7 +1091,7 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     out::send_avatar_collect(client);
     out::send_edictum_version(world, client);
     out::send_buffer_list(client, player.id, &d.buffers);
-    out::send_update_achievement_data(client, player.id, &d.achievements);
+    crate::achievement::send_update_achievement_data(client, player.id, &d.ach.data);
     // OpenAllNoviceActive (reads SP_Get_User_EventProcess again)
     for r in rows(world, DbName::Player, "SP_Get_User_EventProcess", &[("@UserID", player.id.into())]).await {
         out::send_open_novice_active(world, client, r.i32("ActiveType"), r.i32("Conditions"), r.i32("AwardGot"));

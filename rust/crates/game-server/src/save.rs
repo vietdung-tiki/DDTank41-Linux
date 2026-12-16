@@ -328,6 +328,7 @@ pub async fn save_into_database(world: &World, d: &mut PlayerData) {
     }
     save_ranks(world, d).await;
     d.quests.save(world).await;
+    crate::achievement::save(world, d).await;
     save_buffers(world, d).await;
     save_extra(world, d).await;
 }

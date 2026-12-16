@@ -348,18 +348,6 @@ pub fn send_buffer_list(c: &ClientHandle, id: i32, buffers: &[Buffer]) {
 }
 
 /// SendUpdateAchievementData: code 231.
-pub fn send_update_achievement_data(c: &ClientHandle, id: i32, list: &[(i32, NaiveDateTime)]) {
-    let mut p = Packet::with_client(231, id);
-    p.write_int(list.len() as i32);
-    for (aid, d) in list {
-        p.write_int(*aid);
-        p.write_int(d.year());
-        p.write_int(d.month() as i32);
-        p.write_int(d.day() as i32);
-    }
-    c.send(&mut p);
-}
-
 fn prop_date(world: &World, name: &str) -> NaiveDateTime {
     world.prop(name).and_then(ddt_core::db::parse_net_date).unwrap_or_else(ddt_core::netfmt::dt_min)
 }

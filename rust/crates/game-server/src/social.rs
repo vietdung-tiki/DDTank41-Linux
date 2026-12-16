@@ -130,9 +130,10 @@ fn bugle_to_all(world: &World, p: &mut Packet, center: bool) {
 /// SmallBugleHandler (71).
 async fn small_bugle(world: &Arc<World>, client: &Arc<ClientHandle>, me: &GamePlayer, d: &mut PlayerData, pkg: &mut Packet) -> anyhow::Result<()> {
     let Some(place) = item_by_category(d, 11, 4) else { return Ok(()) };
+    let used = d.prop.get(place).map(|i| i.template_id).unwrap_or(0);
     d.prop.remove_count_from_stack(place, 1);
     crate::bag::commit_bag(world, client, d, 1).await;
-    // OnUsingItem: quest/achievement hooks (phase 5)
+    crate::quest::fire(world, client, d, crate::quest::Ev::UsingItem { template_id: used });
     pkg.read_int()?;
     pkg.read_string()?;
     let s = pkg.read_string()?;
@@ -187,7 +188,7 @@ async fn big_bugle(world: &Arc<World>, client: &Arc<ClientHandle>, me: &GamePlay
     }
     *me.last_chat.lock() = now();
     bugle_to_all(world, &mut p, true);
-    // OnUsingItem(num, 1): quest hooks (phase 5)
+    crate::quest::fire(world, client, d, crate::quest::Ev::UsingItem { template_id: num });
     Ok(())
 }
 

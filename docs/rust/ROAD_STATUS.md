@@ -42,7 +42,8 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | 2 | UpdateItemForUser: equip bag (0) GRID_GOODS, first equip slot gets IsBinds/IsUsed | 64 | ported |
 | 3 | prop (1), guild (11), bank (51), store (12) bags | 64 | ported (one packet per non-empty bag) |
 | - | QuestInventory.LoadFromDatabase: SendUpdateQuests (178) when the player has quests | 178 | ported (phase 5a) |
-| - | CardInventory (216), AchievementInventory (SendInitAchievements / 231), EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
+| - | AchievementInventory.LoadFromDatabase: SendInitAchievements (228 + 229), 231 when the player has achievements | 228, 229, 231 | ported (phase 5b) |
+| - | CardInventory (216), EventLiveInventory, pets, avatar collection load | various | **not sent** (phase 5) |
 | 4 | farm bag (13) | 64 | ported |
 | 5 | SendLoginSuccess | 1 | ported (all fields, incl. weekly rank = position in SP_UserMatch_All_DESC) |
 | - | Actives.SendLittleGameActived (only if a little game is open) | - | skipped (never open at login) |
@@ -445,7 +446,7 @@ Not ported / known gaps:
   - Paid (shop buy);
   - NewGearEvent (equip moves and same-bag moves);
   - PlayerLogin (new day).
-- **Events not raised yet (their C# sources are not ported):** MissionOver / MissionTurnOver / GameKillDrop (PvE, phase 6, the TurnProperty drop items), UsingItem, ItemMelt, ItemInsert, EnterHotSpring, AchievementQuest, AcademyEvent, MoneyCharge, pet/farm events.
+- **Events not raised yet (their C# sources are not ported):** MissionOver / MissionTurnOver / GameKillDrop (PvE, phase 6, the TurnProperty drop items), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge, pet/farm events. UsingItem (fight props, bugles) and AchievementQuest (230) are raised since phase 5b.
 - **86 (QuestOneKeyFinishHandler)** is really "host starts the game"; not ported here.
 - **Verification (2026-12-16).** Scenario `q5/run.sh` (scratchpad) runs from the same player-DB snapshot through road-proxy and the AIR client logged in as rstestc1. rstestc1 has ~100 quests and NewDay in the past, so the login goes through Restart + the second load.
   - Injected: 176 [1592, 538, 1595, 1673]; 181 (538, cond 1, 0); 44 buying 4 × shop 6124 for money (Shop conditions); 179 538, 1592, 1595 and 8 (not finishable); 177 1673.
@@ -453,3 +454,40 @@ Not ported / known gaps:
   - DB (questdata, user row with QuestSite, bags) is identical.
   - Bugs found and fixed: BagType was read as a column (it is computed from CategoryID); a finished quest was missing from the 178 sent after SaveToDatabase; and, unrelated to quests, 75 could carry negative ids.
 
+
+## Phase 5b: achievements (2026-12-16)
+
+`achievement.rs` ports Game.Server/Achievement: AchievementMgr (SP_Achievement_All / SP_Achievement_Condition_All / SP_Achievement_Reward_All, in `Tables`), AchievementInventory, BaseUserRecord.CreateCondition and the record conditions.
+- **Login:** LoadFromDatabase right after the quests' load.
+  - InitUserRecord adds the missing record types.
+  - 228 + 229 with every record, then 231 when the player has finished achievements. 231 is sent again later in the login, as in C#.
+  - Then the conditions subscribe.
+- **Record type order:** AchievementMgr.ItemRecordType is a .NET `Hashtable`. Its enumeration order decides the order of the new records and the order of the subscriptions. `NetHashtable` replays the .NET 8 bucket layout (double hashing, expand, enumerate from the last bucket). With today's 90 types (all < 197 buckets) that is descending order.
+- **Shared invocation list:** the quest and the achievement conditions sit in one list (`quest::Subs`, an `Arc` shared by `PlayerData::subs` and `QuestInventory`).
+  - On a new day, the second quest LoadFromDatabase comes after the achievements. The PlayerLogin 229 therefore lands between the quest 178s, as in C#.
+  - The handlers that `std::mem::take` the quest inventory keep the list, so events raised during a quest finish (AddGold, LevelUp, PropertyChanged) still reach the records.
+- **Events raised:**
+  - PlayerPropertyChanged (OnPropertiesChanged, UpdateFightPower)
+  - LevelUp (Level setter, UpdateLevel at login and in RemoveGP)
+  - PlayerAddItem: Gold, GiftToken, RichesRob, Medal
+  - FightAddOffer
+  - FightOneBloodIsWin (fight 35, blood == 1)
+  - GameOver (with isSpanArea / isCouple)
+  - AfterKillingLiving
+  - ItemStrengthen
+  - AfterUsingItem (fight props 36, small / big bugle; the quest UsingItem conditions get it too)
+  - PlayerLogin
+- **Not raised (C# sources not ported):** MissionOver / MissionTurnOver (PvE), EquipCardEvent (cards in UpdatePlayerProperties), PlayerMarry, PlayerDispatches, PlayerSpa, VIPUpgrade, AcademyEvent. C# never raises PlayerQuestFinish, so records 21/22/59 never count.
+- **230 (AchievementFinishHandler):** like C#, it trusts the client and does not check CanCompleted.
+  - SP_Achievement_Data_Single, then AddAchievementData.
+  - Rewards: AddAchievementRank (NewTitleMgr.FindNewTitleByName, SendUserRanks) and AddAchievementPoint (38/67 + PropertyChanged).
+  - Then OnAchievementQuest, SaveToDatabase, and 230 back.
+  - An unknown id throws in C#, so nothing is sent.
+- **Save:** SaveToDatabase (SP_Users_Record_Add, SP_Achievement_Data_Add) after the quests.
+- **Fixed on the way (not achievements):** LoadRepute ran before UpdatePlayer. C# saves the player row first, so SP_User_Repute ranks the new FightPower, and Rust sent another Repute in 1 (LOGIN).
+- **Verification (2026-12-16):**
+  - `tools/road-scenario/run-ach.sh`, rstestc2: no records, new day. Injected 230 5081 (title + points), 5094, 5094 again, and an unknown id.
+    - Every 228/229/230/231 is byte for byte the same as C#: the 90 new records, the PlayerLogin / LevelUp / PropertyChanged 229s and their order.
+    - DB identical: Sys_Users_Record, AchievementData, Sys_User_Rank, user row.
+    - Remaining differences: dates, the random edictum ids (75) and quest RandDobule, and client-timed packets (178 answers to the client's 176s, 18/94, 218).
+  - The phase 5a quest scenario (rstestc1) now also matches its 228/229s, including the gold and grade 229s raised during a quest finish. DB identical.
