@@ -198,6 +198,137 @@ namespace GameAdmin.Web
             return new { Saved = deleted, Message = deleted ? "Đã xóa món shop." : "Không xóa được món shop." };
         }
 
+        /// <summary>Shop tabs (ShopGoodsShowList.Type) the client never lists: renew, room props, mini game and world
+        /// boss rewards, farm, quick buy... A shop row only in these is not "on sale".</summary>
+        private static readonly int[] HiddenShopTabs = { 49, 56, 72, 88, 89, 91, 92, 99, 110, 200 };
+
+        /// <summary>
+        /// The Items page (Admin/items.aspx): every item template, filtered and paged here, with the shop rows that
+        /// sell it. Keyword matches the name (accents ignored) or the TemplateID; CategoryID 0 = all; Sex -1 = all,
+        /// else NeedSex; Sale 0 = all, 1 on sale, 2 in the shop table but not on sale, 3 not in the shop table.
+        /// Categories counts what the other filters leave, before the category filter.
+        /// </summary>
+        public static object GetItemTemplates(string Keyword, int CategoryID, int Sex, int Sale, int Page, int PageSize)
+        {
+            using ProduceBussiness business = new ProduceBussiness();
+            Dictionary<int, List<int>> tabs = business.GetAllShopGoodsShowList()
+                .GroupBy(info => info.ShopId)
+                .ToDictionary(group => group.Key, group => group.Select(info => info.Type).ToList());
+            DateTime now = DateTime.Now;
+            Dictionary<int, (List<int> Ids, bool OnSale)> sales = new Dictionary<int, (List<int>, bool)>();
+            foreach (ShopItemInfo row in business.GetALllShop())
+            {
+                if (!sales.TryGetValue(row.TemplateID, out var sale))
+                {
+                    sale = (new List<int>(), false);
+                }
+                if (!sale.Ids.Contains(row.ID))
+                {
+                    sale.Ids.Add(row.ID);
+                }
+                bool visible = tabs.TryGetValue(row.ID, out List<int> types) && types.Any(t => Array.IndexOf(HiddenShopTabs, t) < 0);
+                sales[row.TemplateID] = (sale.Ids, sale.OnSale || (visible && row.StartDate <= now && row.EndDate > now));
+            }
+            int SaleState(int templateId) => sales.TryGetValue(templateId, out var s) ? (s.OnSale ? 1 : 2) : 3;
+
+            IEnumerable<ItemTemplateInfo> all = ItemMgr.GetAllTemplates();
+            if (all == null || !all.Any())
+            {
+                all = business.GetAllGoods();
+            }
+            string folded = FoldText((Keyword ?? "").Trim());
+            List<ItemTemplateInfo> matches = all
+                .Where(item => folded.Length == 0 || item.TemplateID.ToString(CultureInfo.InvariantCulture).Contains(folded) || FoldText(item.Name).Contains(folded))
+                .Where(item => Sex < 0 || item.NeedSex == Sex)
+                .Where(item => Sale <= 0 || SaleState(item.TemplateID) == Sale)
+                .OrderBy(item => item.TemplateID)
+                .ToList();
+            Dictionary<int, string> names = LoadShopCategories();
+            object[] categories = matches
+                .GroupBy(item => item.CategoryID)
+                .OrderBy(group => group.Key)
+                .Select(group => (object)new
+                {
+                    ID = group.Key,
+                    Name = names.TryGetValue(group.Key, out string name) ? name : "Danh mục " + group.Key,
+                    Count = group.Count()
+                })
+                .ToArray();
+            List<ItemTemplateInfo> filtered = matches.Where(item => CategoryID == 0 || item.CategoryID == CategoryID).ToList();
+            int pageSize = Math.Clamp(PageSize, 10, 200);
+            int pageCount = Math.Max(1, (filtered.Count + pageSize - 1) / pageSize);
+            int page = Math.Clamp(Page, 1, pageCount);
+            object[] items = filtered.Skip((page - 1) * pageSize).Take(pageSize).Select(item =>
+            {
+                sales.TryGetValue(item.TemplateID, out var sale);
+                return (object)new
+                {
+                    item.TemplateID,
+                    item.Name,
+                    item.CategoryID,
+                    CategoryName = names.TryGetValue(item.CategoryID, out string name) ? name : "",
+                    item.NeedSex,
+                    item.Level,
+                    item.Quality,
+                    item.Description,
+                    item.Attack,
+                    item.Defence,
+                    item.Agility,
+                    item.Luck,
+                    item.MaxCount,
+                    IconUrl = ItemHtml.IconUrl(item).ToLowerInvariant(),
+                    ShopIDs = sale.Ids?.ToArray() ?? new int[0],
+                    OnSale = sale.OnSale
+                };
+            }).ToArray();
+            return new { Total = filtered.Count, Page = page, PageSize = pageSize, PageCount = pageCount, Items = items, Categories = categories };
+        }
+
+        /// <summary>
+        /// Tank.Web rebuilds ShopItemList.xml and ShopGoodsShowList.xml (the shop the client loads; only an admin IP
+        /// may ask, and this program runs next to it), then the center server makes every game server re-read the
+        /// shop tables. Admin.RequestUrl overrides Tank.Web's Request address.
+        /// </summary>
+        public static object ReloadShop()
+        {
+            string baseUrl = ConfigurationManager.AppSettings["Admin.RequestUrl"];
+            if (string.IsNullOrEmpty(baseUrl))
+            {
+                baseUrl = "http://127.0.0.1:16200/Request/";
+            }
+            baseUrl = baseUrl.TrimEnd('/');
+            bool xml = true;
+            using (System.Net.Http.HttpClient http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(2) })
+            {
+                foreach (string page in new[] { "ShopItemList.ashx", "ShopGoodsShowList.ashx" })
+                {
+                    try
+                    {
+                        System.Net.Http.HttpResponseMessage response = http.GetAsync(baseUrl + "/" + page).GetAwaiter().GetResult();
+                        string text = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                        xml &= response.IsSuccessStatusCode && !text.Contains("IP is not valid");
+                    }
+                    catch (Exception e)
+                    {
+                        log.Warn("ReloadShop " + page, e);
+                        xml = false;
+                    }
+                }
+            }
+            bool servers = false;
+            try
+            {
+                using CenterServiceClient center = new CenterServiceClient();
+                servers = center.Reload(eReloadType.shop.ToString());
+            }
+            catch (Exception e)
+            {
+                log.Warn("ReloadShop: center reload failed", e);
+            }
+            log.InfoFormat("ReloadShop: client XML {0}, game servers {1}", xml, servers);
+            return new { Xml = xml, Servers = servers };
+        }
+
         public static string Search_Item(int GoodsID)
         {
             using ProduceBussiness business = new ProduceBussiness();
