@@ -20,6 +20,9 @@
         .shopStatus.ok { color: #006600; }
         .shopStatus.error { color: #CC0000; }
         .shopActions { white-space: nowrap; }
+        .saleOn { color: #006600; font-weight: bold; }
+        .saleHidden { color: #886600; }
+        .saleOff { color: #999999; }
     </style>
 </asp:Content>
 <asp:Content ID="Content2" ContentPlaceHolderID="MainContent" runat="server">
@@ -31,6 +34,13 @@
         <input type="search" id="shopSearch" placeholder="Lọc ID, tên, ShopID hoặc TemplateID" />
         <label for="shopCategoryFilter">Danh mục:</label>
         <select id="shopCategoryFilter"><option value="">Tất cả danh mục</option></select>
+        <label for="shopSaleFilter">Đang bán:</label>
+        <select id="shopSaleFilter">
+            <option value="">Tất cả</option>
+            <option value="on">Đang bán</option>
+            <option value="hidden">Tab ẩn (hệ thống)</option>
+            <option value="off">Không bán</option>
+        </select>
         <span id="shopCount"></span>
     </div>
     <div id="shopPager">
@@ -57,7 +67,7 @@
     <div style="overflow-x:auto">
         <table id="shopTable">
             <thead>
-                <tr><th>ID</th><th>Item</th><th>Danh mục</th><th>ShopID</th><th>TemplateID</th><th>Sort</th><th>Được bán</th><th>Thời hạn</th><th></th></tr>
+                <tr><th>ID</th><th>Item</th><th>Danh mục</th><th>ShopID</th><th>TemplateID</th><th>Sort</th><th>Được bán</th><th>Đang bán</th><th>Thời hạn</th><th></th></tr>
             </thead>
             <tbody></tbody>
         </table>
@@ -173,13 +183,52 @@
                 window.scrollTo(0, 0);
             }
 
+            // ShopType.as: the tabs the client shows. Other types are used by the game itself
+            // (renew, room props, mini-game/world boss rewards, farm, quick buy) and never listed.
+            var tabNames = {
+                1: "Đề xuất (Nam)", 2: "Đề xuất (Nữ)", 3: "Giảm giá (Nam)", 4: "Giảm giá (Nữ)",
+                5: "Vũ khí (Nam)", 6: "Vũ khí (Nữ)", 7: "Quần áo (Nam)", 8: "Quần áo (Nữ)", 9: "Nón (Nam)", 10: "Nón (Nữ)",
+                11: "Kính (Nam)", 12: "Kính (Nữ)", 13: "Trang sức (Nam)", 14: "Trang sức (Nữ)", 15: "Set (Nam)", 16: "Set (Nữ)",
+                17: "Tóc (Nam)", 18: "Tóc (Nữ)", 19: "Cánh (Nam)", 20: "Cánh (Nữ)", 21: "Mắt (Nam)", 22: "Mắt (Nữ)",
+                23: "Trang điểm (Nam)", 24: "Trang điểm (Nữ)", 25: "Đạo cụ (Nam)", 26: "Đạo cụ (Nữ)", 27: "Bong bóng (Nam)", 28: "Bong bóng (Nữ)",
+                29: "Quà - Tất cả (Nam)", 30: "Quà - Tất cả (Nữ)", 31: "Quà - Quần áo (Nam)", 32: "Quà - Quần áo (Nữ)",
+                33: "Quà - Vũ khí (Nam)", 34: "Quà - Vũ khí (Nữ)", 35: "Quà - Làm đẹp (Nam)", 36: "Quà - Làm đẹp (Nữ)",
+                37: "Quà - Đạo cụ (Nam)", 38: "Quà - Đạo cụ (Nữ)", 39: "Huân chương - Tất cả (Nam)", 40: "Huân chương - Tất cả (Nữ)",
+                41: "Huân chương - Quần áo (Nam)", 42: "Huân chương - Quần áo (Nữ)", 43: "Huân chương - Vũ khí (Nam)", 44: "Huân chương - Vũ khí (Nữ)",
+                45: "Huân chương - Làm đẹp (Nam)", 46: "Huân chương - Làm đẹp (Nữ)", 47: "Huân chương - Đạo cụ (Nam)", 48: "Huân chương - Đạo cụ (Nữ)",
+                50: "Guild cấp 1", 51: "Guild cấp 2", 52: "Guild cấp 3", 53: "Guild cấp 4", 54: "Guild cấp 5", 55: "Khuyến mãi",
+                57: "Hàng hot", 58: "Hoa", 59: "Bánh", 60: "Đồ chơi", 61: "Hàng hiếm", 62: "Lễ hội", 63: "Bán chạy (Nam)", 64: "Bán chạy (Nữ)",
+                65: "Nhận miễn phí (Nam)", 66: "Nhận miễn phí (Nữ)", 67: "BXH nổi tiếng (Nam)", 68: "BXH nổi tiếng (Nữ)",
+                69: "BXH khen (Nam)", 70: "BXH khen (Nữ)", 71: "Cưới"
+            };
+            var hiddenTabs = {
+                49: "Gia hạn", 56: "Đạo cụ phòng", 72: "Thưởng mini game", 88: "Hạt giống", 89: "Phân bón", 91: "Thưởng World Boss",
+                92: "Trứng pet", 99: "Ẩn", 110: "Ẩn", 200: "Mua nhanh"
+            };
+
+            // "on": in a tab players see and inside its dates; "hidden": only in a tab the game uses itself; "off": neither.
+            function saleState(item) {
+                if (!item.ShowInShop || item.ShowType == null) { return { key: "off", text: "Không — không có tab" }; }
+                var now = new Date();
+                var start = item.StartDate ? new Date(dateValue(item.StartDate)) : null;
+                var end = item.EndDate ? new Date(dateValue(item.EndDate)) : null;
+                if (end && end <= now) { return { key: "off", text: "Không — hết hạn " + dateValue(item.EndDate).substring(0, 10) }; }
+                if (start && start > now) { return { key: "off", text: "Chưa mở — từ " + dateValue(item.StartDate).substring(0, 10) }; }
+                if (Object.prototype.hasOwnProperty.call(hiddenTabs, item.ShowType)) {
+                    return { key: "hidden", text: "Tab ẩn: " + hiddenTabs[item.ShowType] };
+                }
+                return { key: "on", text: "Có — " + (tabNames[item.ShowType] || "Tab " + item.ShowType) };
+            }
+
             function render() {
                 var query = $j("#shopSearch").val().toLowerCase().trim();
                 var categoryId = $j("#shopCategoryFilter").val();
+                var saleFilter = $j("#shopSaleFilter").val();
                 var filtered = $j.grep(rows, function (item) {
                     var itemCategory = item.CategoryID == null ? "0" : String(item.CategoryID);
                     var matchesCategory = !categoryId || itemCategory === categoryId;
                     var searchable = item.ID + " " + item.ShopID + " " + item.TemplateID + " " + (item.ItemName || "") + " " + (item.CategoryName || "");
+                    if (saleFilter && saleState(item).key !== saleFilter) { return false; }
                     return matchesCategory && (!query || searchable.toLowerCase().indexOf(query) >= 0);
                 });
                 var pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -206,6 +255,8 @@
                     row.append($j("<td></td>").text(item.TemplateID));
                     row.append($j("<td></td>").text(item.Sort));
                     row.append($j("<td></td>").text(item.ShowInShop ? "Có" : "Không"));
+                    var sale = saleState(item);
+                    row.append($j("<td></td>").addClass(sale.key === "on" ? "saleOn" : (sale.key === "hidden" ? "saleHidden" : "saleOff")).text(sale.text));
                     row.append($j("<td></td>").text(dateValue(item.StartDate) + " — " + dateValue(item.EndDate)));
                     var actions = $j("<td class=\"shopActions\"></td>");
                     $j("<input type=\"button\" value=\"Sửa\" />").click(function () { openForm(item, true); }).appendTo(actions);
@@ -252,6 +303,7 @@
             $j("#cancelShopItem").click(function () { $j("#shopForm").hide(); });
             $j("#shopSearch").on("input", function () { currentPage = 1; render(); });
             $j("#shopCategoryFilter").change(function () { currentPage = 1; render(); });
+            $j("#shopSaleFilter").change(function () { currentPage = 1; render(); });
             $j("#shopPageSize").change(function () {
                 pageSize = parseInt($j(this).val(), 10) || 25;
                 currentPage = 1;

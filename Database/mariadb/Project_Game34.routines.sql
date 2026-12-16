@@ -1626,7 +1626,8 @@ DROP PROCEDURE IF EXISTS `SP_ShopGoodsShowList_All`$$
 CREATE PROCEDURE `SP_ShopGoodsShowList_All`(OUT p_ReturnValue INT)
 proc: BEGIN
   SET p_ReturnValue = 0;
-  SELECT * FROM `ShopGoodsShowList`;
+  -- Tabs the client shows first, hidden ones (renew, room props, quick buy...) last; each tab keeps its own order.
+  SELECT * FROM `ShopGoodsShowList` ORDER BY `Type` IN (49, 56, 72, 88, 89, 91, 92, 99, 110, 200), `Type`, `TempID`;
 END$$
 
 DROP PROCEDURE IF EXISTS `SP_Shop_All`$$
