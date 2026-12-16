@@ -83,6 +83,9 @@ const METHODS: &[(&str, &[(&str, Kind)])] = &[
     ("DeleteShopItem", &[("ID", Kind::Int)]),
     ("GetItemTemplates", &[("Keyword", Kind::Str), ("CategoryID", Kind::Int), ("Sex", Kind::Int), ("Sale", Kind::Int), ("Page", Kind::Int), ("PageSize", Kind::Int)]),
     ("ReloadShop", &[]),
+    ("GetItemTemplate", &[("TemplateID", Kind::Int)]),
+    ("SaveItemTemplate", &[("TemplateID", Kind::Int), ("Data", Kind::Str)]),
+    ("ReloadItems", &[]),
 ];
 
 /// How a call ended, as Program.cs:CallPageMethod answers it.
@@ -143,6 +146,9 @@ pub async fn call(app: &App, method: &str, body: &str) -> Outcome {
         "DeleteShopItem" => Ok(delete_shop_item(app, a.int(0)).await),
         "GetItemTemplates" => crate::items_page::get_item_templates(app, a.str(0), a.int(1), a.int(2), a.int(3), a.int(4), a.int(5)).await,
         "ReloadShop" => Ok(crate::items_page::reload_shop(app).await),
+        "GetItemTemplate" => crate::items_page::get_item_template(app, a.int(0)).await,
+        "SaveItemTemplate" => Ok(crate::items_page::save_item_template(app, a.int(0), a.str(1)).await),
+        "ReloadItems" => Ok(crate::items_page::reload_items(app).await),
         other => unreachable!("page method {other} is listed but not dispatched"),
     };
     match result {

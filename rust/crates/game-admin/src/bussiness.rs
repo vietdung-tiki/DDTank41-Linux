@@ -10,7 +10,6 @@ use chrono::NaiveDateTime;
 use ddt_core::{DbName, P, R};
 use game_logic::data::item_template_info::ItemTemplateInfo;
 use game_logic::mgr::item_mgr::init_item_template_info;
-use tokio::sync::OnceCell;
 
 use crate::app::App;
 use crate::item_html;
@@ -710,42 +709,63 @@ pub struct ItemTemplates {
     by_id: HashMap<i32, &'static ItemTemplateInfo>,
 }
 
-/// ItemMgr's static state: None until Init has run.
+/// ItemMgr's static state: None until Init has run. ReLoad (after the Items page edits a template)
+/// swaps in a fresh table.
 #[derive(Default)]
 pub struct ItemMgr {
-    cell: OnceCell<Arc<ItemTemplates>>,
+    table: std::sync::RwLock<Option<Arc<ItemTemplates>>>,
+    loading: tokio::sync::Mutex<()>,
 }
 
 impl ItemMgr {
-    /// ItemMgr.Init / LoadItem (ItemMgr.cs:144, 164). The templates are leaked: ItemInfo holds them
-    /// as `&'static` (game_logic::data::item_info).
+    /// Reads SP_Items_All. The templates are leaked: ItemInfo holds them as `&'static`
+    /// (game_logic::data::item_info); a reload leaks the old table, which is small and rare.
+    async fn load(app: &App) -> Arc<ItemTemplates> {
+        let mut list = Vec::new();
+        let mut by_id = HashMap::new();
+        for t in get_all_goods(app).await {
+            if let std::collections::hash_map::Entry::Vacant(e) = by_id.entry(t.template_id) {
+                let t: &'static ItemTemplateInfo = game_logic::mgr::leak(t);
+                e.insert(t);
+                list.push(t);
+            }
+        }
+        Arc::new(ItemTemplates { list, by_id })
+    }
+
+    fn current(&self) -> Option<Arc<ItemTemplates>> {
+        self.table.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// ItemMgr.Init / LoadItem (ItemMgr.cs:144, 164).
     pub async fn init(&self, app: &App) -> bool {
-        self.cell
-            .get_or_init(|| async {
-                let mut list = Vec::new();
-                let mut by_id = HashMap::new();
-                for t in get_all_goods(app).await {
-                    if let std::collections::hash_map::Entry::Vacant(e) = by_id.entry(t.template_id) {
-                        let t: &'static ItemTemplateInfo = game_logic::mgr::leak(t);
-                        e.insert(t);
-                        list.push(t);
-                    }
-                }
-                Arc::new(ItemTemplates { list, by_id })
-            })
-            .await;
+        if self.current().is_some() {
+            return true;
+        }
+        let _guard = self.loading.lock().await;
+        if self.current().is_none() {
+            let table = Self::load(app).await;
+            *self.table.write().unwrap_or_else(|e| e.into_inner()) = Some(table);
+        }
         true
+    }
+
+    /// ItemMgr.ReLoad: reads the templates again.
+    pub async fn reload(&self, app: &App) {
+        let _guard = self.loading.lock().await;
+        let table = Self::load(app).await;
+        *self.table.write().unwrap_or_else(|e| e.into_inner()) = Some(table);
     }
 
     /// ItemMgr.FindItemTemplate (ItemMgr.cs:73): loads the templates first when Init has not run.
     pub async fn find_item_template(&self, app: &App, template_id: i32) -> Option<&'static ItemTemplateInfo> {
         self.init(app).await;
-        self.cell.get().and_then(|t| t.by_id.get(&template_id).copied())
+        self.current().and_then(|t| t.by_id.get(&template_id).copied())
     }
 
     /// ItemMgr.GetAllTemplates (ItemMgr.cs:67): empty until the templates are loaded.
     pub fn get_all_templates(&self) -> Vec<&'static ItemTemplateInfo> {
-        self.cell.get().map(|t| t.list.clone()).unwrap_or_default()
+        self.current().map(|t| t.list.clone()).unwrap_or_default()
     }
 }
 
