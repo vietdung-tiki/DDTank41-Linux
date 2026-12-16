@@ -5,9 +5,19 @@
         #shopSearch { width: 260px; }
         #shopCategoryFilter { min-width: 180px; }
         #shopMessage { min-height: 20px; margin: 8px 0; font-weight: bold; }
-        #shopForm { border: 1px solid #C4C4C4; margin: 12px 0; padding: 10px; }
-        #shopForm fieldset { display: inline-block; vertical-align: top; margin: 6px; padding: 8px; }
-        #shopForm label { display: inline-block; margin: 4px; white-space: nowrap; }
+        #shopModal { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.45); z-index: 1000; overflow: auto; }
+        #shopForm { background: #FFF; max-width: 1150px; margin: 30px auto; padding: 14px 18px; border-radius: 6px; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.4); }
+        #shopForm h3 { margin-top: 0; }
+        #shopForm fieldset { display: block; margin: 8px 0; padding: 8px 10px; border: 1px solid #C4C4C4; }
+        #shopForm legend { font-weight: bold; color: #15222E; }
+        #shopForm label { display: inline-block; vertical-align: top; margin: 4px 10px 4px 0; width: 230px; }
+        #shopForm label > span.fieldName { display: block; font-weight: bold; }
+        .groupHelp { color: #444; font-size: 12px; margin: 0 0 6px 0; line-height: 1.5; }
+        .fieldHelp { display: block; color: #777; font-size: 11px; line-height: 1.35; margin-top: 2px; }
+        .priceHint { display: block; color: #0055AA; font-size: 11px; font-weight: bold; }
+        .packRow { border-top: 1px dashed #DDD; padding-top: 4px; }
+        #shopPreview { background: #F4F8EC; border: 1px solid #B0D551; padding: 6px 10px; margin: 8px 0; }
+        .shopPrice { white-space: nowrap; font-size: 12px; }
         #shopForm input[type=number] { width: 105px; }
         #shopForm input[type=datetime-local] { width: 205px; }
         #shopPager { margin: 10px 0; }
@@ -55,19 +65,22 @@
         </select>
     </div>
     <div id="shopMessage"></div>
-    <section id="shopForm" style="display:none">
+    <div id="shopModal">
+    <section id="shopForm">
         <h3 id="shopFormTitle"></h3>
         <div id="shopFields"></div>
+        <div id="shopPreview"></div>
         <p>
             <input type="button" id="saveShopItem" value="Lưu" />
             <input type="button" id="cancelShopItem" value="Huỷ" />
             <span id="shopFormMessage"></span>
         </p>
     </section>
+    </div>
     <div style="overflow-x:auto">
         <table id="shopTable">
             <thead>
-                <tr><th>ID</th><th>Item</th><th>Danh mục</th><th>ShopID</th><th>TemplateID</th><th>Sort</th><th>Được bán</th><th>Đang bán</th><th>Thời hạn</th><th></th></tr>
+                <tr><th>ID</th><th>Item</th><th>Danh mục</th><th>ShopID</th><th>TemplateID</th><th>Sort</th><th>Giá bán</th><th>Được bán</th><th>Đang bán</th><th>Thời hạn</th><th></th></tr>
             </thead>
             <tbody></tbody>
         </table>
@@ -81,26 +94,75 @@
             var editing = false;
             var currentPage = 1;
             var pageSize = 25;
+            // Field help comes from the code that reads these columns: the client (ShopItemInfo.as, ShopGoodItem.as)
+            // and the server (UserBuyItemHandler.cs, ItemInfo.GetItemPrice, ShopMgr.CanBuy).
+            var packHelp = "Mỗi dòng bán có tối đa 3 gói để người chơi chọn khi mua, ví dụ A = 7 ngày, B = 30 ngày, C = vĩnh viễn. " +
+                "<b>Unit</b> = thời hạn của gói: số ngày dùng (BuyType 0) hoặc số lượng nhận được (BuyType 1); 0 = vĩnh viễn; -1 = tắt gói. " +
+                "Giá của một gói là tổng của tối đa 3 khoản: <b>Price 1/2/3</b> = loại tiền của khoản đó, <b>Value 1/2/3</b> = số tiền phải trả. " +
+                "Thường chỉ dùng khoản 1; khoản 2, 3 để bắt trả thêm loại tiền khác (vd 100 Xu + 2 Huân chương). Khoản có Value 0 không tính. " +
+                "Loại tiền: -1 Xu, -2 Vàng, -3 Công trạng, -4 Lễ kim, -6 Điểm tích luỹ, -8 Điểm pet, -9 Điểm sát thương (World Boss); " +
+                "số dương = TemplateID của item dùng để trả (11408 = Huân chương), khi đó Value là số cái.";
+            function packFields(p) {
+                return [
+                    [p + "Unit", "Unit (thời hạn / số lượng)", "number", "Ngày hoặc số lượng tuỳ BuyType. 0 = vĩnh viễn, -1 = tắt gói " + p + "."],
+                    [p + "Price1", "Price 1 (loại tiền khoản 1)", "price", ""], [p + "Value1", "Value 1 (số tiền khoản 1)", "number", "Số tiền / số item phải trả."],
+                    [p + "Price2", "Price 2 (loại tiền khoản 2)", "price", ""], [p + "Value2", "Value 2 (số tiền khoản 2)", "number", "0 = không có khoản 2."],
+                    [p + "Price3", "Price 3 (loại tiền khoản 3)", "price", ""], [p + "Value3", "Value 3 (số tiền khoản 3)", "number", "0 = không có khoản 3."]
+                ];
+            }
             var fieldGroups = [
-                ["Thông tin", [
-                    ["ID", "ID dòng", "number"], ["ShopID", "ShopID", "number"], ["GroupID", "GroupID", "number"],
-                    ["TemplateID", "TemplateID", "number"], ["BuyType", "BuyType", "number"], ["Sort", "Sort", "number"],
-                    ["Label", "Label", "decimal"], ["Beat", "Beat", "decimal"]
+                ["Thông tin", "Một dòng bán = một món (TemplateID) được bán ở một shop (ShopID), với tối đa 3 gói giá A/B/C.", [
+                    ["ID", "ID dòng bán", "number", "Mã duy nhất của dòng. Quy ước: TemplateID × 100 + ShopID. Không đổi được sau khi tạo."],
+                    ["TemplateID", "TemplateID (món bán)", "number", "ID món trong Shop_Goods (xem trang Items)."],
+                    ["ShopID", "ShopID (nhóm cửa hàng)", "number", "1, 3, 4 = shop thường. 11–15 = shop Guild (cần cấp shop guild và đóng góp). 20 = nhận miễn phí, giới hạn mỗi ngày. 2 = không mua được qua shop (chỉ để tính năng khác đọc giá)."],
+                    ["BuyType", "BuyType", "number", "Cách hiểu Unit của các gói: 0 = số ngày dùng, 1 = số lượng."],
+                    ["Sort", "Sort (thứ tự)", "number", "Số lớn xếp trước. Hai dòng trùng ID thì dòng Sort lớn được dùng."],
+                    ["Label", "Label (nhãn góc ô hàng)", "decimal", "0 = không nhãn. 1, 2, 3… = các nhãn có sẵn trong client (Hot, Mới, Giảm giá…)."],
+                    ["Beat", "Beat (hệ số giá)", "decimal", "Mọi Value được nhân với số này. 1 = giá gốc, 0.8 = giảm 20%."],
+                    ["GroupID", "GroupID", "number", "Game không dùng. Để 0."]
                 ]],
-                ["Trạng thái", [
-                    ["IsContinue", "Mua liên tục", "checkbox"], ["IsBind", "Bind (0/1)", "number"],
-                    ["IsVouch", "Vouch (0/1)", "number"], ["IsCheap", "Giảm giá", "checkbox"],
-                    ["LimitCount", "Giới hạn (-1 = không giới hạn)", "number"],
-                    ["StartDate", "Bắt đầu", "datetime-local"], ["EndDate", "Kết thúc", "datetime-local"],
-                    ["ShowInShop", "Được bán", "checkbox"], ["ShowType", "Show type", "number"]
+                ["Bán ở đâu, khi nào", "Người chơi chỉ mua được khi dòng nằm trong một tab và đang trong thời gian bán.", [
+                    ["ShowInShop", "Có trong tab", "checkbox", "Bỏ chọn = gỡ khỏi mọi tab: người chơi không mua được qua shop."],
+                    ["ShowType", "Tab", "tab", "Tab ẩn (Gia hạn, Mua nhanh…) không hiện trong shop nhưng vẫn mua được qua nút mua nhanh / gia hạn."],
+                    ["StartDate", "Bắt đầu bán", "datetime-local", ""], ["EndDate", "Ngừng bán", "datetime-local", "Hết thời điểm này thì không mua được nữa."],
+                    ["LimitCount", "LimitCount (giới hạn)", "number", "Số lượng giới hạn; -1 = không giới hạn."],
+                    ["IsContinue", "Cho gia hạn", "checkbox", "Món hết hạn có thể gia hạn bằng giá của dòng này."],
+                    ["IsBind", "IsBind (khoá)", "number", "1 = món mua về bị khoá (không giao dịch được), 0 = không khoá."],
+                    ["IsCheap", "IsCheap", "checkbox", "Game không dùng."], ["IsVouch", "IsVouch", "number", "Game không dùng. Để 0."]
                 ]],
-                ["A", [["AUnit", "Unit", "number"], ["APrice1", "Price 1", "number"], ["AValue1", "Value 1", "number"],
-                    ["APrice2", "Price 2", "number"], ["AValue2", "Value 2", "number"], ["APrice3", "Price 3", "number"], ["AValue3", "Value 3", "number"]]],
-                ["B", [["BUnit", "Unit", "number"], ["BPrice1", "Price 1", "number"], ["BValue1", "Value 1", "number"],
-                    ["BPrice2", "Price 2", "number"], ["BValue2", "Value 2", "number"], ["BPrice3", "Price 3", "number"], ["BValue3", "Value 3", "number"]]],
-                ["C", [["CUnit", "Unit", "number"], ["CPrice1", "Price 1", "number"], ["CValue1", "Value 1", "number"],
-                    ["CPrice2", "Price 2", "number"], ["CValue2", "Value 2", "number"], ["CPrice3", "Price 3", "number"], ["CValue3", "Value 3", "number"]]]
+                ["Gói A", packHelp, packFields("A")],
+                ["Gói B", "Giống gói A. Unit = -1 nếu không bán gói này.", packFields("B")],
+                ["Gói C", "Giống gói A. Unit = -1 nếu không bán gói này.", packFields("C")]
             ];
+            var currencyNames = { "-1": "Xu", "-2": "Vàng", "-3": "Công trạng", "-4": "Lễ kim", "-6": "Điểm tích luỹ", "-8": "Điểm pet", "-9": "Điểm sát thương" };
+            var currencyItems = { 11408: "Huân chương" };
+            function currencyName(code) {
+                code = Number(code);
+                if (currencyNames.hasOwnProperty(String(code))) { return currencyNames[String(code)]; }
+                if (code > 0) { return currencyItems[code] || ("item " + code); }
+                return null;
+            }
+            // "A: 7 ngày — 100 Xu" lines, as the client shows the packs (Value × Beat; Unit -1 = no pack).
+            function priceLines(item) {
+                var lines = [];
+                var beat = Number(item.Beat) || 1;
+                $j.each(["A", "B", "C"], function (_, p) {
+                    var unit = Number(item[p + "Unit"]);
+                    if (unit === -1) { return; }
+                    var parts = [];
+                    for (var i = 1; i <= 3; i++) {
+                        var value = Number(item[p + "Value" + i]);
+                        if (value > 0) {
+                            var name = currencyName(item[p + "Price" + i]);
+                            parts.push(Math.round(value * beat) + " " + (name || ("(mã " + item[p + "Price" + i] + ": server không trừ)")));
+                        }
+                    }
+                    if (!parts.length) { return; }
+                    var time = unit === 0 ? "Vĩnh viễn" : unit + (Number(item.BuyType) === 1 ? " cái" : " ngày");
+                    lines.push(p + ": " + time + " — " + parts.join(" + "));
+                });
+                return lines;
+            }
 
             function call(method, data, done, fail) {
                 $j.ajax({
@@ -122,18 +184,68 @@
                 var target = $j("#shopFields").empty();
                 $j.each(fieldGroups, function (_, group) {
                     var fieldset = $j("<fieldset></fieldset>").append($j("<legend></legend>").text(group[0]));
-                    $j.each(group[1], function (_, field) {
-                        var input = $j("<input />").attr({ id: "shop_" + field[0], "data-key": field[0], "data-type": field[2] });
-                        if (field[2] === "checkbox") {
-                            input.attr("type", "checkbox");
+                    fieldset.append($j("<div class=\"groupHelp\"></div>").html(group[1]));
+                    $j.each(group[2], function (i, field) {
+                        var input;
+                        if (field[2] === "tab") {
+                            input = $j("<select></select>");
+                            $j.each(tabNames, function (id, name) { input.append($j("<option></option>").val(id).text(id + " — " + name)); });
+                            $j.each(hiddenTabs, function (id, name) { input.append($j("<option></option>").val(id).text(id + " — " + name + " (ẩn)")); });
                         } else {
-                            input.attr({ type: field[2] === "decimal" ? "number" : field[2], step: field[2] === "decimal" ? "any" : (field[2] === "datetime-local" ? "1" : "1") });
+                            input = $j("<input />");
+                            if (field[2] === "checkbox") {
+                                input.attr("type", "checkbox");
+                            } else if (field[2] === "datetime-local") {
+                                input.attr({ type: "datetime-local", step: "1" });
+                            } else {
+                                input.attr({ type: "number", step: field[2] === "decimal" ? "any" : "1" });
+                            }
                         }
-                        fieldset.append($j("<label></label>").append($j("<span></span>").text(field[1] + " ")).append(input));
+                        input.attr({ id: "shop_" + field[0], "data-key": field[0], "data-type": field[2] === "price" || field[2] === "tab" ? "number" : field[2] });
+                        var label = $j("<label></label>").append($j("<span class=\"fieldName\"></span>").text(field[1])).append(input);
+                        if (field[2] === "price") {
+                            label.append($j("<span class=\"priceHint\"></span>").attr("id", "hint_" + field[0]));
+                        }
+                        if (field[3]) { label.append($j("<span class=\"fieldHelp\"></span>").text(field[3])); }
+                        // One row for the pack's Unit, then one row per charge (Price n + Value n).
+                        if (/(Unit|Price[123])$/.test(field[0])) { fieldset.append($j("<div class=\"packRow\"></div>")); }
+                        fieldset.append(label);
                     });
                     target.append(fieldset);
                 });
+                $j("#shopFields").off("input change").on("input change", "input, select", updateHints);
             }
+
+            // The meaning of each Price box and what players will see, while editing.
+            function updateHints() {
+                var data = collectForm();
+                $j("#shopFields [id^=hint_]").each(function () {
+                    var key = this.id.substring(5);
+                    var name = currencyName(data[key]);
+                    $j(this).text(name ? "= " + name : "mã " + data[key] + ": server không trừ tiền này");
+                });
+                var lines = priceLines(data);
+                $j("#shopPreview").html("<b>Người chơi sẽ thấy:</b> " + (lines.length ? lines.join(" &nbsp;|&nbsp; ") : "không có gói nào có giá (miễn phí / không mua được)"));
+            }
+
+            function collectForm() {
+                var data = $j.extend({}, current);
+                $j("#shopFields [data-key]").each(function () {
+                    var input = $j(this);
+                    var key = input.attr("data-key");
+                    var type = input.attr("data-type");
+                    if (type === "checkbox") {
+                        data[key] = input.prop("checked");
+                    } else if (type === "number" || type === "decimal") {
+                        data[key] = input.val() === "" ? 0 : Number(input.val());
+                    } else {
+                        data[key] = input.val();
+                    }
+                });
+                return data;
+            }
+
+            function closeForm() { $j("#shopModal").hide(); }
 
             function dateValue(value) {
                 return value ? String(value).replace(" ", "T").substring(0, 19) : "";
@@ -166,7 +278,7 @@
                 editing = isUpdate;
                 makeForm();
                 $j.each(fieldGroups, function (_, group) {
-                    $j.each(group[1], function (_, field) {
+                    $j.each(group[2], function (_, field) {
                         var input = $j("#shop_" + field[0]);
                         var value = current[field[0]];
                         if (field[2] === "checkbox") {
@@ -179,8 +291,8 @@
                 $j("#shop_ID").prop("readonly", isUpdate);
                 $j("#shopFormTitle").text(isUpdate ? "Sửa món ID " + item.ID : "Thêm món mới");
                 $j("#shopFormMessage").text("");
-                $j("#shopForm").show();
-                window.scrollTo(0, 0);
+                $j("#shopModal").show().scrollTop(0);
+                updateHints();
             }
 
             // ShopType.as: the tabs the client shows. Other types are used by the game itself
@@ -254,6 +366,14 @@
                     row.append($j("<td></td>").text(item.ShopID));
                     row.append($j("<td></td>").text(item.TemplateID));
                     row.append($j("<td></td>").text(item.Sort));
+                    var priceCell = $j("<td class=\"shopPrice\"></td>");
+                    var lines = priceLines(item);
+                    if (lines.length) {
+                        $j.each(lines, function (i, line) { if (i) { priceCell.append("<br />"); } priceCell.append(document.createTextNode(line)); });
+                    } else {
+                        priceCell.text("—");
+                    }
+                    row.append(priceCell);
                     row.append($j("<td></td>").text(item.ShowInShop ? "Có" : "Không"));
                     var sale = saleState(item);
                     row.append($j("<td></td>").addClass(sale.key === "on" ? "saleOn" : (sale.key === "hidden" ? "saleHidden" : "saleOff")).text(sale.text));
@@ -294,13 +414,15 @@
                 openForm({
                     ID: "", ShopID: 1, GroupID: 0, TemplateID: "", BuyType: 0, IsContinue: true, IsBind: 0, IsVouch: 0,
                     Label: 0, Beat: 1, AUnit: 0, APrice1: -1, AValue1: 0, APrice2: -1, AValue2: 0, APrice3: -1, AValue3: 0,
-                    BUnit: 0, BPrice1: -1, BValue1: 0, BPrice2: -1, BValue2: 0, BPrice3: -1, BValue3: 0,
-                    CUnit: 0, CPrice1: -1, CValue1: 0, CPrice2: -1, CValue2: 0, CPrice3: -1, CValue3: 0,
+                    BUnit: -1, BPrice1: -1, BValue1: 0, BPrice2: -1, BValue2: 0, BPrice3: -1, BValue3: 0,
+                    CUnit: -1, CPrice1: -1, CValue1: 0, CPrice2: -1, CValue2: 0, CPrice3: -1, CValue3: 0,
                     IsCheap: false, LimitCount: -1, StartDate: start, EndDate: "2050-01-01T00:00:00",
-                    Sort: 0, ShowInShop: true, ShowType: 1
+                    Sort: 0, ShowInShop: true, ShowType: 25
                 }, false);
             });
-            $j("#cancelShopItem").click(function () { $j("#shopForm").hide(); });
+            $j("#cancelShopItem").click(closeForm);
+            $j("#shopModal").on("mousedown", function (e) { if (e.target === this) { closeForm(); } });
+            $j(document).on("keydown", function (e) { if (e.key === "Escape") { closeForm(); } });
             $j("#shopSearch").on("input", function () { currentPage = 1; render(); });
             $j("#shopCategoryFilter").change(function () { currentPage = 1; render(); });
             $j("#shopSaleFilter").change(function () { currentPage = 1; render(); });
@@ -312,24 +434,12 @@
             $j("#shopPreviousPage").click(function () { if (currentPage > 1) { currentPage--; render(); } });
             $j("#shopNextPage").click(function () { currentPage++; render(); });
             $j("#saveShopItem").click(function () {
-                var data = $j.extend({}, current);
-                $j("#shopFields [data-key]").each(function () {
-                    var input = $j(this);
-                    var key = input.attr("data-key");
-                    var type = input.attr("data-type");
-                    if (type === "checkbox") {
-                        data[key] = input.prop("checked");
-                    } else if (type === "number" || type === "decimal") {
-                        data[key] = input.val() === "" ? 0 : Number(input.val());
-                    } else {
-                        data[key] = input.val();
-                    }
-                });
+                var data = collectForm();
                 call("SaveShopItem", { Data: JSON.stringify(data), IsUpdate: editing }, function (result) {
                     $j("#shopFormMessage").text(result.Message);
                     if (result.Saved) {
                         setMessage(result.Message, true);
-                        $j("#shopForm").hide();
+                        closeForm();
                         load();
                     }
                 }, function () { $j("#shopFormMessage").text("Không lưu được món shop."); });

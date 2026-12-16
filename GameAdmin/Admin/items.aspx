@@ -73,11 +73,11 @@
         </label>
         <label>Loại tiền
             <select id="qs_Currency">
-                <option value="-1">Xu</option>
-                <option value="-2">Vàng</option>
-                <option value="-3">Công trạng</option>
-                <option value="-4">Xu khoá (lễ)</option>
-                <option value="-5">Huân chương</option>
+                <option value="-1">Xu (-1)</option>
+                <option value="-2">Vàng (-2)</option>
+                <option value="-3">Công trạng (-3)</option>
+                <option value="-4">Lễ kim (-4)</option>
+                <option value="11408">Huân chương (item 11408)</option>
             </select>
         </label>
         <br />
@@ -91,7 +91,14 @@
         <label><input type="checkbox" id="qs_IsBind" /> Khoá khi mua</label>
         <label><input type="checkbox" id="qs_IsContinue" checked="checked" /> Cho gia hạn</label>
         <label>Kết thúc <input type="datetime-local" id="qs_EndDate" step="1" /></label>
-        <p style="color:#777">Hạn tính bằng ngày cho trang bị (0 = vĩnh viễn); với đạo cụ là số lượng mỗi lần mua. Giá 0 = không bán gói đó.</p>
+        <label>Tính theo
+            <select id="qs_BuyType">
+                <option value="0">Ngày dùng (trang bị, thời trang)</option>
+                <option value="1">Số lượng (đạo cụ)</option>
+            </select>
+        </label>
+        <p style="color:#777">Mỗi gói A/B/C là một lựa chọn khi mua: thời hạn (số ngày, 0 = vĩnh viễn) hoặc số lượng nhận được, và giá. Giá 0 = không bán gói đó.
+            Muốn chỉnh chi tiết (nhiều loại tiền trong một gói, nhãn, giới hạn…) thì sửa dòng ở trang Shop.</p>
         <input type="button" id="qs_Save" value="Thêm vào shop" />
         <input type="button" id="qs_Cancel" value="Đóng" />
         <span id="qs_Message"></span>
@@ -255,6 +262,7 @@
                 $j("#qs_CUnit").val(0);
                 $j("#qs_CValue1").val(0);
                 $j("#qs_IsContinue").prop("checked", !consumable);
+                $j("#qs_BuyType").val(consumable ? 1 : 0);
                 if (!$j("#qs_EndDate").val()) { $j("#qs_EndDate").val("2050-01-01T00:00:00"); }
                 $j("#qs_Message").text("");
                 $j("#shopPanel").show();
@@ -268,11 +276,12 @@
                 var currency = num("#qs_Currency");
                 var now = new Date();
                 var start = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().substring(0, 19);
-                function pack(unit, value) { return value > 0 ? [unit, currency, value] : [0, -1, 0]; }
+                // Unit -1 turns a pack off (ShopItemInfo.as getItemPrice).
+                function pack(unit, value) { return value > 0 ? [unit, currency, value] : [-1, -1, 0]; }
                 var a = pack(num("#qs_AUnit"), num("#qs_AValue1")), b = pack(num("#qs_BUnit"), num("#qs_BValue1")), c = pack(num("#qs_CUnit"), num("#qs_CValue1"));
                 if (num("#qs_AValue1") <= 0) { $j("#qs_Message").text("Gói A phải có giá."); return; }
                 var data = {
-                    ID: num("#qs_ID"), ShopID: num("#qs_ShopID"), GroupID: 0, TemplateID: quickItem.TemplateID, BuyType: 0,
+                    ID: num("#qs_ID"), ShopID: num("#qs_ShopID"), GroupID: 0, TemplateID: quickItem.TemplateID, BuyType: num("#qs_BuyType"),
                     IsContinue: $j("#qs_IsContinue").prop("checked"), IsBind: $j("#qs_IsBind").prop("checked") ? 1 : 0, IsVouch: 0,
                     Label: 0, Beat: 1,
                     AUnit: a[0], APrice1: a[1], AValue1: a[2], APrice2: -1, AValue2: 0, APrice3: -1, AValue3: 0,
