@@ -10,6 +10,11 @@ static MISSION_INFOS: MgrCell<NetDict<i32, &'static MissionInfo>> = MgrCell::new
 pub struct MissionInfoMgr;
 
 impl MissionInfoMgr {
+    /// Installs `infos` as the loaded dictionary (no C# equivalent: harnesses and tests that have
+    /// no database).
+    pub fn install(infos: NetDict<i32, &'static MissionInfo>) {
+        MISSION_INFOS.set(infos);
+    }
     /// C#: MissionInfoMgr.cs:21
     pub fn get_mission_info(id: i32) -> Option<&'static MissionInfo> {
         MISSION_INFOS.try_get().and_then(|d| d.get(&id).copied())

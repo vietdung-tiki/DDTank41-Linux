@@ -10,6 +10,11 @@ static NPCS: MgrCell<NetDict<i32, &'static NpcInfo>> = MgrCell::new();
 pub struct NPCInfoMgr;
 
 impl NPCInfoMgr {
+    /// Installs `infos` as the loaded dictionary (no C# equivalent: harnesses and tests that have
+    /// no database).
+    pub fn install(infos: NetDict<i32, &'static NpcInfo>) {
+        NPCS.set(infos);
+    }
     /// C#: NPCInfoMgr.cs:21
     pub fn get_npc_info_by_id(id: i32) -> Option<&'static NpcInfo> {
         NPCS.try_get().and_then(|d| d.get(&id).copied())

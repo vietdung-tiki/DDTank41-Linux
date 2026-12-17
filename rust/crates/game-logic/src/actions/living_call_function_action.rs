@@ -15,7 +15,11 @@ pub struct LivingCallFunctionAction {
 impl LivingCallFunctionAction {
     /// C#: Actions/LivingCallFunctionAction.cs:11 (constructor)
     pub fn new(living: &Rc<dyn LivingObj>, func: LivingCallBack, delay: i32) -> Rc<Self> {
-        Rc::new(LivingCallFunctionAction { base: BaseActionData::new(delay), living_0: RefCell::new(Some(living.clone())), living_call_back_0: func })
+        Self::new_opt(Some(living), func, delay)
+    }
+    /// The same constructor with a null `living` (scripts pass `null`, e.g. FLSS102.cs:97).
+    pub fn new_opt(living: Option<&Rc<dyn LivingObj>>, func: LivingCallBack, delay: i32) -> Rc<Self> {
+        Rc::new(LivingCallFunctionAction { base: BaseActionData::new(delay), living_0: RefCell::new(living.cloned()), living_call_back_0: func })
     }
 }
 

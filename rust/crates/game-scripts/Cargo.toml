@@ -1,0 +1,10 @@
+[package]
+name = "game-scripts"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+game-logic = { path = "../game-logic" }
+
+[dev-dependencies]
+ddt-core = { path = "../ddt-core" }

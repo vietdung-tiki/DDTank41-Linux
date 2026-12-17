@@ -526,6 +526,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-scripts"
+version = "0.1.0"
+dependencies = [
+ "ddt-core",
+ "game-logic",
+]
+
+[[package]]
 name = "game-server"
 version = "0.1.0"
 dependencies = [

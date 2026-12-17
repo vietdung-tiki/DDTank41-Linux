@@ -41,6 +41,14 @@ impl Map {
             bound: Cell::new(bound),
         })
     }
+    /// Stands for the `null` map GameMgr.StartPVEGame passes to `new PVEGame(..., null, ...)`
+    /// (Game.Server/Games/GameMgr.cs:147): `BaseGame.map` is not nullable here. The mission script's
+    /// `SetMap` replaces it in PrepareNewSession, before anything reads the map; an empty info
+    /// (id 0) and a 1x1 empty layer.
+    pub fn null_map() -> Rc<Map> {
+        static INFO: std::sync::OnceLock<MapInfo> = std::sync::OnceLock::new();
+        Map::new(INFO.get_or_init(MapInfo::default), Some(Tile::new(vec![0; 1], 1, 1, true)), None)
+    }
     pub fn me(&self) -> Rc<Map> {
         self.me.upgrade().expect("map alive")
     }

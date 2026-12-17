@@ -10,6 +10,11 @@ static PVE_INFOS: MgrCell<NetDict<i32, &'static PveInfo>> = MgrCell::new();
 pub struct PveInfoMgr;
 
 impl PveInfoMgr {
+    /// Installs `infos` as the loaded dictionary (no C# equivalent: harnesses and tests that have
+    /// no database).
+    pub fn install(infos: NetDict<i32, &'static PveInfo>) {
+        PVE_INFOS.set(infos);
+    }
     fn infos() -> Option<&'static NetDict<i32, &'static PveInfo>> {
         PVE_INFOS.try_get()
     }
