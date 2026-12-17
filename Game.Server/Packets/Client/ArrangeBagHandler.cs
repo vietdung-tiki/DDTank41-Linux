@@ -21,7 +21,53 @@ namespace Game.Server.Packets.Client
 			PlayerInventory inventory = client.Player.GetInventory((eBageType)bageType);
 			int capalility = inventory.Capalility;
 			List<ItemInfo> items = inventory.GetItems(inventory.BeginSlot, capalility);
-			if (num == items.Count)
+			// the client's sorted order (BagInfo.sortBag): the place of each item, in the new order, and its new
+			// place (num + BeginSlot ... in order, not needed)
+			List<ItemInfo> order = new List<ItemInfo>();
+			for (int i = 0; i < num && order != null; i++)
+			{
+				int from = packet.ReadInt();
+				packet.ReadInt();
+				ItemInfo item = from >= inventory.BeginSlot && from < capalility ? inventory.GetItemAt(from) : null;
+				if (item == null || order.Contains(item))
+				{
+					order = null;
+				}
+				else
+				{
+					order.Add(item);
+				}
+			}
+			if (num == items.Count && order != null)
+			{
+				// stacked first, then the items put one after another in the client's order
+				inventory.BeginChanges();
+				try
+				{
+					if (flag)
+					{
+						for (int j = 0; j < items.Count; j++)
+						{
+							for (int k = items.Count - 1; k > j; k--)
+							{
+								ItemInfo a = items[j];
+								ItemInfo b = items[k];
+								if (a.Place >= 0 && b.Place >= 0 && inventory.GetItemAt(a.Place) == a && inventory.GetItemAt(b.Place) == b
+									&& a.TemplateID == b.TemplateID && a.CanStackedTo(b))
+								{
+									inventory.MoveItem(b.Place, a.Place, b.Count);
+								}
+							}
+						}
+					}
+					inventory.PlaceInOrder(order);
+				}
+				finally
+				{
+					inventory.CommitChanges();
+				}
+			}
+			else if (num == items.Count)
 			{
 				inventory.BeginChanges();
 				try

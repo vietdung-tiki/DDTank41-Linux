@@ -584,6 +584,39 @@ impl Inventory {
         false
     }
 
+    /// AbstractInventory.PlaceInOrder: the bag's items one after another from begin_slot, first those of
+    /// `order` (uids) still in the bag, in that order, then any other in slot order.
+    pub fn place_in_order(&mut self, order: &[u64]) {
+        let (begin, cap) = (self.begin_slot.max(0) as usize, self.capacity as usize);
+        let mut list: Vec<ItemInfo> = Vec::new();
+        for &uid in order {
+            if let Some(p) = (begin..cap).find(|&i| self.items[i].as_ref().map(|x| x.uid) == Some(uid)) {
+                list.push(self.items[p].take().unwrap());
+            }
+        }
+        let mut held: Vec<i32> = list.iter().map(|x| x.place).collect();
+        for i in begin..cap {
+            if let Some(x) = self.items[i].take() {
+                held.push(x.place);
+                list.push(x);
+            }
+        }
+        // C#: the places emptied (in slot order), then each new place
+        held.sort();
+        for p in held {
+            self.on_place_changed(p);
+        }
+        for (k, mut x) in list.into_iter().enumerate() {
+            let place = (begin + k) as i32;
+            if x.place != place {
+                x.place = place;
+                x.dirty = true;
+            }
+            self.items[place as usize] = Some(x);
+            self.on_place_changed(place);
+        }
+    }
+
     /// AbstractInventory.MoveItem: CombineItems (none) || StackItems || ExchangeItems, then both
     /// places changed.
     pub fn move_item(&mut self, from: i32, to: i32, count: i32) -> bool {

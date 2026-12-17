@@ -517,6 +517,60 @@ namespace Game.Server.GameUtils
 			return flag;
 		}
 
+		/// <summary>
+		/// Puts the bag's items one after another from BeginSlot: first those of <paramref name="order"/> still in
+		/// the bag, in that order, then any other item in its slot order (ArrangeBagHandler: the order the client
+		/// sorted the bag in).
+		/// </summary>
+		public void PlaceInOrder(List<ItemInfo> order)
+		{
+			BeginChanges();
+			try
+			{
+				lock (m_lock)
+				{
+					List<ItemInfo> list = new List<ItemInfo>();
+					foreach (ItemInfo item in order)
+					{
+						if (item != null && item.Place >= m_beginSlot && item.Place < m_capalility && m_items[item.Place] == item && !list.Contains(item))
+						{
+							list.Add(item);
+						}
+					}
+					for (int i = m_beginSlot; i < m_capalility; i++)
+					{
+						if (m_items[i] != null && !list.Contains(m_items[i]))
+						{
+							list.Add(m_items[i]);
+						}
+					}
+					for (int i = m_beginSlot; i < m_capalility; i++)
+					{
+						if (m_items[i] != null)
+						{
+							m_items[i] = null;
+							OnPlaceChanged(i);
+						}
+					}
+					int place = m_beginSlot;
+					foreach (ItemInfo item in list)
+					{
+						m_items[place] = item;
+						if (item.Place != place)
+						{
+							item.Place = place;
+						}
+						OnPlaceChanged(place);
+						place++;
+					}
+				}
+			}
+			finally
+			{
+				CommitChanges();
+			}
+		}
+
 		public bool IsSolt(int slot)
 		{
 			return slot >= 0 && slot < this.m_capalility;

@@ -563,8 +563,45 @@ pub async fn arrange(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerDa
     let Some(b) = d.bag(bt) else { return Ok(()) };
     let (begin, cap) = (b.begin_slot, b.capacity);
     let items = b.item_uids(begin, cap);
+    // the client's sorted order (BagInfo.sortBag): each item's place in the new order (its new place unused)
+    let mut order: Option<Vec<u64>> = Some(Vec::new());
+    for _ in 0..num.max(0) {
+        let from = pkg.read_int()?;
+        let _to = pkg.read_int()?;
+        let uid = if from >= begin && from < cap { b.get(from).map(|x| x.uid) } else { None };
+        order = match (order, uid) {
+            (Some(mut o), Some(u)) if !o.contains(&u) => {
+                o.push(u);
+                Some(o)
+            }
+            _ => None,
+        };
+        if order.is_none() {
+            break;
+        }
+    }
     if num as usize != items.len() {
         println!("is not count equal  capability: {cap}");
+        return Ok(());
+    }
+    if let Some(order) = order {
+        // stacked first, then the items one after another in the client's order
+        if stack {
+            for j in 0..items.len() {
+                for k in (j + 1..items.len()).rev() {
+                    let bag = d.bag(bt).unwrap();
+                    let (Some(a), Some(c)) = (bag.by_uid(items[j]), bag.by_uid(items[k])) else { continue };
+                    if a.template_id == c.template_id && a.can_stacked_to(c) {
+                        let (from, to, cnt) = (c.place, a.place, c.count);
+                        move_item(world, client, d, bt, from, to, cnt);
+                    }
+                }
+            }
+        }
+        if let Some(bag) = d.bag_mut(bt) {
+            bag.place_in_order(&order);
+        }
+        commit_bags(world, client, d, &[bt]).await;
         return Ok(());
     }
     // the C# loops read items[...].Place after each move (the objects move with it)
