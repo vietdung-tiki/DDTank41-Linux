@@ -175,6 +175,35 @@ pub struct PlayerData {
     pub time_check_hack: i64,
     /// GamePlayer.userLabyrinthInfo and the clean-out timer.
     pub laby: crate::labyrinth::LabyState,
+    /// PlayerInfo._antiAddiction / _antiDate, shared with GamePlayer for the ping.
+    pub anti: Arc<AntiAddiction>,
+}
+
+/// PlayerInfo.AntiAddiction: the setter stores the value and _antiDate = DateTime.Now; the getter
+/// adds the whole minutes since _antiDate.
+#[derive(Debug, Default)]
+pub struct AntiAddiction {
+    value: AtomicI32,
+    date_ms: AtomicI64,
+}
+
+impl AntiAddiction {
+    pub fn new(value: i32) -> Self {
+        let a = AntiAddiction::default();
+        a.set(value);
+        a
+    }
+
+    pub fn set(&self, value: i32) {
+        self.value.store(value, Ordering::Relaxed);
+        self.date_ms.store(ticks_ms(), Ordering::Relaxed);
+    }
+
+    pub fn get(&self) -> i32 {
+        // (int)TimeSpan.TotalMinutes truncates toward zero
+        let minutes = (ticks_ms() - self.date_ms.load(Ordering::Relaxed)) / 60_000;
+        self.value.load(Ordering::Relaxed).wrapping_add(minutes as i32)
+    }
 }
 
 impl PlayerData {
@@ -266,7 +295,7 @@ pub struct GamePlayer {
     /// Copies of PlayerCharacter members read from sync code (logs, ping, Center).
     nick: Mutex<Option<String>>,
     consortia: AtomicI32,
-    anti_addiction: AtomicI32,
+    anti_addiction: Mutex<Arc<AntiAddiction>>,
     /// typeVIP / VIPLevel copies (WorldMgr.ChangePlayerState writes the receiver's VIP fields).
     type_vip: AtomicI32,
     vip_level: AtomicI32,
@@ -297,7 +326,7 @@ impl GamePlayer {
             player_state: AtomicI32::new(1),
             nick: Mutex::new(None),
             consortia: AtomicI32::new(0),
-            anti_addiction: AtomicI32::new(0),
+            anti_addiction: Mutex::new(Arc::new(AntiAddiction::default())),
             type_vip: AtomicI32::new(0),
             vip_level: AtomicI32::new(0),
             friends: Mutex::new(Default::default()),
@@ -345,7 +374,7 @@ impl GamePlayer {
         self.consortia.store(d.row.i32("ConsortiaID"), Ordering::Relaxed);
         self.type_vip.store(d.row.i32("typeVIP"), Ordering::Relaxed);
         self.vip_level.store(d.row.i32("VIPLevel"), Ordering::Relaxed);
-        self.anti_addiction.store(d.row.i32("AntiAddiction"), Ordering::Relaxed);
+        *self.anti_addiction.lock() = d.anti.clone();
     }
 
     pub fn ping_answered(&self) {
@@ -356,7 +385,8 @@ impl GamePlayer {
     pub fn send_ping(&self) {
         if let Some(c) = self.client.upgrade() {
             self.ping_start.store(ticks_ms(), Ordering::Relaxed);
-            out::send_ping_time(&c, self.anti_addiction.load(Ordering::Relaxed));
+            let anti = self.anti_addiction.lock().get();
+            out::send_ping_time(&c, anti);
         }
     }
 
@@ -802,6 +832,8 @@ async fn load_from_database(world: &World, player: &GamePlayer, client: &Arc<Cli
         actv: crate::actives::Actives { lucky_start_turn: now(), ..Default::default() },
         time_check_hack: crate::misc::unix_now(),
         laby: crate::labyrinth::LabyState::new(world),
+        // PlayerBussiness: AntiAddiction = (int)reader["AntiAddiction"] (the setter)
+        anti: Arc::new(AntiAddiction::new(row.i32("AntiAddiction"))),
         row,
     };
     d.quests.subs = d.subs.clone();

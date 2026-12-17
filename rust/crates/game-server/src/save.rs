@@ -49,7 +49,8 @@ pub async fn update_player(world: &World, d: &mut PlayerData) {
         ("@Escape", r.p("Escape")),
         ("@Skin", s("Skin")),
         ("@Offer", r.p("Offer")),
-        ("@AntiAddiction", r.p("AntiAddiction")),
+        // PlayerInfo.AntiAddiction getter (the procedure replaces it with the stored value)
+        ("@AntiAddiction", P::Int(d.anti.get() as i64)),
         ("@RichesOffer", r.p("RichesOffer")),
         ("@RichesRob", r.p("RichesRob")),
         ("@CheckCount", r.p("CheckCount")),
@@ -121,6 +122,10 @@ pub async fn update_player(world: &World, d: &mut PlayerData) {
             for k in ["AntiAddiction", "CheckCount"] {
                 if let Some(v) = res.outs.get(&k.to_ascii_lowercase()).and_then(ddt_core::db::value_i64) {
                     d.row.set(k, v);
+                    if k == "AntiAddiction" {
+                        // the setter: _antiDate = DateTime.Now
+                        d.anti.set(v as i32);
+                    }
                 }
             }
         }
