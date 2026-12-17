@@ -83,8 +83,12 @@ impl BaseGame {
         }
     }
 
-    /// Virtual `RemovePlayer(IGamePlayer, bool)`: BattleGame.cs:52, else PVPGame.cs:673.
+    /// Virtual `RemovePlayer(IGamePlayer, bool)`: BattleGame.cs:52, else PVPGame.cs:673; PVEGame.cs:1697 for a
+    /// PVEGame.
     pub fn remove_player(&self, gp: &Rc<dyn GamePlayer>, is_kick: bool) -> Option<Rc<Player>> {
+        if self.is_pve {
+            return self.pve_remove_player(gp, is_kick);
+        }
         let rooms = self.battle.borrow().as_ref().map(|b| (b.room_red.clone(), b.room_blue.clone(), b.room_red_allies.clone()));
         let player = self.pvp_remove_player(gp, is_kick);
         if let (Some((red, blue, allies)), Some(p)) = (rooms, player.as_ref()) {

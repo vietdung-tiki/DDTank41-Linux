@@ -42,24 +42,37 @@ impl BaseGame {
     pub fn abstract_stop(&self) {
         self.on_game_stopped();
     }
-    /// C#: AbstractGame.cs:86 (virtual)
+    /// C#: AbstractGame.cs:86 (virtual). A PVEGame runs its override (PVEGame.cs:2184).
     pub fn stop_time_out(&self) {
+        if self.is_pve {
+            return self.pve_stop_time_out();
+        }
         self.on_game_stopped();
     }
-    /// C#: AbstractGame.cs:91 (virtual)
+    /// C#: AbstractGame.cs:91 (virtual). A PVEGame runs its override (PVEGame.cs:426).
     pub fn can_add_player(&self) -> bool {
+        if self.is_pve {
+            return self.pve_can_add_player();
+        }
         false
     }
     /// C#: AbstractGame.cs:96 (virtual)
     pub fn abstract_pause(&self, _time: i32) {}
     /// C#: AbstractGame.cs:100 (virtual)
     pub fn abstract_resume(&self) {}
-    /// C#: AbstractGame.cs:104 (virtual)
-    pub fn mission_start(&self, _host: &Rc<dyn GamePlayer>) {}
+    /// C#: AbstractGame.cs:104 (virtual). A PVEGame runs its override (PVEGame.cs:1320).
+    pub fn mission_start(&self, host: &Rc<dyn GamePlayer>) {
+        if self.is_pve {
+            self.pve_mission_start(host);
+        }
+    }
     /// C#: AbstractGame.cs:108 (virtual)
     pub fn abstract_process_data(&self, _pkg: &mut Packet) {}
-    /// C#: AbstractGame.cs:112 (virtual)
-    pub fn add_player(&self, _player: &Rc<dyn GamePlayer>) -> Option<Rc<Player>> {
+    /// C#: AbstractGame.cs:112 (virtual). A PVEGame runs its override (PVEGame.cs:290).
+    pub fn add_player(&self, player: &Rc<dyn GamePlayer>) -> Option<Rc<Player>> {
+        if self.is_pve {
+            return self.pve_add_player(player);
+        }
         None
     }
     /// C#: AbstractGame.cs:117 (virtual)
@@ -73,8 +86,13 @@ impl BaseGame {
             self.dispose_disposing(true);
         }
     }
-    /// C#: AbstractGame.cs:130 (protected virtual; not overridden by BaseGame/PVPGame/BattleGame)
-    pub fn dispose_disposing(&self, _disposing: bool) {}
+    /// C#: AbstractGame.cs:130 (protected virtual; not overridden by BaseGame/PVPGame/BattleGame). A PVEGame
+    /// runs its override (PVEGame.cs:740).
+    pub fn dispose_disposing(&self, disposing: bool) {
+        if self.is_pve {
+            self.pve_dispose_disposing(disposing);
+        }
+    }
     /// C#: AbstractGame.cs:134 (protected)
     pub fn on_game_started(&self) {
         if self.game_started.is_set() {

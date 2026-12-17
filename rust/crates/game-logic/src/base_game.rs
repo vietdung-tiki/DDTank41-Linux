@@ -1325,8 +1325,15 @@ impl BaseGame {
         pkg.write_int(living.y());
         self.send_to_all(&mut pkg);
     }
-    /// C#: BaseGame.cs:1773 (virtual)
+    /// C#: BaseGame.cs:1773 (virtual). A PVEGame runs its override (PVEGame.cs:1310).
     pub fn minus_delays(&self, lowest_delay: i32) {
+        if self.is_pve {
+            return self.pve_minus_delays(lowest_delay);
+        }
+        self.base_minus_delays(lowest_delay);
+    }
+    /// C#: BaseGame.cs:1773 (virtual) -- BaseGame body
+    pub fn base_minus_delays(&self, lowest_delay: i32) {
         for item in self.turn_queue() {
             let tl = item.tl();
             tl.set_delay(tl.delay() - lowest_delay);

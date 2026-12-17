@@ -16,6 +16,8 @@ pub struct ItemInfo {
     pub is_logs: Cell<bool>,
     /// C#: 466 IsTips
     pub is_tips: Cell<bool>,
+    /// C#: ItemID (0 for an item not saved yet, e.g. every drop item)
+    pub item_id: Cell<i32>,
     /// C#: 545 Place
     pub place: Cell<i32>,
     /// C#: 597 Skin

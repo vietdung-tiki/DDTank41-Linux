@@ -1,14 +1,19 @@
-//! C#: Game.Logic/Actions (PVP actions; PVE-only actions are not ported)
+//! C#: Game.Logic/Actions (the PVP actions and the PVE actions the engine creates; actions no C# code creates are not ported)
 pub mod base_action;
 pub mod i_action;
 pub mod call_function_action;
+pub mod check_pve_game_state_action;
 pub mod check_pvp_game_state_action;
+pub mod focus_action;
+pub mod focus_free_action;
 pub mod fight_achievement_action;
 pub mod ghost_move_action;
 pub mod living_add_blood_action;
 pub mod living_after_heal_action;
 pub mod living_after_shooted_action;
 pub mod living_after_shooted_frozen;
+pub mod living_beat_action;
+pub mod living_beat_direct_action;
 pub mod living_before_shooted_action;
 pub mod living_bolt_move_action;
 pub mod living_call_function_action;
@@ -18,8 +23,12 @@ pub mod living_delay_pet_effect_action;
 pub mod living_die_action;
 pub mod living_die_by_bomb_action;
 pub mod living_falling_action;
+pub mod living_fly_to_action;
+pub mod living_jump_action;
+pub mod living_move_to_action;
 pub mod living_off_seal_action;
 pub mod living_playe_movie_action;
+pub mod living_range_attacking_action;
 pub mod living_say_action;
 pub mod living_seal_action;
 pub mod living_shoot_action;

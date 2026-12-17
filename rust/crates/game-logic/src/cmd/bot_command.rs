@@ -9,7 +9,10 @@ impl ICommandHandler for BotCommand {
     /// C#: Cmd/BotCommand.cs:16
     #[allow(unused_assignments)] // the C# dead stores are kept literally
     fn handle_command(&self, game: &Rc<BaseGame>, player: &Rc<Player>, _packet: &mut Packet) {
-        // `game is PVPGame`: always true in Fighting (the game is a BattleGame)
+        // `if (game is PVPGame)`
+        if !game.is_pvp_game() {
+            return;
+        }
         let pvp = game;
         let players = pvp.get_all_living_players();
         let mut enemies: Vec<Rc<Player>> = Vec::new();
@@ -64,6 +67,20 @@ impl ICommandHandler for BotCommand {
             }
         }
 
+        let t: Rc<dyn LivingObj> = target.clone();
+        BotCommand::shoot(game, player, &t);
+
+        let mut pkg = Packet::with_client(EPackageTypeLogic::GAME_CMD.0 as u8 as i16, player.id());
+        pkg.write_byte(ETankCmdType::BOT_COMMAND.0 as u8);
+        game.send_to_all(&mut pkg);
+    }
+}
+
+impl BotCommand {
+    /// C#: Cmd/BotCommand.cs:86 (static) `Shoot`: the bot's shot at the target, items by distance, then
+    /// ShootPoint at it (PvP and PvE bots).
+    #[allow(unused_assignments)] // the C# dead stores are kept literally
+    pub fn shoot(game: &Rc<BaseGame>, player: &Rc<Player>, target: &Rc<dyn LivingObj>) {
         if target.x() > player.x() {
             player.change_direction_to(1, 500);
         } else {
@@ -263,9 +280,35 @@ impl ICommandHandler for BotCommand {
             }),
             delayy + 2000,
         );
+    }
 
-        let mut pkg = Packet::with_client(EPackageTypeLogic::GAME_CMD.0 as u8 as i16, player.id());
-        pkg.write_byte(ETankCmdType::BOT_COMMAND.0 as u8);
-        game.send_to_all(&mut pkg);
+    /// C#: Cmd/BotCommand.cs:288 (static) `PlayPveTurn`: a dungeon ally bot's turn (PVEGame.NextTurn): shoot at a
+    /// living NPC of another camp, a hittable one if there is one; never at a player. With nothing to shoot at,
+    /// the turn is skipped.
+    pub fn play_pve_turn(game: &Rc<BaseGame>, bot: &Rc<Player>) {
+        let mut enemies: Vec<Rc<dyn LivingObj>> = game
+            .get_lived_livings()
+            .into_iter()
+            .filter(|l| l.as_player().is_none() && l.living().team() != bot.team() && !l.living().config().is_helper.get())
+            .collect();
+        let hittable: Vec<Rc<dyn LivingObj>> = enemies.iter().filter(|l| l.living().config().can_take_damage.get()).cloned().collect();
+        if !hittable.is_empty() {
+            enemies = hittable;
+        }
+        if enemies.is_empty() {
+            let b = bot.clone();
+            bot.call_fuction(
+                Rc::new(move || {
+                    if b.is_attacking() {
+                        b.stop_attacking();
+                    }
+                }),
+                1500,
+            );
+            return;
+        }
+        // C#: s_random (a static `new Random()`, not the seeded stream): crate::rnd here
+        let target = enemies[rnd::next_max(enemies.len() as i32) as usize].clone();
+        BotCommand::shoot(game, bot, &target);
     }
 }

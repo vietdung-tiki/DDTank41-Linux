@@ -71,7 +71,14 @@ impl BaseAction for LivingShootAction {
     /// C#: Actions/LivingShootAction.cs:62 (protected override)
     fn execute_imp(&self, _game: &Rc<BaseGame>, tick: i64) {
         let living = self.living.borrow().clone().expect("null: m_living");
-        // `m_living is SimpleBoss || m_living is SimpleNpc`: false (PVE only)
+        if living.as_simple_boss().is_some() || living.as_simple_npc().is_some() {
+            let (mut tx, mut ty, mut force, mut angle) = (self.tx.get(), self.ty.get(), self.force.get(), self.angle.get());
+            living.get_shoot_force_and_angle(&mut tx, &mut ty, self.bomb_id.get(), self.min_time.get(), self.max_time.get(), self.bomb_count.get(), self.time.get(), &mut force, &mut angle);
+            self.tx.set(tx);
+            self.ty.set(ty);
+            self.force.set(force);
+            self.angle.set(angle);
+        }
         if living.as_player().is_some() && self.min_time.get() == 1001 && self.max_time.get() == 10001 {
             let (mut tx, mut ty, mut force, mut angle) = (self.tx.get(), self.ty.get(), self.force.get(), self.angle.get());
             living.get_shoot_force_and_angle(&mut tx, &mut ty, self.bomb_id.get(), self.min_time.get(), self.max_time.get(), self.bomb_count.get(), self.time.get(), &mut force, &mut angle);

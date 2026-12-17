@@ -443,6 +443,9 @@ impl Player {
     pub fn fly_count(&self) -> i32 { self.fly_cool_down.get() }
     /// C#: Phy/Object/Player.cs:277 property `IsActive`
     pub fn is_active(&self) -> bool { self.is_active.get() }
+    /// C#: Player.cs:339 property `IsAutoBot`: a bot, not a person (a matchmaking AutoBot or a dungeon ally bot).
+    /// (`m_player?.PlayerCharacter != null` always holds in the port.)
+    pub fn is_auto_bot(&self) -> bool { self.player_detail().player_character().is_auto_bot.get() }
     /// C#: Phy/Object/Player.cs:300 property `KilledPunishmentOffer`
     pub fn killed_punishment_offer(&self) -> i32 { self.killed_punishment_offer.get() }
     pub fn set_killed_punishment_offer(&self, value: i32) { self.killed_punishment_offer.set(value) }

@@ -230,12 +230,15 @@ impl Map {
     }
     /// C#: Phy/Maps/Map.cs:250
     pub fn find_random_living(&self, fx: i32, tx: i32) -> Vec<Rc<dyn LivingObj>> {
-        let _ = (fx, tx);
-        // C#: collects living SimpleNpc / SimpleBoss in (fx, tx): PVE only, never matches in PVP,
-        // so the list is empty and no random number is drawn.
-        let living_list1: Vec<Rc<dyn LivingObj>> = Vec::new();
+        let mut living_list1: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for physics in self.snapshot() {
+            if (physics.as_simple_npc().is_some() || physics.as_simple_boss().is_some()) && physics.phys().is_living() && physics.x() > fx && physics.x() < tx {
+                living_list1.push(physics.as_living().unwrap());
+            }
+        }
         let mut living_list2: Vec<Rc<dyn LivingObj>> = Vec::new();
         if !living_list1.is_empty() {
+            // C#: random_0.Next(Count) (the map's own Random; one shared stream here)
             living_list2.push(living_list1[rnd::next_max(living_list1.len() as i32) as usize].clone());
         }
         living_list2
@@ -339,7 +342,7 @@ impl Map {
         list
     }
     /// C#: Phy/Maps/Map.cs:411 `FindPlayers(int fx, int tx, List<Player> exceptPlayers)`
-    pub fn find_players_range(&self, fx: i32, tx: i32, except_players: &[Rc<Player>]) -> Vec<Rc<dyn LivingObj>> {
+    pub fn find_players_range(&self, fx: i32, tx: i32, except_players: Option<&[Rc<Player>]>) -> Vec<Rc<dyn LivingObj>> {
         let mut list: Vec<Rc<dyn LivingObj>> = Vec::new();
         for physics in self.snapshot() {
             let player = physics.as_player();
@@ -352,19 +355,22 @@ impl Map {
             {
                 continue;
             }
-            // C#: `if (exceptPlayers != null)`: the slice stands for a non-null list (no caller
-            // passes null). C# quirk: a Player is added once per except player whose DefaultDelay
-            // differs; a helper NPC is never added on this branch.
-            for except_player in except_players {
-                if player.is_some() && physics.as_turned_living().unwrap().tl().default_delay.get() != except_player.tl.default_delay.get() {
-                    list.push(living.clone().unwrap());
+            if let Some(except_players) = except_players {
+                // C# quirk: a Player is added once per except player whose DefaultDelay differs;
+                // a helper NPC is never added on this branch.
+                for except_player in except_players {
+                    if player.is_some() && physics.as_turned_living().unwrap().tl().default_delay.get() != except_player.tl.default_delay.get() {
+                        list.push(living.clone().unwrap());
+                    }
                 }
+            } else {
+                list.push(living.clone().unwrap());
             }
         }
         list
     }
     /// C#: Phy/Maps/Map.cs:440 `FindPlayers(int fx, int tx, List<Player> exceptPlayers, int fy, int ty)`
-    pub fn find_players_rect(&self, fx: i32, tx: i32, except_players: &[Rc<Player>], fy: i32, ty: i32) -> Vec<Rc<dyn LivingObj>> {
+    pub fn find_players_rect(&self, fx: i32, tx: i32, except_players: Option<&[Rc<Player>]>, fy: i32, ty: i32) -> Vec<Rc<dyn LivingObj>> {
         let mut livings: Vec<Rc<dyn LivingObj>> = Vec::new();
         for hash_set0 in self.snapshot() {
             let player = hash_set0.as_player();
@@ -376,13 +382,17 @@ impl Map {
                 continue;
             }
             let player = player.unwrap();
-            // C#: `if (exceptPlayers == null)` add once: the slice stands for a non-null list.
-            // C# quirk: added once per except player that is NOT this player.
-            for except_player in except_players {
-                if same_game_player(&player.player_detail(), &except_player.player_detail()) {
-                    continue;
+            match except_players {
+                None => livings.push(hash_set0.as_living().unwrap()),
+                Some(except_players) => {
+                    // C# quirk: added once per except player that is NOT this player.
+                    for except_player in except_players {
+                        if same_game_player(&player.player_detail(), &except_player.player_detail()) {
+                            continue;
+                        }
+                        livings.push(hash_set0.as_living().unwrap());
+                    }
                 }
-                livings.push(hash_set0.as_living().unwrap());
             }
         }
         livings
@@ -452,8 +462,13 @@ impl Map {
     }
     /// C#: Phy/Maps/Map.cs:559
     pub fn get_all_livings(&self) -> Vec<Rc<dyn LivingObj>> {
-        // C#: keeps living SimpleNpc / SimpleBoss only: PVE only, always empty in PVP.
-        Vec::new()
+        let mut livings: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for obj in self.snapshot() {
+            if (obj.as_simple_npc().is_some() || obj.as_simple_boss().is_some()) && obj.phys().is_living() {
+                livings.push(obj.as_living().unwrap());
+            }
+        }
+        livings
     }
     /// C#: Phy/Maps/Map.cs:575
     pub fn get_all_players(&self) -> Vec<Rc<dyn LivingObj>> {

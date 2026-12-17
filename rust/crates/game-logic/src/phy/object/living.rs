@@ -6,6 +6,8 @@ use crate::actions::fight_achievement_action::FightAchievementAction;
 use crate::actions::living_add_blood_action::LivingAddBloodAction;
 use crate::actions::living_after_shooted_action::LivingAfterShootedAction;
 use crate::actions::living_after_shooted_frozen::LivingAfterShootedFrozen;
+use crate::actions::living_beat_action::LivingBeatAction;
+use crate::actions::living_beat_direct_action::LivingBeatDirectAction;
 use crate::actions::living_bolt_move_action::LivingBoltMoveAction;
 use crate::actions::living_call_function_action::LivingCallFunctionAction;
 use crate::actions::living_change_direction_action::LivingChangeDirectionAction;
@@ -14,8 +16,12 @@ use crate::actions::living_delay_pet_effect_action::LivingDelayPetEffectAction;
 use crate::actions::living_die_action::LivingDieAction;
 use crate::actions::living_die_by_bomb_action::LivingDieByBombAction;
 use crate::actions::living_falling_action::LivingFallingAction;
+use crate::actions::living_fly_to_action::LivingFlyToAction;
+use crate::actions::living_jump_action::LivingJumpAction;
+use crate::actions::living_move_to_action::LivingMoveToAction;
 use crate::actions::living_off_seal_action::LivingOffSealAction;
 use crate::actions::living_playe_movie_action::LivingPlayeMovieAction;
+use crate::actions::living_range_attacking_action::LivingRangeAttackingAction;
 use crate::actions::living_say_action::LivingSayAction;
 use crate::actions::living_seal_action::LivingSealAction;
 use crate::actions::living_shoot_action::LivingShootAction;
@@ -850,8 +856,15 @@ pub trait LivingObj: PhysObj {
     }
     /// C#: Living.cs:1062
     fn get_shoot_point(&self) -> Point {
-        // C#: `this is SimpleBoss || this is SimpleNpc` -> false (PVE only)
         let rect = self.phys().rect.get();
+        if self.as_simple_boss().is_some() || self.as_simple_npc().is_some() {
+            let l = self.living();
+            return if l.direction.get() <= 0 {
+                Point::new(self.x() + l.fire_x.get(), self.y() + l.fire_y.get())
+            } else {
+                Point::new(self.x() - l.fire_x.get(), self.y() + l.fire_y.get())
+            };
+        }
         if self.living().direction.get() <= 0 {
             Point::new(self.x() + rect.x - 30, self.y() + rect.y - 20)
         } else {
@@ -905,8 +918,14 @@ pub trait LivingObj: PhysObj {
     /// C#: Living.cs:1354 (protected)
     fn on_died(&self) {
         self.living().died.raise(&self.me_living());
-        // C#: `this is Player && Game is PVEGame && IsActive` -> DoOther(): PVE only
-        // C#: `(this is SimpleBoss || this is SimpleNpc) && Game is PVEGame` -> method_67(): PVE only
+        if let Some(p) = self.as_player() {
+            if self.living().game().is_pve_game() && p.is_active() {
+                self.living().game().do_other();
+            }
+        }
+        if (self.as_simple_boss().is_some() || self.as_simple_npc().is_some()) && self.living().game().is_pve_game() {
+            self.living().game().method_67();
+        }
     }
     /// C#: Living.cs:1370
     fn on_small_map(&self, state: bool) {
@@ -1291,6 +1310,178 @@ pub trait LivingObj: PhysObj {
     fn make_damage1(&self, living0: &Rc<dyn LivingObj>) -> i32 {
         self.make_damage(living0)
     }
+
+    // ---- PVE (NPC / boss movement and melee, phase 6b-3)
+
+    /// C#: Living.cs:739 `Beat(target, action, demageAmount, criticalAmount, delay)`
+    fn beat(&self, target: Option<&Rc<dyn LivingObj>>, action: &str, demage_amount: i32, critical_amount: i32, delay: i32) -> bool {
+        self.beat_full(target, action, demage_amount, critical_amount, delay, 1, 1)
+    }
+    /// C#: Living.cs:744 `Beat(target, action, demageAmount, criticalAmount, delay, livingCount, attackEffect)`
+    /// (`target` None = C# null)
+    #[allow(unused_assignments)] // C# overwrites the `demageAmount` parameter
+    fn beat_full(&self, target: Option<&Rc<dyn LivingObj>>, action: &str, mut demage_amount: i32, mut critical_amount: i32, delay: i32, living_count: i32, attack_effect: i32) -> bool {
+        if let Some(target) = target.filter(|t| t.phys().is_living()) {
+            demage_amount = self.make_damage(target);
+            self.on_before_taked_damage(target, &mut demage_amount, &mut critical_amount);
+            self.start_attacked();
+            if cast::to_i32(target.phys().distance(self.x(), self.y())) <= self.living().max_beat_dis.get() {
+                if self.x() - target.x() > 0 {
+                    self.set_direction(-1);
+                } else {
+                    self.set_direction(1);
+                }
+                self.living().game().add_action(&act(LivingBeatAction::new(&self.me_living(), target, demage_amount, critical_amount, action, delay, living_count, attack_effect)));
+                return true;
+            }
+        }
+        false
+    }
+    /// C#: Living.cs:768
+    fn beat_direct(&self, target: &Rc<dyn LivingObj>, action: &str, delay: i32, living_count: i32, attack_effect: i32) {
+        self.living().game().add_action(&act(LivingBeatDirectAction::new(&self.me_living(), target, action, delay, living_count, attack_effect)));
+    }
+    /// C#: Living.cs:973 `FlyTo(X, Y, x, y, action, delay, speed)`
+    fn fly_to(&self, from_x: i32, from_y: i32, x: i32, y: i32, action: &str, delay: i32, speed: i32) -> bool {
+        self.fly_to_cb(from_x, from_y, x, y, action, delay, speed, None)
+    }
+    /// C#: Living.cs:978 `FlyTo(X, Y, x, y, action, delay, speed, callback)` (`callback` None = null)
+    fn fly_to_cb(&self, from_x: i32, from_y: i32, x: i32, y: i32, action: &str, delay: i32, speed: i32, callback: Option<LivingCallBack>) -> bool {
+        let game = self.living().game();
+        game.add_action(&act(LivingFlyToAction::new(&self.me_living(), from_x, from_y, x, y, action, delay, speed, callback.clone())));
+        game.add_action(&act(LivingFallingAction::new(&self.me_living(), x, y, 0, action, delay, 0, callback)));
+        true
+    }
+    /// C#: Living.cs:1082 `JumpTo(x, y, action, delay, type)`
+    fn jump_to(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32) -> bool {
+        self.jump_to_full(x, y, action, delay, type_, 20, None, 0)
+    }
+    /// C#: Living.cs:1087 `JumpTo(x, y, action, delay, type, speed, callback)`
+    fn jump_to_cb(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32, callback: Option<LivingCallBack>) -> bool {
+        self.jump_to_full(x, y, action, delay, type_, speed, callback, 0)
+    }
+    /// C#: Living.cs:1092 `JumpTo(x, y, action, delay, type, speed, callback, value)`
+    fn jump_to_full(&self, x: i32, y: i32, action: &str, delay: i32, type_: i32, speed: i32, callback: Option<LivingCallBack>, value: i32) -> bool {
+        let point = self.living().map().expect("null: m_map").find_y_line_not_empty_point_down(x, y);
+        if point.y >= self.y() && value != 1 {
+            return false;
+        }
+        self.living().game().add_action(&act(LivingJumpAction::new(&self.me_living(), point.x, point.y, speed, action, delay, type_, callback)));
+        true
+    }
+    /// C#: Living.cs:1173 `MoveTo(x, y, action, sAction, speed, delay, callback)`
+    fn move_to_s_cb(&self, x: i32, y: i32, action: &str, s_action: &str, speed: i32, delay: i32, callback: Option<LivingCallBack>) -> bool {
+        self.move_to_full(x, y, action, s_action, speed, delay, callback, 0)
+    }
+    /// C#: Living.cs:1178 `MoveTo(x, y, action, delay, sAction, speed)`
+    fn move_to_delay_s(&self, x: i32, y: i32, action: &str, delay: i32, s_action: &str, speed: i32) -> bool {
+        self.move_to_full(x, y, action, s_action, speed, delay, None, 0)
+    }
+    /// C#: Living.cs:1183 `MoveTo(x, y, action, delay, callback)`
+    fn move_to_cb(&self, x: i32, y: i32, action: &str, delay: i32, callback: Option<LivingCallBack>) -> bool {
+        self.move_to_full(x, y, action, "", 3, delay, callback, 0)
+    }
+    /// C#: Living.cs:1188 `MoveTo(x, y, action, delay, callback, speed)`
+    fn move_to_cb_speed(&self, x: i32, y: i32, action: &str, delay: i32, callback: Option<LivingCallBack>, speed: i32) -> bool {
+        self.move_to_full(x, y, action, "", speed, delay, callback, 0)
+    }
+    /// C#: Living.cs:1193 `MoveTo(x, y, action, delay, speed)`
+    fn move_to_speed(&self, x: i32, y: i32, action: &str, delay: i32, speed: i32) -> bool {
+        self.move_to_full(x, y, action, "", speed, delay, None, 0)
+    }
+    /// C#: Living.cs:1198 `MoveTo(x, y, action, delay)`
+    fn move_to(&self, x: i32, y: i32, action: &str, delay: i32) -> bool {
+        self.move_to_full(x, y, action, "", 3, delay, None, 0)
+    }
+    /// C#: Living.cs:1203 `MoveTo(x, y, action, delay, sAction, speed, callback)`
+    fn move_to_delay_s_cb(&self, x: i32, y: i32, action: &str, delay: i32, s_action: &str, speed: i32, callback: Option<LivingCallBack>) -> bool {
+        self.move_to_full(x, y, action, s_action, speed, delay, callback, 0)
+    }
+    /// C#: Living.cs:1208 `MoveTo(x, y, action, speed, sAction, delay, callback, delayCallback)`
+    fn move_to_speed_s_delay_cb(&self, x: i32, y: i32, action: &str, speed: i32, s_action: &str, delay: i32, callback: Option<LivingCallBack>, delay_callback: i32) -> bool {
+        self.move_to_full(x, y, action, s_action, speed, delay, callback, delay_callback)
+    }
+    /// C#: Living.cs:1213 `MoveTo(x, y, action, sAction, speed, delay, callback, delayCallback)`
+    fn move_to_full(&self, x: i32, y: i32, action: &str, s_action: &str, speed: i32, delay: i32, callback: Option<LivingCallBack>, delay_callback: i32) -> bool {
+        let p = self.phys();
+        if p.x.get() == x && p.y.get() == y {
+            return false;
+        }
+        let map = self.living().map();
+        if x < 0 || map.is_none() || x > map.as_ref().unwrap().bound().width {
+            return false;
+        }
+        let map = map.unwrap();
+        let mut path: Vec<Point> = Vec::new();
+        let mut tx = p.x.get();
+        let mut ty = p.y.get();
+        let direction = if x > tx { 1 } else { -1 };
+        let mut current_point = Point::new(tx, ty);
+        if self.living().config().is_fly.get() {
+            let mut offset = Point::new(x - current_point.x, y - current_point.y);
+            while offset.length() > speed as f64 {
+                offset = offset.normalize(speed);
+                current_point = Point::new(current_point.x + offset.x, current_point.y + offset.y);
+                offset = Point::new(x - current_point.x, y - current_point.y);
+                if !current_point.is_empty() {
+                    path.push(current_point);
+                    continue;
+                }
+                path.push(Point::new(x, y));
+                break;
+            }
+        } else {
+            while (x - tx) * direction > 0 {
+                current_point = map.find_next_walk_point_down(tx, ty, direction, speed * self.step_x(), speed * self.step_y());
+                if !current_point.is_empty() {
+                    path.push(current_point);
+                    tx = current_point.x;
+                    ty = current_point.y;
+                    continue;
+                }
+                break;
+            }
+        }
+        if !path.is_empty() {
+            self.living().game().add_action(&act(LivingMoveToAction::new(&self.me_living(), path, action, delay, speed, s_action, callback, delay_callback)));
+            true
+        } else {
+            false
+        }
+    }
+    /// C#: Living.cs:1547
+    #[allow(unused_assignments)] // C# overwrites the `demageAmount` parameter
+    fn player_beat(&self, target: Option<&Rc<dyn LivingObj>>, action: &str, mut demage_amount: i32, mut critical_amount: i32, delay: i32) -> bool {
+        let target = match target {
+            Some(t) if t.phys().is_living() => t,
+            _ => return false,
+        };
+        demage_amount = self.make_damage(target);
+        self.on_before_taked_damage(target, &mut demage_amount, &mut critical_amount);
+        self.start_attacked();
+        self.living().game().add_action(&act(LivingBeatAction::new(&self.me_living(), target, demage_amount, critical_amount, action, delay, 1, 0)));
+        true
+    }
+    /// C#: Living.cs:2235 `RangeAttacking(fx, tx, action, delay, players)` (`players` None = null)
+    fn range_attacking_players(&self, fx: i32, tx: i32, action: &str, delay: i32, players: Option<&[Rc<Player>]>) -> bool {
+        self.range_attacking_full(fx, tx, action, delay, true, false, players)
+    }
+    /// C#: Living.cs:2240 `RangeAttacking(fx, tx, action, delay, directDamage)`
+    fn range_attacking_direct(&self, fx: i32, tx: i32, action: &str, delay: i32, direct_damage: bool) -> bool {
+        self.range_attacking_full(fx, tx, action, delay, true, direct_damage, None)
+    }
+    /// C#: Living.cs:2245 `RangeAttacking(fx, tx, action, delay, removeFrost, players)`
+    fn range_attacking_frost(&self, fx: i32, tx: i32, action: &str, delay: i32, remove_frost: bool, players: Option<&[Rc<Player>]>) -> bool {
+        self.range_attacking_full(fx, tx, action, delay, remove_frost, false, players)
+    }
+    /// C#: Living.cs:2250 `RangeAttacking(fx, tx, action, delay, removeFrost, directDamage, players)`
+    fn range_attacking_full(&self, fx: i32, tx: i32, action: &str, delay: i32, remove_frost: bool, direct_damage: bool, players: Option<&[Rc<Player>]>) -> bool {
+        if self.phys().is_living() {
+            self.living().game().add_action(&act(LivingRangeAttackingAction::new(&self.me_living(), fx, tx, action, delay, remove_frost, direct_damage, players, 0, 0, 0.0)));
+            return true;
+        }
+        false
+    }
 }
 
 /// `Rc<X>` -> `Rc<dyn IAction>` for `m_game.AddAction(new X(..))`.
@@ -1522,24 +1713,78 @@ pub fn base_pick_phy<T: LivingObj + ?Sized>(this: &T, phy: &Rc<dyn PhysicalObjec
     if this.living().sync_at_time.get() {
         phy.die();
         let name = phy.pobj().name();
-        match name.as_str() {
-            "shield-4" | "shield-5" | "shield-6" | "shield-1" | "shield-2" | "shield-3" | "shield3" | "shield2" | "shield1" | "shield6" | "shield5" | "shield4" | "double" => {
-                // C#: (Game as PVEGame).TotalKillCount ... : null in PVP
+        // C#: `(Game as PVEGame).TotalKillCount`: null (NullReferenceException) when the game is not a PVEGame
+        let game = this.living().game();
+        let kills = || {
+            if !game.is_pve_game() {
                 panic!("NullReferenceException: Game as PVEGame");
             }
+            &game.pve.total_kill_count
+        };
+        match name.as_str() {
+            "shield-4" => kills().set(kills().get() - 4),
+            "shield-5" => kills().set(kills().get() - 5),
+            "shield-6" => kills().set(kills().get() - 5),
+            "shield-1" => kills().set(kills().get() - 1),
+            "shield-2" => kills().set(kills().get() - 2),
+            "shield-3" => kills().set(kills().get() - 3),
+            "shield3" => kills().set(kills().get() + 3),
+            "shield2" => kills().set(kills().get() + 2),
+            "shield1" => kills().set(kills().get() + 1),
+            "shield6" => kills().set(kills().get() + 6),
+            "shield5" => kills().set(kills().get() + 5),
+            "shield4" => kills().set(kills().get() + 4),
+            "double" => kills().set(kills().get().wrapping_mul(2)),
             _ => {}
         }
-        // C#: `if ((Game as PVEGame).TotalKillCount <= 0)`: Game is never a PVEGame in PVP, so this
-        // dereferences null whatever the name.
-        panic!("NullReferenceException: Game as PVEGame");
+        if kills().get() <= 0 {
+            kills().set(0);
+        }
+    }
+}
+/// C#: Living.cs:1410 (private) `GetPointOfBall`
+fn get_point_of_ball(act: &str) -> i32 {
+    match act {
+        "s1" => 1,
+        "s2" => 2,
+        "s3" => 3,
+        "s4" => 4,
+        "s5" => 5,
+        "s6" => 6,
+        "s-1" => -1,
+        "s-2" => -2,
+        "s-3" => -3,
+        "s-4" => -4,
+        "s-5" => -5,
+        "s-6" => -6,
+        _ => 0,
+    }
+}
+/// C#: Living.cs:1454 (virtual) -- base body. `(PVEGame)m_game` throws InvalidCastException for a
+/// non-PVE game.
+pub fn base_pick_ball<T: LivingObj + ?Sized>(this: &T, ball: &Rc<Ball>) {
+    ball.die();
+    let act = ball.current_action();
+    let game = this.living().game();
+    let pve = || {
+        if !game.is_pve_game() {
+            panic!("InvalidCastException: (PVEGame)m_game");
+        }
+        &game
+    };
+    let mapped = || ball.action_mapping.borrow().get(&act).cloned().unwrap_or_else(|| panic!("KeyNotFoundException: ActionMapping[{}]", act));
+    if this.living().sync_at_time.get() {
+        let b: Rc<dyn PhysicalObject> = ball.clone();
+        pve().send_living_action_mapping_obj(Some(&b), "pick", &mapped());
+        pve().send_living_action_mapping_obj(Some(&b), "nothing", &mapped());
+    }
+    if act != "double" {
+        pve().on_calculate_point(get_point_of_ball(&act), false);
+    } else {
+        pve().on_calculate_point(0, true);
     }
 }
 /// C#: Living.cs:1524 (virtual) -- base body
-/// C#: Living.cs:1454 (virtual) -- base body. Needs PVEGame.SendLivingActionMapping /
-/// OnCalculatePoint and GetPointOfBall (6b-3).
-pub fn base_pick_ball<T: LivingObj + ?Sized>(_this: &T, _ball: &Rc<Ball>) {
-    todo!("6b-3: Living.cs:1454 PickBall")
-}
 pub fn base_pick_box<T: LivingObj + ?Sized>(this: &T, box_: &Rc<GameBox>) {
     if box_.type_.get() > 1 {
         box_.die();
@@ -1702,7 +1947,9 @@ pub fn base_before_taked_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn
 }
 /// C#: Living.cs:2117 (virtual) -- base body
 pub fn base_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
-    // C#: `Config.IsHelper && (this is SimpleNpc || this is SimpleBoss) && source is Player` -> false (PVE only)
+    if this.living().config().is_helper.get() && (this.as_simple_npc().is_some() || this.as_simple_boss().is_some()) && source.as_player().is_some() {
+        return false;
+    }
     let l = this.living();
     let mut result = false;
     if !this.is_frost() && l.blood.get() > 0 {
@@ -1727,20 +1974,28 @@ pub fn base_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingO
             game.add_action(&act(FightAchievementAction::new(source, EFightAchievementType::CharacterExplosion, source.direction(), 1200)));
         }
         if l.sync_at_time.get() {
-            // C#: `this is SimpleBoss && NpcInfo.ID == 0` -> type 6: PVE only
-            game.send_game_update_health(&this.me_living(), 1, total_dame);
+            if this.as_simple_boss().map_or(false, |b| b.npc_info().id == 0) {
+                game.send_game_update_health(&this.me_living(), 6, total_dame);
+            } else {
+                game.send_game_update_health(&this.me_living(), 1, total_dame);
+            }
         }
         this.on_after_taked_damage(source, *damage_amount, *critical_amount);
         if l.blood.get() <= 0 && l.config().keep_life.get() {
             l.blood.set(1);
         }
         if l.blood.get() <= 0 && game.room_type() != ERoomType::FightFootballTime {
-            // C#: `this as SimpleBoss` with NpcInfo.ID == 71009 -> PlayMovie("dieA") + Die(1500): PVE only
-            if *critical_amount > 0 && this.as_player().is_some() && source.as_player().is_some() && !source_is_this {
-                game.add_action(&act(FightAchievementAction::new(source, EFightAchievementType::ExpertInStrokes, source.direction(), 1200)));
+            let simple_boss = this.as_simple_boss();
+            if simple_boss.is_some() && simple_boss.as_ref().unwrap().npc_info().id == 71009 {
+                this.play_movie("dieA", 0, 0);
+                this.die_delay(1500);
+            } else {
+                if *critical_amount > 0 && this.as_player().is_some() && source.as_player().is_some() && !source_is_this {
+                    game.add_action(&act(FightAchievementAction::new(source, EFightAchievementType::ExpertInStrokes, source.direction(), 1200)));
+                }
+                game.add_action(&act(LivingDieByBombAction::new(&this.me_living(), 0, false)));
+                this.die();
             }
-            game.add_action(&act(LivingDieByBombAction::new(&this.me_living(), 0, false)));
-            this.die();
             this.on_die();
         }
         source.on_after_killing_living(&this.me_living(), *damage_amount, *critical_amount);
@@ -1753,7 +2008,9 @@ pub fn base_take_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingO
 }
 /// C#: Living.cs:2189 (virtual) -- base body
 pub fn base_share_damage<T: LivingObj + ?Sized>(this: &T, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32, _msg: &str) -> bool {
-    // C#: `Config.IsHelper && (this is SimpleNpc || this is SimpleBoss) && source is Player` -> false (PVE only)
+    if this.living().config().is_helper.get() && (this.as_simple_npc().is_some() || this.as_simple_boss().is_some()) && source.as_player().is_some() {
+        return false;
+    }
     let l = this.living();
     let mut result = false;
     if l.blood.get() > 0 {
@@ -1774,29 +2031,3 @@ pub fn base_remove_blood<T: LivingObj + ?Sized>(this: &T, value: i32) -> i32 {
 }
 /// C#: Living.cs:2293 (virtual) -- base body
 pub fn base_on_die_new_method<T: LivingObj + ?Sized>(_this: &T) {}
-
-// Not ported (PVE only: NPC/boss AI movement and melee):
-//   Beat (C#: Living.cs:739)
-//   Beat (C#: Living.cs:744)
-//   BeatDirect (C#: Living.cs:768)
-//   FlyTo (C#: Living.cs:973)
-//   FlyTo (C#: Living.cs:978)
-//   JumpTo (C#: Living.cs:1082)
-//   JumpTo (C#: Living.cs:1087)
-//   JumpTo (C#: Living.cs:1092)
-//   MoveTo (C#: Living.cs:1173)
-//   MoveTo (C#: Living.cs:1178)
-//   MoveTo (C#: Living.cs:1183)
-//   MoveTo (C#: Living.cs:1188)
-//   MoveTo (C#: Living.cs:1193)
-//   MoveTo (C#: Living.cs:1198)
-//   MoveTo (C#: Living.cs:1203)
-//   MoveTo (C#: Living.cs:1208)
-//   MoveTo (C#: Living.cs:1213)
-//   GetPointOfBall (C#: Living.cs:1410)
-//   PickBall body (C#: Living.cs:1454): declared, the base body is a 6b-3 todo!
-//   PlayerBeat (C#: Living.cs:1547)
-//   RangeAttacking (C#: Living.cs:2235)
-//   RangeAttacking (C#: Living.cs:2240)
-//   RangeAttacking (C#: Living.cs:2245)
-//   RangeAttacking (C#: Living.cs:2250)

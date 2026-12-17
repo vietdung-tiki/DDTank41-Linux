@@ -184,8 +184,11 @@ impl BaseGame {
             None => false,
         })
     }
-    /// C#: PVPGame.cs:144 (override)
+    /// C#: PVPGame.cs:144 (override). Virtual: a PVEGame runs PVEGame.cs:2200.
     pub fn take_card(&self, player: &Rc<Player>) -> bool {
+        if self.is_pve {
+            return self.pve_take_card(player);
+        }
         let mut index = 0;
         let cards = self.cards.borrow().clone();
         for i in 0..cards.len() {
@@ -196,8 +199,11 @@ impl BaseGame {
         }
         self.take_card_index(player, index, true)
     }
-    /// C#: PVPGame.cs:158 (override)
+    /// C#: PVPGame.cs:158 (override). Virtual: a PVEGame runs PVEGame.cs:2214.
     pub fn take_card_index(&self, player: &Rc<Player>, index: i32, is_auto: bool) -> bool {
+        if self.is_pve {
+            return self.pve_take_card_index(player, index, is_auto);
+        }
         let len = self.cards.borrow().len() as i32;
         // C# quirk: `index > Cards.Length` lets index == Length through, and Cards[index] then throws.
         if player.can_take_out.get() == 0 || index < 0 || index > len || player.finish_take_card.get() || self.cards.borrow()[index as usize] > 0 {
@@ -326,8 +332,11 @@ impl BaseGame {
         }
         0
     }
-    /// C#: PVPGame.cs:302
+    /// C#: PVPGame.cs:302 (a PVEGame has its own `CanGameOver`, PVEGame.cs:434: `pve_can_game_over`)
     pub fn can_game_over(&self) -> bool {
+        if self.is_pve {
+            return self.pve_can_game_over();
+        }
         let mut red = true;
         let mut blue = true;
         for item in self.pvp.red_team.borrow().iter() {
@@ -344,13 +353,19 @@ impl BaseGame {
         }
         red || blue
     }
-    /// C#: PVPGame.cs:325 (override)
+    /// C#: PVPGame.cs:325 (override). Virtual: a PVEGame runs PVEGame.cs:735.
     pub fn check_state(&self, delay: i32) {
+        if self.is_pve {
+            return self.pve_check_state(delay);
+        }
         let a: Rc<dyn IAction> = crate::actions::check_pvp_game_state_action::CheckPVPGameStateAction::new(delay);
         self.add_action(&a);
     }
-    /// C#: PVPGame.cs:330
+    /// C#: PVPGame.cs:330 (a PVEGame has its own `GameOver`, PVEGame.cs:777: `pve_game_over`)
     pub fn game_over(&self) {
+        if self.is_pve {
+            return self.pve_game_over();
+        }
         if self.game_state() != EGameState::Playing {
             return;
         }
@@ -590,6 +605,10 @@ impl BaseGame {
     }
     /// C#: PVPGame.cs:616
     pub fn next_turn(&self) {
+        // a PVEGame has its own `NextTurn` (PVEGame.cs:1397)
+        if self.is_pve {
+            return self.pve_next_turn();
+        }
         if self.game_state() != EGameState::Playing {
             return;
         }
@@ -636,8 +655,11 @@ impl BaseGame {
         self.set_continuous_running_player(&nick);
         self.on_begin_new_turn();
     }
-    /// C#: PVPGame.cs:663
+    /// C#: PVPGame.cs:663 (a PVEGame has its own `Prepare`, PVEGame.cs:1556: `pve_prepare`)
     pub fn prepare(&self) {
+        if self.is_pve {
+            return self.pve_prepare();
+        }
         if self.game_state() == EGameState::Inited {
             self.send_create_game();
             self.game_state.set(EGameState::Prepared);
@@ -729,6 +751,10 @@ impl BaseGame {
     }
     /// C#: PVPGame.cs:797
     pub fn start_game(&self) {
+        // a PVEGame has its own `StartGame` (PVEGame.cs:2032)
+        if self.is_pve {
+            return self.pve_start_game();
+        }
         if self.game_state() != EGameState::Loading {
             return;
         }
@@ -790,8 +816,11 @@ impl BaseGame {
         self.wait_time(all_fight_players.len() as i32 * 1000);
         self.on_game_started();
     }
-    /// C#: PVPGame.cs:868
+    /// C#: PVPGame.cs:868 (a PVEGame has its own `StartLoading`, PVEGame.cs:2114: `pve_start_loading`)
     pub fn start_loading(&self) {
+        if self.is_pve {
+            return self.pve_start_loading();
+        }
         if self.game_state() == EGameState::Prepared {
             self.clear_wait_timer();
             // 20 s to load (was 60), as in C#
@@ -802,8 +831,11 @@ impl BaseGame {
             self.game_state.set(EGameState::Loading);
         }
     }
-    /// C#: PVPGame.cs:880 (override)
+    /// C#: PVPGame.cs:880 (override). Virtual: a PVEGame runs PVEGame.cs:2138.
     pub fn stop(&self) {
+        if self.is_pve {
+            return self.pve_stop();
+        }
         if self.game_state() != EGameState::GameOver {
             return;
         }
