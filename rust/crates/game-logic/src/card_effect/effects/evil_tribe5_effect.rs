@@ -39,9 +39,10 @@ impl EvilTribe5Effect {
     }
     /// C#: CardEffect/Effects/EvilTribe5Effect.cs:46 (private)
     pub fn change_property(&self, living: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
-        // PVE only: `living.Game is PVEGame && (living.Game as PVEGame).Info.ID == 3 && (target is SimpleNpc ||
-        // target is SimpleBoss)` is always false in Fighting. Its body, `damageAmount += m_value;`, only changes the by-value
-        // parameter (C# quirk: no effect either way).
+        let game = living.living().game();
+        if game.is_pve_game() && game.pve_info_id() == 3 && (target.as_simple_npc().is_some() || target.as_simple_boss().is_some()) {
+            // C#: `damageAmount += m_value;` changes only the by-value parameter (C# quirk: no effect).
+        }
     }
 }
 

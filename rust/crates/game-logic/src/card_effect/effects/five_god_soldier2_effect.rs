@@ -39,9 +39,8 @@ impl FiveGodSoldier2Effect {
     }
     /// C#: CardEffect/Effects/FiveGodSoldier2Effect.cs:46 (private)
     pub fn player_after_killing_living(&self, player: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
-        // `player.Game is PVPGame`: always true (Fighting only builds BattleGame).
         // C# quirk: m_added is only set by ChangeProperty, which is never subscribed, so `m_added > 0.0` stays false.
-        if player.living().game().is_match_or_freedom() && self.added.get() > 0.0 {
+        if player.living().game().is_pvp_game() && player.living().game().is_match_or_freedom() && self.added.get() > 0.0 {
             self.added.set((self.value.get() * damage_amount / 100) as f64);
             player.living().set_sync_at_time(true);
             player.add_blood(crate::cast::to_i32(self.added.get()));
@@ -55,8 +54,7 @@ impl FiveGodSoldier2Effect {
             player.add_max_blood(-self.value.get());
             self.added.set(0.0);
         }
-        // `player.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if player.game().is_match_or_freedom() {
+        if player.game().is_pvp_game() && player.game().is_match_or_freedom() {
             player.add_max_blood(self.value.get());
             self.added.set(self.value.get() as f64);
         }

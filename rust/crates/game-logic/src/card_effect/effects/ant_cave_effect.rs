@@ -43,8 +43,7 @@ impl AntCaveEffect {
             player.add_max_blood(-self.value.get());
             self.added.set(0);
         }
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 2` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 2 {
             player.add_max_blood(self.value.get());
             self.added.set(self.value.get());
         }

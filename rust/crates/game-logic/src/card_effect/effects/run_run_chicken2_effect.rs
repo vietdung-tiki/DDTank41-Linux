@@ -43,8 +43,7 @@ impl RunRunChicken2Effect {
             player.base_guard.set(player.base_guard.get() - self.added.get());
             self.added.set(0.0);
         }
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 7` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 7 {
             self.added.set(player.base_guard.get() * self.value.get() as f64 / 100.0);
             player.base_guard.set(player.base_guard.get() + self.added.get());
         }

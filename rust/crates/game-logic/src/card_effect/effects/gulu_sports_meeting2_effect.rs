@@ -44,8 +44,7 @@ impl GuluSportsMeeting2Effect {
         if self.added.get() != 0 {
             self.added.set(0);
         }
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 6` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 6 {
             self.added.set(self.value.get());
         }
     }

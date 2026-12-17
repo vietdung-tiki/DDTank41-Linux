@@ -42,9 +42,17 @@ impl WarriorsArena5Effect {
         if self.added.get() != 0 {
             self.added.set(0);
         }
-        // PVE only: `living.Game is PVEGame && (living.Game as PVEGame).Info.ID == 13 && living is SimpleBoss`
-        // is always false in Fighting; its body (`switch ((living as SimpleBoss).NpcInfo.ID) { case 13007/13107/
-        // 13207/13307/13407: damageAmount -= m_value; }`) needs SimpleBoss, which is not ported.
+        let game = living.living().game();
+        if game.is_pve_game() && game.pve_info_id() == 13 {
+            if let Some(boss) = living.as_simple_boss() {
+                match boss.npc_info().id {
+                    13007 | 13107 | 13207 | 13307 | 13407 => {
+                        *damage_amount -= self.value.get();
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 

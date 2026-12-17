@@ -39,8 +39,7 @@ impl Goblin2Effect {
     }
     /// C#: CardEffect/Effects/Goblin2Effect.cs:46 (private)
     pub fn change_property(&self, player: &Rc<dyn LivingObj>) {
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 5` is always false in Fighting
-        if self.added.get() == 0 && false {
+        if self.added.get() == 0 && player.living().game().is_pve_game() && player.living().game().pve_info_id() == 5 {
             player.as_player().expect("null: player as Player").add_dander(self.value.get());
             self.added.set(self.value.get());
         }

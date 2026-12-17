@@ -40,8 +40,7 @@ impl FiveGodSoldier5Effect {
     /// C#: CardEffect/Effects/FiveGodSoldier5Effect.cs:41 (private)
     pub fn player_after_killed_by_living(&self, player: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
         self.added.set(damage_amount * self.value.get() / 100);
-        // `!(player.Game is PVPGame)`: always false (Fighting only builds BattleGame)
-        if !player.living().game().is_match_or_freedom() || self.added.get() <= 0 {
+        if !player.living().game().is_pvp_game() || !player.living().game().is_match_or_freedom() || self.added.get() <= 0 {
             return;
         }
         let t = target.living();
@@ -63,8 +62,7 @@ impl FiveGodSoldier5Effect {
             player.base_guard.set(player.base_guard.get() - self.added.get() as f64);
             self.added.set(0);
         }
-        // `player.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if player.game().is_match_or_freedom() {
+        if player.game().is_pvp_game() && player.game().is_match_or_freedom() {
             self.added.set(self.value.get());
             player.base_damage.set(player.base_damage.get() + self.added.get() as f64);
             player.base_guard.set(player.base_guard.get() + self.added.get() as f64);

@@ -1,15 +1,16 @@
 //! C#: Game.Logic/PVEGame.cs (class PVEGame : BaseGame).
 //!
 //! A PVEGame is a [`BaseGame`] built by [`BaseGame::new_pve`]: `is_pve == true` and PVEGame's
-//! instance fields in `game.pve` ([`PveGameData`]). Phase 6b-2 ports the fields, properties, the
-//! constructor and the object factories (CreateNpc/CreateBoss/Createlayer/...); every other PVEGame
-//! method is declared below as a `todo!("6b-3: PVEGame.cs:LINE")` stub with its final signature.
+//! instance fields in `game.pve` ([`PveGameData`]). Phase 6b-2 ported the fields, properties, the
+//! constructor and the object factories (CreateNpc/CreateBoss/Createlayer/...); phase 6b-3 ported
+//! every other PVEGame method (complete).
 //!
 //! Naming: PVEGame methods whose name already exists on BaseGame (because PVPGame has a method of
 //! the same name, or because it is a virtual that PVEGame overrides) get a `pve_` prefix
-//! (`pve_next_turn`, `pve_stop`, `pve_add_living`, ...). The virtual dispatch of the public
-//! BaseGame names (`stop`, `check_state`, `add_living`, `remove_player`, ...) to these overrides when
-//! `is_pve_game()` is wired in 6b-3.
+//! (`pve_next_turn`, `pve_stop`, `pve_add_living`, ...). The public BaseGame names (`stop`,
+//! `check_state`, `prepare`, `start_game`, `next_turn`, `can_game_over`, `game_over`, `take_card`,
+//! `add_player`, `remove_player`, `can_add_player`, `mission_start`, `stop_time_out`,
+//! `minus_delays`, `dispose_disposing`, ...) dispatch to these overrides when `is_pve_game()`.
 
 use crate::ai::{script_mgr, AMissionControl, APVEGameControl, SimpleMissionControl, SimplePVEGameControl};
 use crate::prelude::*;
@@ -182,6 +183,10 @@ impl BaseGame {
     pub fn set_is_pass_drama(&self, value: bool) { self.pve.is_pass_drama.set(value) }
     /// C#: PVEGame.cs:117 property `Info`
     pub fn info(&self) -> Option<&'static PveInfo> { self.pve.info.get() }
+    /// C# `(game as PVEGame).Info.ID` after an `is PVEGame` test: a null Info throws.
+    pub fn pve_info_id(&self) -> i32 {
+        self.info().unwrap_or_else(|| panic!("NullReferenceException: PVEGame.Info")).id
+    }
     /// C#: PVEGame.cs:119 property `BossCardCount` (get)
     pub fn boss_card_count(&self) -> i32 { self.pve.boss_card_count.get() }
     /// C#: PVEGame.cs:119 property `BossCardCount` (set)

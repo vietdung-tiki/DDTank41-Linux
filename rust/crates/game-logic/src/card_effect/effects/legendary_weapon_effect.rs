@@ -46,8 +46,7 @@ impl LegendaryWeaponEffect {
             player.defence.set(player.defence.get() - self.added.get() as f64);
             self.added.set(0);
         }
-        // `player.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if player.game().is_match_or_freedom() {
+        if player.game().is_pvp_game() && player.game().is_match_or_freedom() {
             self.added.set(self.value.get());
             player.attack.set(player.attack.get() + self.added.get() as f64);
             player.agility.set(player.agility.get() + self.added.get() as f64);

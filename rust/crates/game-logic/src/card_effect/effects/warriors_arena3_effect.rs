@@ -43,8 +43,7 @@ impl WarriorsArena3Effect {
             player.add_max_blood(-self.value.get());
             self.added.set(0);
         }
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 13` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 13 {
             player.add_max_blood(self.value.get());
             self.added.set(self.value.get());
         }

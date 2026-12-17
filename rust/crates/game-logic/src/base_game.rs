@@ -476,32 +476,59 @@ impl BaseGame {
         pkg.write_string(loai2);
         self.send_to_all(&mut pkg);
     }
-    /// C#: BaseGame.cs:420. `living is SimpleNpc` is false in PVP (PVE only), so the list stays empty.
+    /// C#: BaseGame.cs:420
     pub fn clear_all_child(&self) {
-        let list: Vec<Rc<dyn LivingObj>> = Vec::new();
-        // foreach living in m_livings: if (living.IsLiving && living is SimpleNpc) -> never (PVE only)
+        let mut list: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for living in self.livings.borrow().iter() {
+            if living.phys().is_living() && living.as_simple_npc().is_some() {
+                list.push(living.clone());
+            }
+        }
         for living2 in list {
             remove_first(&mut self.livings.borrow_mut(), &living2);
             living2.dispose();
             self.remove_living(living2.phys().id());
         }
     }
-    /// C#: BaseGame.cs:438. `foreach (SimpleNpc mLiving in m_livings)` casts every element: any living
-    /// there is not a SimpleNpc in the port (PVE only), which is an InvalidCastException in C#.
-    pub fn clear_all_child_by_id(&self, _id: i32) {
+    /// `foreach (SimpleNpc mLiving in m_livings)`: the cast of every element, in order; a living that is
+    /// not a SimpleNpc throws InvalidCastException at that point.
+    fn cast_livings_to_simple_npc(&self) -> Vec<Rc<SimpleNpc>> {
         let livings = self.livings.borrow().clone();
-        if !livings.is_empty() {
-            panic!("InvalidCastException: m_livings element is not a SimpleNpc (PVE only)");
+        livings
+            .iter()
+            .map(|l| l.as_simple_npc().unwrap_or_else(|| panic!("InvalidCastException: m_livings element is not a SimpleNpc")))
+            .collect()
+    }
+    /// Remove, dispose and RemoveLiving each living (tail of ClearAllChildByID(s)).
+    fn remove_dispose_livings(&self, livings: Vec<Rc<dyn LivingObj>>) {
+        for living in livings {
+            remove_first(&mut self.livings.borrow_mut(), &living);
+            living.dispose();
+            self.remove_living(living.phys().id());
         }
+    }
+    /// C#: BaseGame.cs:438. `foreach (SimpleNpc mLiving in m_livings)` casts every element:
+    /// InvalidCastException on the first living that is not a SimpleNpc.
+    pub fn clear_all_child_by_id(&self, id: i32) {
+        let mut livings: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for m_living in self.cast_livings_to_simple_npc() {
+            if m_living.is_living() && m_living.npc_info().id == id {
+                livings.push(m_living.me_living());
+            }
+        }
+        self.remove_dispose_livings(livings);
     }
     /// C#: BaseGame.cs:456. Same cast as `clear_all_child_by_id`, once per id.
     pub fn clear_all_child_by_i_ds(&self, id: &[i32]) {
-        for _ in 0..id.len() {
-            let livings = self.livings.borrow().clone();
-            if !livings.is_empty() {
-                panic!("InvalidCastException: m_livings element is not a SimpleNpc (PVE only)");
+        let mut livings: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for i in 0..id.len() {
+            for m_living in self.cast_livings_to_simple_npc() {
+                if m_living.is_living() && m_living.npc_info().id == id[i] {
+                    livings.push(m_living.me_living());
+                }
             }
         }
+        self.remove_dispose_livings(livings);
     }
     /// C#: BaseGame.cs:476
     pub fn find_turned_living_gem(&self) -> Option<Rc<dyn TurnedLivingObj>> {
@@ -536,15 +563,25 @@ impl BaseGame {
         tn.set(tn.get() + 1);
         Some(turned_living)
     }
-    /// C#: BaseGame.cs:515. Every `is SimpleNpc` test is false in PVP (PVE only): nothing is removed.
+    /// C#: BaseGame.cs:515
     pub fn clear_all_npc(&self) {
-        let list: Vec<Rc<dyn LivingObj>> = Vec::new();
+        let mut list: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for living in self.livings.borrow().iter() {
+            if living.as_simple_npc().is_some() {
+                list.push(living.clone());
+            }
+        }
         for living2 in list {
             remove_first(&mut self.livings.borrow_mut(), &living2);
             living2.dispose();
             self.send_remove_living(living2.phys().id());
         }
-        // foreach physics in m_map.GetAllPhysicalSafe(): if (physics is SimpleNpc) RemovePhysical -> never (PVE only)
+        let map = self.map();
+        for physics in map.get_all_physical_safe() {
+            if physics.as_simple_npc().is_some() {
+                map.remove_physical(&physics);
+            }
+        }
     }
     /// C#: BaseGame.cs:540 (`m_tempBall` is only filled by PVEGame: empty in PVP)
     pub fn clear_ball(&self) {
@@ -753,9 +790,15 @@ impl BaseGame {
             self.send_to_all(&mut pkg);
         }
     }
-    /// C#: BaseGame.cs:901. `living is SimpleBoss` is false in PVP (PVE only).
+    /// C#: BaseGame.cs:901
     pub fn find_all_turn_boss_living(&self) -> Vec<Rc<dyn LivingObj>> {
-        Vec::new()
+        let mut list: Vec<Rc<dyn LivingObj>> = Vec::new();
+        for living in self.turn_queue() {
+            if living.as_simple_boss().is_some() && living.phys().is_living() {
+                list.push(living.me_living());
+            }
+        }
+        list
     }
     /// C#: BaseGame.cs:914
     pub fn find_far_player(&self, x: i32, y: i32) -> Option<Rc<Player>> {
@@ -841,8 +884,8 @@ impl BaseGame {
                 Some(p) => item.phys().is_living() && p.is_active(),
                 None => false,
             };
-            // `|| (item is SimpleBoss && item.Config.IsTurn && item.IsLiving)`: false (PVE only)
-            if is_player_turn {
+            let is_boss_turn = item.as_simple_boss().is_some() && item.living().config().is_turn.get() && item.phys().is_living();
+            if is_player_turn || is_boss_turn {
                 list.push(item);
             }
         }
@@ -962,9 +1005,9 @@ impl BaseGame {
         let team = living.living().team();
         self.player_values().into_iter().filter(|p| p.team() == team).collect()
     }
-    /// C#: BaseGame.cs:1278. `living is SimpleBoss` is false in PVP (PVE only).
+    /// C#: BaseGame.cs:1278
     pub fn get_boss_livings(&self) -> Vec<Rc<dyn LivingObj>> {
-        Vec::new()
+        self.livings.borrow().iter().filter(|l| l.phys().is_living() && l.as_simple_boss().is_some()).cloned().collect()
     }
     /// C#: BaseGame.cs:1291
     pub fn find_appoint_de_gree_npc(&self, degree: i32) -> Vec<Rc<dyn LivingObj>> {
@@ -986,17 +1029,17 @@ impl BaseGame {
         }
         npc
     }
-    /// C#: BaseGame.cs:1318. `FindAllBoss()` is empty in PVP (PVE only).
+    /// C#: BaseGame.cs:1318
     pub fn get_died_boss_count(&self) -> i32 {
-        0
+        self.find_all_boss().iter().filter(|b| !b.is_living()).count() as i32
     }
     /// C#: BaseGame.cs:1332
     pub fn get_died_count(&self) -> i32 {
         self.get_died_npc_count() + self.get_died_boss_count()
     }
-    /// C#: BaseGame.cs:1337. `FindAllNpc()` is empty in PVP (PVE only).
+    /// C#: BaseGame.cs:1337
     pub fn get_died_npc_count(&self) -> i32 {
-        0
+        self.find_all_npc().iter().filter(|n| !n.is_living()).count() as i32
     }
     /// C#: BaseGame.cs:1351
     pub fn get_died_player_count(&self) -> i32 {
@@ -1008,9 +1051,9 @@ impl BaseGame {
         }
         num
     }
-    /// C#: BaseGame.cs:1364. `living is SimpleNpc` is false in PVP (PVE only).
+    /// C#: BaseGame.cs:1364
     pub fn get_fight_football_livings(&self) -> Vec<Rc<dyn LivingObj>> {
-        Vec::new()
+        self.livings.borrow().iter().filter(|l| l.as_simple_npc().is_some()).cloned().collect()
     }
     /// C#: BaseGame.cs:1377
     pub fn get_frost_player_radom(&self) -> Option<Rc<Player>> {
@@ -1041,13 +1084,23 @@ impl BaseGame {
     pub fn get_lived_livings(&self) -> Vec<Rc<dyn LivingObj>> {
         self.livings.borrow().iter().filter(|l| l.phys().is_living()).cloned().collect()
     }
-    /// C#: BaseGame.cs:1423. `living is SimpleNpc` is false in PVP (PVE only).
+    /// C#: BaseGame.cs:1423
     pub fn get_lived_livings_had_turn(&self) -> Vec<Rc<dyn LivingObj>> {
-        Vec::new()
+        self.livings
+            .borrow()
+            .iter()
+            .filter(|l| l.phys().is_living() && l.as_simple_npc().is_some() && l.living().config().is_turn.get())
+            .cloned()
+            .collect()
     }
-    /// C#: BaseGame.cs:1436. `living is SimpleNpc` is false in PVP (PVE only).
-    pub fn get_lived_npcs(&self, _npc_id: i32) -> Vec<Rc<dyn LivingObj>> {
-        Vec::new()
+    /// C#: BaseGame.cs:1436
+    pub fn get_lived_npcs(&self, npc_id: i32) -> Vec<Rc<dyn LivingObj>> {
+        self.livings
+            .borrow()
+            .iter()
+            .filter(|l| l.phys().is_living() && l.as_simple_npc().map_or(false, |n| n.npc_info().id == npc_id))
+            .cloned()
+            .collect()
     }
     /// C#: BaseGame.cs:1449
     pub fn get_low_delay_turn(&self) -> i32 {
@@ -1497,7 +1550,11 @@ impl BaseGame {
         pkg.write_bool(living.is_no_hole());
         pkg.write_bool(false);
         pkg.write_int(0);
-        // if (RoomType == ActivityDungeon && living is SimpleBoss): false (PVE only)
+        if self.room_type.get() == ERoomType::ActivityDungeon {
+            if let Some(boss) = living.as_simple_boss() {
+                pkg.write_int(boss.npc_info().id);
+            }
+        }
         self.send_to_all(&mut pkg);
     }
     /// C#: BaseGame.cs:1968 (internal)
@@ -2640,28 +2697,194 @@ fn parse_int(s: &str) -> i32 {
     s.trim().parse::<i32>().unwrap_or_else(|_| panic!("FormatException: '{}' is not a valid int", s))
 }
 
-// Not ported (PVE / pet only):
-//   FindAllBoss (C#: BaseGame.cs:771)
-//   FindAllBossByID (C#: BaseGame.cs:783)
-//   FindAllBossTurned (C#: BaseGame.cs:796)
-//   FindAllBossTurnedLiving (C#: BaseGame.cs:809)
-//   FindAllNpcWithID (C#: BaseGame.cs:822)
-//   FindAllNpc (C#: BaseGame.cs:835)
-//   FindAllNpcLiving (C#: BaseGame.cs:848)
-//   FindAllNpcWithXandY (C#: BaseGame.cs:860)
-//   FindAllTurnBoss (C#: BaseGame.cs:874)
-//   FindLivingTurnBossWithID (C#: BaseGame.cs:978)
-//   FindNearestAdverseNpc (C#: BaseGame.cs:1029)
-//   method_10 (C#: BaseGame.cs:2013)
-//   method_11 (C#: BaseGame.cs:2018)
-//   method_12 (C#: BaseGame.cs:2023)
-//   SendGameActionMapping (C#: BaseGame.cs:2167)
-//   SendPetBuff (C#: BaseGame.cs:2644)
-//   SendPetBuff (C#: BaseGame.cs:2649)
-//   SendPetBuff (C#: BaseGame.cs:2654)
-//   Shuffer<T> (C#: BaseGame.cs:3056, never called)
-//   GetNPCLivingWithID (C#: BaseGame.cs:3250)
-//   FindSingleSimpleBossID (C#: BaseGame.cs:3263)
-//   FindBossWithID (C#: BaseGame.cs:3367)
-//   FindHealthyHelper (C#: BaseGame.cs:3380)
-//   sendShowPicSkil (C#: BaseGame.cs:3393)
+// PVE helpers (C#: BaseGame.cs). SendPetBuff (C#: BaseGame.cs:2644/2649/2654) is pet scope.
+impl BaseGame {
+    /// C#: BaseGame.cs:771
+    pub fn find_all_boss(&self) -> Vec<Rc<SimpleBoss>> {
+        self.livings.borrow().iter().filter_map(|l| l.as_simple_boss()).collect()
+    }
+    /// C#: BaseGame.cs:783
+    pub fn find_all_boss_by_id(&self, id: i32) -> Vec<Rc<SimpleBoss>> {
+        self.livings.borrow().iter().filter_map(|l| l.as_simple_boss()).filter(|b| b.npc_info().id == id).collect()
+    }
+    /// C#: BaseGame.cs:796
+    pub fn find_all_boss_turned(&self) -> Vec<Rc<SimpleBoss>> {
+        self.turn_queue().iter().filter_map(|l| l.as_simple_boss()).collect()
+    }
+    /// C#: BaseGame.cs:809
+    pub fn find_all_boss_turned_living(&self) -> Vec<Rc<SimpleBoss>> {
+        self.turn_queue().iter().filter(|l| l.phys().is_living()).filter_map(|l| l.as_simple_boss()).collect()
+    }
+    /// C#: BaseGame.cs:822. C# bug: reads `living.NpcInfo`, the base Living field that a SimpleNpc
+    /// never sets (always null): NullReferenceException as soon as m_livings holds a SimpleNpc.
+    pub fn find_all_npc_with_id(&self, id: i32) -> Vec<Rc<SimpleNpc>> {
+        let mut list = Vec::new();
+        let livings = self.livings.borrow().clone();
+        for living in livings {
+            if let Some(n) = living.as_simple_npc() {
+                let info = living.living().npc_info().unwrap_or_else(|| panic!("NullReferenceException: Living.NpcInfo"));
+                if info.id == id {
+                    list.push(n);
+                }
+            }
+        }
+        list
+    }
+    /// C#: BaseGame.cs:835
+    pub fn find_all_npc(&self) -> Vec<Rc<SimpleNpc>> {
+        self.livings.borrow().iter().filter_map(|l| l.as_simple_npc()).collect()
+    }
+    /// C#: BaseGame.cs:848
+    pub fn find_all_npc_living(&self) -> Vec<Rc<SimpleNpc>> {
+        self.livings.borrow().iter().filter(|l| l.phys().is_living()).filter_map(|l| l.as_simple_npc()).collect()
+    }
+    /// C#: BaseGame.cs:860. None = C# null (nothing matched); otherwise the first match only.
+    pub fn find_all_npc_with_xand_y(&self, x: i32, y: i32) -> Option<Vec<Rc<SimpleNpc>>> {
+        for npc in self.livings.borrow().iter() {
+            if let Some(n) = npc.as_simple_npc() {
+                if npc.phys().is_living() && npc.x() == x && npc.y() == y {
+                    return Some(vec![n]);
+                }
+            }
+        }
+        None
+    }
+    /// C#: BaseGame.cs:874
+    pub fn find_all_turn_boss(&self) -> Vec<Rc<SimpleBoss>> {
+        self.find_all_boss()
+    }
+    /// C#: BaseGame.cs:978
+    pub fn find_living_turn_boss_with_id(&self, id: i32) -> Vec<Rc<SimpleBoss>> {
+        self.turn_queue()
+            .iter()
+            .filter(|l| l.phys().is_living())
+            .filter_map(|l| l.as_simple_boss())
+            .filter(|b| b.npc_info().id == id)
+            .collect()
+    }
+    /// C#: BaseGame.cs:1029. `foreach (SimpleNpc p in m_livings / m_decklivings)` casts every
+    /// element: InvalidCastException on the first living that is not a SimpleNpc.
+    pub fn find_nearest_adverse_npc(&self, x: i32, y: i32, camp: i32) -> Option<Rc<SimpleNpc>> {
+        let mut min = f64::MAX;
+        let mut npc: Option<Rc<SimpleNpc>> = None;
+        let livings = self.livings.borrow().clone();
+        let decklivings = self.decklivings.borrow().clone();
+        for list in [livings, decklivings] {
+            for l in list {
+                let p = l.as_simple_npc().unwrap_or_else(|| panic!("InvalidCastException: element is not a SimpleNpc"));
+                if p.is_living() && p.npc_info().camp != camp {
+                    let dis = p.distance(x, y);
+                    if dis < min {
+                        min = dis;
+                        npc = Some(p);
+                    }
+                }
+            }
+        }
+        npc
+    }
+    /// C#: BaseGame.cs:2013 (internal) `method_10(Living, PetSkillElementInfo, bool)`
+    pub fn method_10_pet(&self, living_0: &Rc<dyn LivingObj>, pet_skill_element_info_0: &PetSkillElementInfo, bool_1: bool) {
+        self.method_12_pet(living_0, pet_skill_element_info_0, bool_1, 3, None);
+    }
+    /// C#: BaseGame.cs:2018 (internal)
+    pub fn method_11_pet(&self, living_0: &Rc<dyn LivingObj>, pet_skill_element_info_0: &PetSkillElementInfo, bool_1: bool, int_4: i32) {
+        self.method_12_pet(living_0, pet_skill_element_info_0, bool_1, int_4, None);
+    }
+    /// C#: BaseGame.cs:2023 (internal). The decompiled body builds the packet and never sends it.
+    pub fn method_12_pet(
+        &self,
+        living_0: &Rc<dyn LivingObj>,
+        pet_skill_element_info_0: &PetSkillElementInfo,
+        _bool_1: bool,
+        _int_4: i32,
+        _igame_player_0: Option<&Rc<dyn GamePlayer>>,
+    ) {
+        let mut pkg = Packet::with_client(91, living_0.phys().id());
+        pkg.param1 = living_0.phys().id();
+        pkg.write_byte(145);
+        pkg.write_int(pet_skill_element_info_0.id);
+        pkg.write_string(&pet_skill_element_info_0.name);
+        pkg.write_string(&pet_skill_element_info_0.description);
+        pkg.write_string(&pet_skill_element_info_0.pic.to_string());
+        pkg.write_string(&pet_skill_element_info_0.effect_pic);
+    }
+    /// C#: BaseGame.cs:2167 (internal). `ActionMapping[currentAction]` throws KeyNotFoundException.
+    pub fn send_game_action_mapping(&self, player: &Rc<dyn LivingObj>, ball: &Rc<Ball>) {
+        let current_action = ball.current_action();
+        let mut pkg = Packet::with_client(91, player.phys().id());
+        pkg.write_byte(223);
+        pkg.write_int(ball.id());
+        pkg.write_string(&current_action);
+        let mapped = ball
+            .action_mapping
+            .borrow()
+            .get(&current_action)
+            .cloned()
+            .unwrap_or_else(|| panic!("KeyNotFoundException: ActionMapping[{}]", current_action));
+        pkg.write_string(&mapped);
+        self.send_to_all(&mut pkg);
+    }
+    /// C#: BaseGame.cs:3056 (never called)
+    pub fn shuffer<T>(&self, array: &mut [T]) {
+        let mut i = array.len() as i32;
+        while i > 1 {
+            let index = rnd::next_max(i) as usize;
+            array.swap(index, (i - 1) as usize);
+            i -= 1;
+        }
+    }
+    /// C#: BaseGame.cs:3250 (PVEGame hides it with `new`: see `pve_get_npc_living_with_id`)
+    pub fn get_npc_living_with_id(&self, id: i32) -> Vec<Rc<SimpleNpc>> {
+        let mut list = Vec::new();
+        for living in self.livings.borrow().iter() {
+            if let Some(n) = living.as_simple_npc() {
+                if living.phys().is_living() && n.npc_info().id == id {
+                    list.push(n);
+                }
+            }
+        }
+        list
+    }
+    /// C#: BaseGame.cs:3263
+    pub fn find_single_simple_boss_id(&self, id: i32) -> Option<Rc<SimpleBoss>> {
+        self.turn_queue().iter().filter_map(|l| l.as_simple_boss()).find(|b| b.npc_info().id == id)
+    }
+    /// C#: BaseGame.cs:3367. The last match wins.
+    pub fn find_boss_with_id(&self, id: i32) -> Option<Rc<SimpleBoss>> {
+        let mut simple_bosses = None;
+        for list0 in self.turn_queue() {
+            if let Some(b) = list0.as_simple_boss() {
+                if list0.phys().is_living() && b.npc_info().id == id {
+                    simple_bosses = Some(b);
+                }
+            }
+        }
+        simple_bosses
+    }
+    /// C#: BaseGame.cs:3380. `foreach (SimpleNpc mLiving in m_livings)`: InvalidCastException on the
+    /// first living that is not a SimpleNpc. The last match wins.
+    pub fn find_healthy_helper(&self) -> Option<Rc<SimpleNpc>> {
+        let mut simple_npc = None;
+        for m_living in self.cast_livings_to_simple_npc() {
+            let config = m_living.living().config();
+            if config.is_helper.get() && !config.can_heal.get() {
+                simple_npc = Some(m_living);
+            }
+        }
+        simple_npc
+    }
+    /// C#: BaseGame.cs:3393 (internal)
+    pub fn send_show_pic_skil(&self, living_0: &Rc<dyn LivingObj>, pet_skill_element_info_0: &PetSkillElementInfo, bool_0: bool) {
+        let mut pkg = Packet::with_client(91, living_0.phys().id());
+        pkg.param1 = living_0.phys().id();
+        pkg.write_byte(145);
+        pkg.write_int(pet_skill_element_info_0.id);
+        pkg.write_string("");
+        pkg.write_string("");
+        pkg.write_string(&pet_skill_element_info_0.pic.to_string());
+        pkg.write_string(&pet_skill_element_info_0.effect_pic);
+        pkg.write_bool(bool_0);
+        self.send_to_all(&mut pkg);
+    }
+}

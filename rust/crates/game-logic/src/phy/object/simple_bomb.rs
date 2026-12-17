@@ -2,6 +2,9 @@
 
 use crate::prelude::*;
 use crate::actions::fight_achievement_action::FightAchievementAction;
+use crate::actions::living_after_heal_action::LivingAfterHealAction;
+use crate::actions::living_after_shooted_action::LivingAfterShootedAction;
+use crate::actions::living_after_shooted_frozen::LivingAfterShootedFrozen;
 use crate::actions::living_before_shooted_action::LivingBeforeShootedAction;
 use crate::effects::ice_fronze_effect::IceFronzeEffect;
 
@@ -177,8 +180,12 @@ impl SimpleBomb {
     }
     /// C#: Phy/Object/SimpleBomb.cs:479 (protected)
     pub fn make_damage(&self, target: &Rc<dyn LivingObj>) -> i32 {
-        // C#: `(!CanTakeDamage || HaveShield) && (target is SimpleBoss || target is SimpleNpc)`
-        // -> return 0: PVE only.
+        {
+            let cfg = target.living().config();
+            if (!cfg.can_take_damage.get() || cfg.have_shield.get()) && (target.as_simple_boss().is_some() || target.as_simple_npc().is_some()) {
+                return 0;
+            }
+        }
         let owner = self.owner.living();
         let t = target.living();
         let base_damage = owner.base_damage.get();
@@ -278,8 +285,14 @@ impl SimpleBomb {
         let type_ = self.type_.get();
         if type_ == BombType::FORZEN {
             for item2 in players_around {
-                // C#: `m_owner is SimpleBoss && new IceFronzeEffect(100).Start(item2)`: PVE only.
-                if owner.as_player().is_some() && item2.as_player().is_none() && item2.living().config().damage_forzen.get() {
+                let is_npc = item2.as_simple_npc().is_some();
+                let is_boss = item2.as_simple_boss().is_some();
+                if owner.as_simple_boss().is_some() && {
+                    let effect: Rc<dyn Effect> = IceFronzeEffect::new(100);
+                    effect.start(item2)
+                } {
+                    self.add_action(ActionType::FORZEN, item2.phys().id(), 0, 0, 0);
+                } else if owner.as_player().is_some() && item2.as_player().is_none() && item2.living().config().damage_forzen.get() {
                     let v = unbox_i32(&item2.phys().properties2());
                     item2.phys().set_properties2(Some(Rc::new(v - 1)));
                     let delay = cast::to_i32((((lt + 1f32) * 1000f32) as f64).round_ties_even());
@@ -289,18 +302,28 @@ impl SimpleBomb {
                     } else {
                         item2.play_movie("cry", delay, 0);
                     }
-                } else if item2.as_player().is_some() {
-                    // C#: `item2 is SimpleNpc || item2 is Player || (SimpleBoss && ..)`; the
-                    // SimpleNpc CanFrost branch is PVE only.
-                    let effect: Rc<dyn Effect> = IceFronzeEffect::new(2);
-                    if effect.start(item2) {
+                } else if is_npc
+                    || item2.as_player().is_some()
+                    || (is_boss && item2.living().config().is_helper.get())
+                    || (is_boss && item2.living().config().can_frost.get())
+                {
+                    if is_npc && item2.living().config().can_frost.get() {
+                        self.add_action(ActionType::DO_ACTION, item2.phys().id(), 0, 0, item2.do_action());
+                        item2.set_is_frost(true);
+                    } else if {
+                        let effect: Rc<dyn Effect> = IceFronzeEffect::new(2);
+                        effect.start(item2)
+                    } {
                         self.add_action(ActionType::FORZEN, item2.phys().id(), 0, 0, 0);
                     } else {
                         self.add_action(ActionType::FORZEN, -1, 0, 0, 0);
                         self.add_action(ActionType::UNANGLE, item2.phys().id(), 0, 0, 0);
                     }
                 }
-                // C#: `item2 is SimpleBoss || item2 is SimpleNpc` -> LivingAfterShootedFrozen: PVE only.
+                if is_boss || is_npc {
+                    let a: Rc<dyn IAction> = LivingAfterShootedFrozen::new(item2, cast::f32_to_i32((lt + 1f32) * 1000f32));
+                    self.game().add_action(&a);
+                }
                 if item2.state() == 1 {
                     item2.living().set_sync_at_time(true);
                     item2.set_state(0);
@@ -351,7 +374,18 @@ impl SimpleBomb {
                         item3.add_blood(num2);
                         self.add_action(ActionType::CURE, item3.phys().id(), item3.living().blood(), num2, 0);
                     }
-                    // C#: `(item3 is SimpleBoss || item3 is SimpleNpc) && IsHelper`: PVE only.
+                    if (item3.as_simple_boss().is_some() || item3.as_simple_npc().is_some()) && item3.living().config().is_helper.get() {
+                        let game = self.game();
+                        if game.blood_buff.get() > 0 {
+                            num2 = game.blood_buff.get();
+                        }
+                        item3.add_blood(num2);
+                        let tc = &item3.living().total_cure;
+                        tc.set(tc.get() + num2);
+                        self.add_action(ActionType::CURE, item3.phys().id(), item3.living().blood(), num2, 0);
+                        let a: Rc<dyn IAction> = LivingAfterHealAction::new(&owner, item3, num2, cast::f32_to_i32((lt + 1f32) * 1000f32));
+                        game.add_action(&a);
+                    }
                 }
                 if self.info.id != 10009 {
                     owner.as_player().expect("null: m_owner as Player").on_player_shoot_cure();
@@ -366,7 +400,7 @@ impl SimpleBomb {
 
     /// C#: Phy/Object/SimpleBomb.cs:251-404, the `default:` case of `BombImp` (`break` = return).
     fn bomb_imp_damage(&self, players_around: &[Rc<dyn LivingObj>], map: &Rc<Map>, owner: &Rc<dyn LivingObj>, lt: f32) {
-        // C#: `SimpleBoss friendlyBoss = null` stays null in PVP (only set for SimpleBoss targets).
+        let mut friendly_boss: Option<Rc<SimpleBoss>> = None;
         let mut _is_front = true;
         let mut damage: i32;
         let mut critical: i32 = 0;
@@ -374,7 +408,8 @@ impl SimpleBomb {
             if owner.is_friendly(p2) || (owner.as_player().is_some() && p2.living().config().is_helper.get()) || (p2.as_player().is_none() && !p2.living().config().can_take_damage.get()) {
                 continue;
             }
-            // C#: `(p2 is SimpleBoss || p2 is SimpleNpc) && (..)` -> damage = 0: PVE only.
+            // C#: `if ((p2 is SimpleBoss || p2 is SimpleNpc) && (HaveShield || BallCanDamage..)) damage = 0;`
+            // is a dead store: MakeDamage overwrites `damage` below.
             let a: Rc<dyn IAction> = LivingBeforeShootedAction::new(owner, p2, cast::f32_to_i32((lt + 0.5f32) * 700f32));
             self.game().add_action(&a);
             p2.on_make_damage(p2);
@@ -385,11 +420,27 @@ impl SimpleBomb {
                 if p2.take_damage(owner, &mut damage, &mut critical, "Fire") {
                     _is_front = false;
                     self.add_action(ActionType::KILL_PLAYER, p2.phys().id(), damage + critical, if critical == 0 { 1 } else { 2 }, p2.living().blood());
-                    // C#: friendly-boss damage sharing for SimpleBoss targets: PVE only.
+                    let fb = p2.living().config().friendly_boss.borrow().clone();
+                    if p2.as_simple_boss().is_some() && fb.id != 0 && fb.can_share_damage {
+                        friendly_boss = self.game().find_boss_with_id(fb.id);
+                        if fb.action_str != "" {
+                            // C#: SetActionStr(friendlyBoss) dereferences a null boss
+                            let b = friendly_boss.as_ref().unwrap_or_else(|| panic!("NullReferenceException: friendlyBoss"));
+                            fb.set_action_str(b);
+                        }
+                        if let Some(b) = &friendly_boss {
+                            if b.share_damage(owner, &mut damage, &mut critical, "QuyDepTrai") {
+                                self.add_action(ActionType::KILL_PLAYER, b.phys().id(), damage + critical, if critical == 0 { 1 } else { 2 }, b.living().blood());
+                            }
+                        }
+                    }
                 } else {
                     self.add_action(ActionType::UNFORZEN, p2.phys().id(), 0, 0, 0);
                 }
-                // C#: `m_owner is Player && p2 is SimpleBoss` -> TotalDameLiving: PVE only.
+                if owner.as_player().is_some() && p2.as_simple_boss().is_some() {
+                    let t = &owner.living().total_dame_living;
+                    t.set(t.get() + critical + damage);
+                }
                 if let Some(pl) = p2.as_player() {
                     let mut dander = pl.dander();
                     let reduce = owner.living().fight_buffers().consortion_reduce_dander.get();
@@ -399,13 +450,30 @@ impl SimpleBomb {
                     }
                     self.add_action(ActionType::DANDER, p2.phys().id(), dander, 0, 0);
                 }
-                // C#: `p2 is SimpleBoss || p2 is SimpleNpc` -> OnShooted / LivingAfterShootedAction: PVE only.
+                if p2.as_simple_boss().is_some() || p2.as_simple_npc().is_some() {
+                    let game = self.game();
+                    if !game.is_pve_game() {
+                        panic!("InvalidCastException: (PVEGame)m_game");
+                    }
+                    game.on_shooted();
+                    let a: Rc<dyn IAction> = LivingAfterShootedAction::new(owner, p2, cast::f32_to_i32((lt + 1f32) * 1000f32));
+                    game.add_action(&a);
+                    // C#: `if (p2.DoAction > -1) { /* DO_ACTION commented out */ }`
+                }
             } else if damage == 0 && critical == 0 {
-                // C#: `p2 is SimpleBoss` -> DO_ACTION: PVE only.
+                if p2.as_simple_boss().is_some() && p2.do_action() > -1 {
+                    self.add_action(ActionType::DO_ACTION, p2.phys().id(), 0, 0, p2.do_action());
+                }
             }
             if p2.phys().is_living() {
                 p2.start_moving_delay(cast::f32_to_i32((lt + 1f32) * 1000f32), 12);
                 self.add_action(ActionType::START_MOVE, p2.phys().id(), p2.x(), p2.y(), if p2.phys().is_living() { 1 } else { 0 });
+            }
+            if let Some(b) = &friendly_boss {
+                if b.phys().is_living() {
+                    b.start_moving_delay(cast::f32_to_i32((lt + 1f32) * 1000f32), 12);
+                    self.add_action(ActionType::START_MOVE, b.phys().id(), b.x(), b.y(), if b.phys().is_living() { 1 } else { 0 });
+                }
             }
             p2.send_after_shooted_action(cast::to_i32((lt as f64 + 1.0) * 1000.0));
         }
@@ -440,7 +508,15 @@ impl SimpleBomb {
                     if let Some(pl) = p.as_player() {
                         self.add_pet_action(lt, ActionType::PET, p.phys().id(), damage + critical, pl.dander(), p.living().blood());
                     } else {
-                        // C#: friendly-boss pet damage sharing for SimpleBoss targets: PVE only.
+                        let fb = p.living().config().friendly_boss.borrow().clone();
+                        if p.as_simple_boss().is_some() && fb.id != 0 && fb.can_share_damage {
+                            friendly_boss = self.game().find_boss_with_id(fb.id);
+                            if let Some(b) = &friendly_boss {
+                                if b.pet_share_damage(owner, &mut damage, &mut critical, "QuyDepTrai") {
+                                    self.add_pet_action(lt, ActionType::PET, b.phys().id(), damage + critical, 0, b.living().blood());
+                                }
+                            }
+                        }
                         self.add_pet_action(lt, ActionType::PET, p.phys().id(), damage + critical, 0, p.living().blood());
                     }
                 }
@@ -506,8 +582,12 @@ impl PhysObj for SimpleBomb {
                     let map = self.phys().map().expect("null: m_map");
                     let living = map.find_nearest_enemy(self.phys().x.get(), self.phys().y.get(), 150.0, &self.owner);
                     if let Some(living) = living {
-                        // C#: `living is SimpleBoss` uses the damage rect: PVE only.
-                        let mut point2 = Point::new(living.x() - self.phys().x.get(), living.y() - self.phys().y.get());
+                        let mut point2 = if living.as_simple_boss().is_none() {
+                            Point::new(living.x() - self.phys().x.get(), living.y() - self.phys().y.get())
+                        } else {
+                            let dis = living.get_direct_demage_rect();
+                            Point::new(dis.x - self.phys().x.get() + 20, dis.y + dis.height - self.phys().y.get())
+                        };
                         point2 = point2.normalize(1000);
                         self.set_speed_xy(point2.x, point2.y);
                         self.update_force_factor(0f32, 0f32, 0f32);

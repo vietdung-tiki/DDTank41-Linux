@@ -46,7 +46,9 @@ impl EffectList {
             self.on_effects_changed(effect);
             return true;
         }
-        // C#: `if (effect.TypeValue == 9 && m_owner is SimpleBoss) m_owner.State = 0;` (PVE only: SimpleBoss is not ported)
+        if effect.ae().type_value() == 9 && self.owner().as_simple_boss().is_some() {
+            self.owner().set_state(0);
+        }
         false
     }
     /// `virtual bool Remove(AbstractEffect effect)`

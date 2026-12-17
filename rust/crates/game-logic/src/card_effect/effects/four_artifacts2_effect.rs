@@ -36,16 +36,14 @@ impl FourArtifacts2Effect {
     }
     /// C#: CardEffect/Effects/FourArtifacts2Effect.cs:44 (private)
     pub fn player_after_killing_living(&self, living: &Rc<dyn LivingObj>, target: &Rc<dyn LivingObj>, damage_amount: i32, critical_amount: i32) {
-        // `living.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if living.living().game().is_match_or_freedom() {
+        if living.living().game().is_pvp_game() && living.living().game().is_match_or_freedom() {
             living.as_player().expect("null: living as Player").add_dander(self.value.get());
         }
     }
     /// C#: CardEffect/Effects/FourArtifacts2Effect.cs:52 (private)
     pub fn change_property(&self, living: &Rc<dyn LivingObj>, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
         // never subscribed in C#
-        // `living.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if living.living().game().is_match_or_freedom() {
+        if living.living().game().is_pvp_game() && living.living().game().is_match_or_freedom() {
             living.as_player().expect("null: living as Player").add_dander(self.value.get());
         }
     }

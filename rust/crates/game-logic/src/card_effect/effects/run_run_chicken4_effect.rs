@@ -41,8 +41,7 @@ impl RunRunChicken4Effect {
     }
     /// C#: CardEffect/Effects/RunRunChicken4Effect.cs:48 (private)
     pub fn change_property(&self, player: &Rc<Player>) {
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 7` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 7 {
             self.added.set(self.value.get());
         }
     }

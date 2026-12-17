@@ -46,8 +46,7 @@ impl GuluSportsMeeting4Effect {
             player.defence.set(player.defence.get() - self.added.get() as f64);
             self.added.set(0);
         }
-        // PVE only: `player.Game is PVEGame && (player.Game as PVEGame).Info.ID == 6` is always false in Fighting (never a PVEGame)
-        if false {
+        if player.living().game().is_pve_game() && player.living().game().pve_info_id() == 6 {
             self.added.set(self.value.get());
             player.attack.set(player.attack.get() + self.added.get() as f64);
             player.agility.set(player.agility.get() + self.added.get() as f64);

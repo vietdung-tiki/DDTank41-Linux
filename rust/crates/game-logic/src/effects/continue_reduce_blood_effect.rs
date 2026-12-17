@@ -38,8 +38,10 @@ impl ContinueReduceBloodEffect {
             self.stop();
             return;
         }
-        let _effect = living.living().effect_list.get_of_type(EEffectType::IceFronzeEffect).and_then(abstract_effect::downcast_effect::<IceFronzeEffect>);
-        // PVE only: `living is SimpleBoss && living.Config.IsHelper && effect != null` is always false in Fighting.
+        let effect = living.living().effect_list.get_of_type(EEffectType::IceFronzeEffect).and_then(abstract_effect::downcast_effect::<IceFronzeEffect>);
+        if living.as_simple_boss().is_some() && living.living().config().is_helper.get() && effect.is_some() {
+            return;
+        }
         living.add_blood_type(-self.blood.get(), 1);
         if living.living().blood() <= 0 {
             living.die();

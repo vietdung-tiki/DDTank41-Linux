@@ -975,9 +975,39 @@ impl Player {
     }
     /// C#: Phy/Object/Player.cs:1489 (private)
     pub fn check_condition(&self, condition: i32) -> bool {
-        let _ = condition;
-        // `base.Game is PVEGame` branch: PVE only. `return base.Game is PVPGame;`
-        self.game().is_pvp_game()
+        let game = self.game();
+        if game.is_pve_game() {
+            // C#: `pve.Info.ID` (null Info throws)
+            let id = game.info().unwrap_or_else(|| panic!("NullReferenceException: PVEGame.Info")).id;
+            if id == 1 && (condition == 2 || condition == 3) {
+                return true;
+            }
+            if id == 2 && condition == 8 {
+                return true;
+            }
+            if id == 3 && (condition == 9 || condition == 10) {
+                return true;
+            }
+            if id == 4 && (condition == 4 || condition == 5) {
+                return true;
+            }
+            if id == 5 && (condition == 11 || condition == 12 || condition == 13) {
+                return true;
+            }
+            if id == 6 && (condition == 5 || condition == 16 || condition == 17) {
+                return true;
+            }
+            if id == 7 && (condition == 14 || condition == 15) {
+                return true;
+            }
+            if id == 11 && (condition == 7 || condition == 20) {
+                return true;
+            }
+            if id == 13 && (condition == 8 || condition == 21) {
+                return true;
+            }
+        }
+        game.is_pvp_game()
     }
     /// C#: Phy/Object/Player.cs:1534
     pub fn init_card_buffer(&self, cards: &[i32]) {
@@ -1229,7 +1259,7 @@ impl Player {
             _ => {}
         }
         if !msg.is_empty() {
-            // `base.Game is PVEGame` -> m_player.SendMessage: PVE only.
+            // C#: PVEGame -> m_player.SendMessage, else PlayerDetail.SendMessage: the same object.
             self.player_detail().send_message(&msg);
         }
     }
@@ -2002,8 +2032,13 @@ impl LivingObj for Player {
             self.calculate_player_offer(&tp);
             return;
         }
-        // `target is SimpleBoss` / `target is SimpleNpc` (NpcInfo.ID): PVE only.
-        let id = 0;
+        let mut id = 0;
+        if let Some(b) = target.as_simple_boss() {
+            id = b.npc_info().id;
+        }
+        if let Some(n) = target.as_simple_npc() {
+            id = n.npc_info().id;
+        }
         self.player.on_killing_living(&self.game(), 2, id, target.phys().is_living(), damage_amount + critical_amount);
     }
     /// base: living

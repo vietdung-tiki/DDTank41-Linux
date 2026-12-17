@@ -43,8 +43,7 @@ impl HappinessEffect {
             player.add_max_blood(-self.value.get());
             self.added.set(0);
         }
-        // `player.Game is PVPGame`: always true (Fighting only builds BattleGame)
-        if player.game().is_match_or_freedom() {
+        if player.game().is_pvp_game() && player.game().is_match_or_freedom() {
             player.add_max_blood(self.value.get());
             self.added.set(self.value.get());
         }

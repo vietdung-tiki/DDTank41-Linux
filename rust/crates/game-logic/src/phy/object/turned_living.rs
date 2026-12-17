@@ -94,9 +94,15 @@ pub trait TurnedLivingObj: LivingObj {
     }
     /// C#: Phy/Object/TurnedLiving.cs:132
     fn add_delay(&self, value: i32) {
-        // C#: `base.Game is PVEGame` -> m_delay = MissionInfo.IncrementDelay: PVE only
         let t = self.tl();
-        t.delay.set(t.delay.get() + value);
+        let game = t.game();
+        if game.is_pve_game() {
+            // C#: `((PVEGame)base.Game).MissionInfo.IncrementDelay` (null MissionInfo throws)
+            let info = game.mission_info().unwrap_or_else(|| panic!("NullReferenceException: PVEGame.MissionInfo"));
+            t.delay.set(info.increment_delay);
+        } else {
+            t.delay.set(t.delay.get() + value);
+        }
     }
     /// C#: Phy/Object/TurnedLiving.cs:161
     fn get_turn_delay(&self) -> i32 {
@@ -137,8 +143,9 @@ pub fn base_prepare_self_turn<T: TurnedLivingObj + ?Sized>(this: &T) {
         if this.as_player().is_some() {
             this.add_delay(this.get_turn_delay());
         } else {
-            // C#: AddDelay((this as SimpleBoss).NpcInfo.Delay): PVE only (null dereference for any other type)
-            panic!("NullReferenceException: this as SimpleBoss");
+            // C#: AddDelay((this as SimpleBoss).NpcInfo.Delay): null dereference for any other type
+            let boss = this.as_simple_boss().unwrap_or_else(|| panic!("NullReferenceException: this as SimpleBoss"));
+            this.add_delay(boss.npc_info().delay);
         }
     }
     living::base_prepare_self_turn(this);

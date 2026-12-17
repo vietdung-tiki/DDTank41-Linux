@@ -39,8 +39,7 @@ impl EvilTribe3Effect {
     }
     /// C#: CardEffect/Effects/EvilTribe3Effect.cs:46 (private)
     pub fn change_property(&self, living: &Rc<dyn LivingObj>, source: &Rc<dyn LivingObj>, damage_amount: &mut i32, critical_amount: &mut i32) {
-        // PVE only: `living.Game is PVEGame && (living.Game as PVEGame).Info.ID == 3` is always false in Fighting (never a PVEGame)
-        if false {
+        if living.living().game().is_pve_game() && living.living().game().pve_info_id() == 3 {
             *damage_amount -= self.value.get();
         }
     }
