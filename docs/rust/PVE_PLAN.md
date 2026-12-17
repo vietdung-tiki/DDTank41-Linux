@@ -84,7 +84,13 @@ script lines. Then AntCave simple (PveInfo 2: `AntCaveSimpleGame`, missions 2001
   PVEGame overrides dispatch from the BaseGame names on `is_pve_game()`. Road must call `setup_missions(ids)`
   before `prepare()`; an unregistered mission script panics in PrepareNewSession while players are in the
   game (C# bug, CSHARP_BUGS_TODO.md). Ally bots (`is_auto_bot`) play through `BotCommand::play_pve_turn`.
-- **6b-4 Road host:** GameMgr.StartPVEGame, the room's PvE start (82 mission flow, ally bots), RoadPlayer's
-  PvE IGamePlayer methods.
-- **6b-5 scripts of FightLab 1001**, end-to-end scenario against C#; then AntCave.
+- **6b-4 Road host (done, 2026-12-17):** `games::start_pve` (GameMgr.StartPVEGame), StartGameAction's PvE
+  branch (WaitingPveRestart, UpdatePveRoomTimeMode, ally bots = PveBotPlayer), 82 -> StartGameMissionAction
+  (`games::mission_start`), GameStart's FightLab / PvE permission checks, RoadPlayer's PvE IGamePlayer methods
+  (permissions, OnMissionOver quest events, UpdateBarrier, ResetRoom, PVERewardNotice, AddHonor,
+  Update/OutLabyrinth). Rooms whose game script is not registered are refused (Rust-only). Details in
+  ROAD_STATUS.md "Phase 6b".
+- **6b-5 scripts of FightLab 1001 (done, 2026-12-17):** crate `game-scripts` (`register_all()`):
+  FightLabTwentySimple/Normal/Hard, FLSS102 / FLNS112 / FLHS122, NullAi; test `tests/fight_lab_1001.rs`.
+  Still to do: the end-to-end scenario against C# (two AIR clients), then AntCave.
 - **Pet effects** (todo! today, reachable in Road for Freedom too): separate part, after the first dungeon.

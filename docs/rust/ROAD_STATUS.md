@@ -616,3 +616,18 @@ Not ported / known gaps:
   - Expected differences: the WindMgr vane PNGs (cosmetic, as in Fighting), random map / positions, and how many turns fit in the window.
   - Not a port difference: in C# the leave message to the other player and the game's RemovePlayerAction output race, because C# calls RemovePlayer from the room thread while the game thread runs.
 - **Not covered by the scenario yet:** item drops / boxes in Freedom, kills (KillingLiving quest events), fight props, the healstone, kicking during a game, logout during a game.
+
+## Phase 6b: PvE games run by Road (2026-12-17)
+
+- **`games.rs`:** `start_pve` is StartGameAction's PvE half plus GameMgr.StartPVEGame: the room's players (and the ally bots) become RoadPlayers, PveInfo by id (or by room type for copy 0 / 100000), `BaseGame::new_pve` with the null map, `setup_missions` by the game script, `prepare`. `mission_start` is PVEGame.MissionStart(host). `remove_player` takes the new host: C# resets the new host's `Ready` before the game's RemovePlayer. `syn_date()` is GameMgr's tick stamp (negative = WaitingPveRestart). `game_scripts::register_all()` runs at init.
+- **Refusal (Rust only):** a PvE room whose game script (`BaseGame::get_script(info, hard)`) is not registered is refused at start with the C# "not ported" path, because a missing mission script panics in PrepareNewSession (C# bug, see CSHARP_BUGS_TODO). WordBossFight (14) and ConsortiaBoss (17) are always refused (their room flow is not ported). Exploration (2) and Boss (3) do nothing but SendUpdateCurrentRoom, as in C#.
+- **`rooms.rs`:** StartGameAction's PvE branch (`IsPVE` + Academy): WaitingPveRestart when syn_date < 0, UpdatePveRoomTimeMode (Simple 3, Normal 2, Hard/Terror 1), ally bots for Dungeon (`min(AllyBotCount, 4 - fighters)`, names from VirtualName), the add-room packet, then `games::start_pve`. Packet 82 (GAME_MISSION_START) is StartGameMissionAction. GameStart checks IsFightLabPermission / IsPvePermission (a C# exception = the handler's error). SetupChange reads the Labyrinth floor. `Msg::UpdateBarrier` / `Msg::ResetRoom` are the room parts of GamePlayer.UpdateBarrier / ResetRoom.
+- **`pve_bot_player.rs`:** PveBotPlayer (the host's clone, auto bot, no rewards); `create_pve_ally_bots`.
+- **`road_player.rs`:** Set/IsPvePermission, Set/IsFightLabPermission (with the FightLabUserDrop rewards: prop bag, else mail), OnMissionOver (quest MissionOver, MissionTurnOver on a win), OnKillingBoss (no subscriber in C#), UpdateBarrier, ResetRoom, PVERewardNotice (SendSysNotice), AddHonor, LogAddMoney (empty), UpdateLabyrinth / OutLabyrinth (`labyrinth.rs`), ProcessLabyrinthAward (live `d.laby.process_award`).
+- **Starting FightLab 1001 from a client:** create a room of type 5 (94/0), SetupChange (94/2) with map 1001 and a hard level 0..2, GameStart; after loading, the client's 82 starts the mission (FLSS102 / FLNS112 / FLHS122 on map 1133 / 1134).
+- **Tests:** `game-scripts/tests/fight_lab_1001.rs` (engine only: prepare, session, mission start, the first turns of FLSS102). No scenario against C# yet.
+- **Not covered:**
+  - IGamePlayer methods still stubbed (log or no-op): UsePayBuff, UpdatePveResult, ConsortiaFight / SendConsortiaFight, RemoveMedal, the Elite methods, AddDamageScores, UpdatePublicPlayer (tempStyle), AllWorldDameBoss / WorldbossBood (0), MissionFullOver (ConsortiaTask, not ported).
+  - Map 13 dungeon tickets, GameKillDrop (TurnPropertyCondition), SendItemNotice of UpdateLabyrinth's items.
+  - Joining a running PvE game (EnterRoomAction with PVEGame / SessionPrepared) and PvE invitations.
+  - Every dungeon other than FightLab 1001 (no scripts yet), so Labyrinth / Freshman / Academy dungeons are refused by the script check.
