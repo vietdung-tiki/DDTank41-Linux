@@ -93,10 +93,9 @@ impl SimpleNpc {
         let mut money = 0;
         let mut gifttoken = 0;
         let mut infos: Vec<Rc<ItemInfo>> = Vec::new();
-        // C# `infos == null`: NPCDrop leaves it null unless it returns true. (C# also keeps it null
-        // when GetDropItems returned true without creating one item; Rust then calls AddGold(0),
-        // AddMoney(0), AddGiftToken(0) below.)
-        if !DropInventory::npc_drop(self.npc_info.drop_id, &mut infos) {
+        // C# `infos == null`: NPCDrop leaves it null unless it returns true, and GetDropItems
+        // (DropInventory.cs:300) only creates the list right before adding an item, so null == empty.
+        if !DropInventory::npc_drop(self.npc_info.drop_id, &mut infos) || infos.is_empty() {
             return;
         }
         for info in infos.iter() {
