@@ -1,0 +1,93 @@
+//! C#: Game.Logic/Phy/Object/LayerTop.cs (complete). PVE scenery.
+
+use crate::prelude::*;
+
+/// C#: Phy/Object/LayerTop.cs `class LayerTop : PhysicalObj`
+pub struct LayerTop {
+    pub me: Weak<LayerTop>,
+    pub pobj: PhysicalObjData,
+}
+
+impl std::ops::Deref for LayerTop {
+    type Target = PhysicalObjData;
+    fn deref(&self) -> &PhysicalObjData {
+        &self.pobj
+    }
+}
+
+impl LayerTop {
+    /// C#: Phy/Object/LayerTop.cs:7 `LayerTop(id, name, model, defaultAction, scale, rotation)` (typeEffect -1)
+    pub fn new(id: i32, name: &str, model: &str, default_action: &str, scale: i32, rotation: i32) -> Rc<LayerTop> {
+        let pobj = PhysicalObjData::new(id, name, model, default_action, scale, rotation, -1);
+        Rc::new_cyclic(|me| LayerTop { me: me.clone(), pobj })
+    }
+    pub fn me(&self) -> Rc<LayerTop> {
+        self.me.upgrade().expect("LayerTop alive")
+    }
+}
+
+impl PhysObj for LayerTop {
+    fn phys(&self) -> &PhysicsData {
+        &self.pobj.phys
+    }
+    fn me_phys(&self) -> Rc<dyn PhysObj> {
+        self.me()
+    }
+    fn as_physical_obj(&self) -> Option<Rc<dyn PhysicalObject>> {
+        Some(self.me())
+    }
+    fn as_layer_top(&self) -> Option<Rc<LayerTop>> {
+        Some(self.me())
+    }
+    fn x(&self) -> i32 {
+        physics::base_x(self)
+    }
+    fn y(&self) -> i32 {
+        physics::base_y(self)
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:93 (inherited override)
+    fn collided_by_object(&self, phy: &Rc<dyn PhysObj>) {
+        physical_obj::base_collided_by_object(self, phy)
+    }
+    fn die(&self) {
+        physics::base_die(self)
+    }
+    fn dispose(&self) {
+        physics::base_dispose(self)
+    }
+    fn get_collide_point(&self) -> Point {
+        physics::base_get_collide_point(self)
+    }
+    fn prepare_new_turn(&self) {
+        physics::base_prepare_new_turn(self)
+    }
+    fn set_map(&self, map: Option<&Rc<Map>>) {
+        physics::base_set_map(self, map)
+    }
+    fn set_xy(&self, x: i32, y: i32) {
+        physics::base_set_xy(self, x, y)
+    }
+    fn start_moving(&self) {
+        physics::base_start_moving(self)
+    }
+    fn stop_moving(&self) {
+        physics::base_stop_moving(self)
+    }
+}
+
+impl PhysicalObject for LayerTop {
+    fn pobj(&self) -> &PhysicalObjData {
+        &self.pobj
+    }
+    fn me_pobj(&self) -> Rc<dyn PhysicalObject> {
+        self.me()
+    }
+    /// C#: Phy/Object/LayerTop.cs:5 (override) `Type => 0`
+    fn type_(&self) -> i32 {
+        0
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:60 (base)
+    fn phy_bring_to_front(&self) -> i32 {
+        self.pobj.phy_bring_to_front()
+    }
+}

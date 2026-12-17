@@ -84,6 +84,7 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **WorldBoss RemovePlayer sends EXIT on every logout**: GamePlayer.Quit calls it for everyone, and the EXIT packet goes to the room whether or not the player was in it. Fix: send it only when the remove succeeds.
 - [ ] **WorldBoss is dead code**: the WorldBossScan1/2 timers are commented out and no Center sends WORLD_BOSS_START, so the room never opens (login still sends the OPEN packet with the constructor state).
 - [ ] **Quitting a PvP game during the results screen costs GP** (PVPGame.RemovePlayer). After GameOver the game waits 20 s (`WaitTime(20000)`) before Stop, and RemovePlayer only skips the penalty in the Loading state. A winner who leaves the room or logs out in those 20 s loses `Grade * 12` GP and gets the "left the game" message. Fix: skip the penalty when `GameState == GameOver`.
+- [ ] **BaseGame.FindAllNpcWithID always throws once it finds an NPC** (Game.Logic/BaseGame.cs:827): `living is SimpleNpc && living.NpcInfo.ID == id` reads `Living.NpcInfo` (`m_npcInfo`, Living.cs:176/561), which nothing ever assigns: SimpleNpc and SimpleBoss hide it with their own `new NpcInfo` (SimpleNpc.cs:16/20, SimpleBoss.cs:19/27). So the first living SimpleNpc gives a NullReferenceException. Rust keeps it (6b-3 ports the method with `living.living().npc_info()`). Fix: cast first, `(living as SimpleNpc).NpcInfo.ID`, as the sibling methods do.
 
 ## Crashes / hangs (Rust already guards these)
 

@@ -129,4 +129,12 @@ impl PhysicalObject for GameBox {
     fn me_pobj(&self) -> Rc<dyn PhysicalObject> {
         self.me()
     }
+    /// C#: Phy/Object/Box.cs:42 (override): Box's own m_type
+    fn type_(&self) -> i32 {
+        self.type_.get()
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:60 (base)
+    fn phy_bring_to_front(&self) -> i32 {
+        self.pobj.phy_bring_to_front()
+    }
 }

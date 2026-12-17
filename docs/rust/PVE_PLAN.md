@@ -63,9 +63,21 @@ script lines. Then AntCave simple (PveInfo 2: `AntCaveSimpleGame`, missions 2001
   `game-logic`, loaded by Road's engine init in GameServer.Start order. Also CardBuffMgr (C# Road inits it,
   Rust Road did not: card sets were missing in Freedom games). `NpcInfo.speed` is an atomic: a script writes it
   on the shared instance (TV*12001.cs:108).
-- **6b-2 engine types:** PVEGame data on BaseGame (`is_pve_game()` real), SimpleNpc / SimpleBoss /
+- **6b-2 engine types (done):** PVEGame data on BaseGame (`is_pve_game()` real), SimpleNpc / SimpleBoss /
   SimpleWingBoss, Layer / Ball / Board / TransmissionGate, the AI base classes (ABrain, AMissionControl,
   APVEGameControl, the Simple* defaults) and a script registry replacing `ScriptMgr.CreateInstance(name)`.
+  Design: one `BaseGame` struct with `is_pve` + `pve: PveGameData` (`BaseGame::new_pve` = PVEGame ctor);
+  PVEGame methods are `impl BaseGame` in `pve_game.rs`, names that clash with PVPGame/BaseGame get `pve_`
+  (`pve_next_turn`, `pve_stop`, ...); only `add_living` dispatches to its PVE override so far, the other
+  overrides (`check_state`, `stop`, `remove_player`, `take_card`, `minus_delays`, `can_add_player`,
+  `add_player`, `mission_start`, `stop_time_out`, `dispose`) are wired in 6b-3. SimpleNpc / SimpleBoss follow
+  the Player pattern (data + PhysObj/LivingObj/TurnedLivingObj impls, `as_simple_npc()` / `as_simple_boss()` /
+  `as_simple_wing_boss()` casts); SimpleWingBoss is a SimpleBoss with `wing == true` (it only adds
+  StartFalling). Scripts are traits whose provided methods are the (empty) C# base bodies; `Game`/`Body` are
+  `Weak`s; the game owns its game/mission AI and every NPC owns its brain. `ai::script_mgr::register(full
+  name, fn() -> ScriptInstance)` fills the registry; unknown name -> None -> `Simple*` fallback, null/empty
+  name panics like `Assembly.GetType`. The `Simple*` singletons are thread-locals. `PhysicalObj.Type` is now
+  a trait virtual (this also fixes the Box type in packet 91/48: C# sends `Box.Type`, the port sent 0).
 - **6b-3 PVEGame logic:** PVEGame.cs, CheckPVEGameStateAction, Focus actions, the PvE Living actions (Beat,
   MoveTo, Jump, FlyTo, RangeAttacking, ...) and every "PVE only" branch left in BaseGame / Living / Player /
   SimpleBomb / commands.

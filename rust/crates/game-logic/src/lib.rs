@@ -17,6 +17,7 @@ pub mod event;
 pub mod rnd;
 
 pub mod actions;
+pub mod ai;
 pub mod card_effect;
 pub mod cmd;
 pub mod data;
@@ -49,9 +50,11 @@ pub mod e_weapon_type;
 pub mod fight_buffer_info;
 pub mod igame_player;
 pub mod living_config;
+pub mod loading_file_info;
 pub mod macro_drop_info;
 pub mod map_point;
 pub mod player_config;
+pub mod pve_game;
 pub mod pvp_game;
 
 /// C# `try { f() } catch { }`: runs `f`, swallowing a panic (= a C# exception) like the empty catch.
@@ -111,11 +114,19 @@ pub mod prelude {
     pub use crate::phy::object::bomb_object::{self, BombObj, BombObjectData};
     pub use crate::phy::object::delegates::*;
     pub use crate::phy::object::living::{self, LivingData, LivingObj};
-    pub use crate::phy::object::physical_obj::{self, PhysicalObjData, PhysicalObject};
+    pub use crate::phy::object::physical_obj::{self, PhysicalObj, PhysicalObjData, PhysicalObject};
     pub use crate::phy::object::physics::{self, PhysObj, PhysRef, PhysicsData};
     pub use crate::phy::object::player::Player;
     pub use crate::phy::object::r#box::GameBox;
     pub use crate::phy::object::simple_bomb::SimpleBomb;
+    pub use crate::phy::object::ball::Ball;
+    pub use crate::phy::object::board::Board;
+    pub use crate::phy::object::layer::Layer;
+    pub use crate::phy::object::layer_top::LayerTop;
+    pub use crate::phy::object::simple_boss::SimpleBoss;
+    pub use crate::phy::object::simple_npc::SimpleNpc;
+    pub use crate::phy::object::simple_wing_boss::SimpleWingBoss;
+    pub use crate::phy::object::transmission_gate::TransmissionGate;
     pub use crate::phy::object::turned_living::{self, TurnedLivingData, TurnedLivingObj};
 
     // game
@@ -125,11 +136,16 @@ pub mod prelude {
     pub use crate::drop_inventory::DropInventory;
     pub use crate::fight_buffer_info::FightBufferInfo;
     pub use crate::igame_player::GamePlayer;
-    pub use crate::living_config::LivingConfig;
+    pub use crate::living_config::{FriendlyLiving, LivingConfig};
+    pub use crate::loading_file_info::LoadingFileInfo;
     pub use crate::macro_drop_info::MacroDropInfo;
     pub use crate::map_point::MapPoint;
     pub use crate::player_config::PlayerConfig;
+    pub use crate::pve_game::{self, PveGameData};
     pub use crate::pvp_game::{self, PvpGameData};
+
+    // AI (script base classes)
+    pub use crate::ai::{script_mgr, ABrain, ABrainData, AMissionControl, AMissionControlData, APVEGameControl, APVEGameControlData};
 
     // effects
     pub use crate::card_effect::abstract_card_effect::{self, AbstractCardEffectData, CardEffect};

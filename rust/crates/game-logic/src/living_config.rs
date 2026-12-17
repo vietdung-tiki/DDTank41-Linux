@@ -58,10 +58,46 @@ pub struct LivingConfig {
     pub cancel_guard: Cell<bool>,
     /// C#: 299
     pub is_complete: Cell<bool>,
+    /// C#: LivingConfig.cs:323 `public FriendlyLiving FriendlyBoss = new FriendlyLiving(0, false)` (a struct
+    /// field: `config.FriendlyBoss.ID = x` mutates it in place)
+    pub friendly_boss: RefCell<FriendlyLiving>,
 }
 
-// C#: LivingConfig.cs:305 struct FriendlyLiving + field FriendlyBoss (LivingConfig.cs:323): PVE only
-// (references SimpleBoss), not ported.
+/// C#: LivingConfig.cs:305 `struct FriendlyLiving` (a value type: `Clone` = C# copy).
+/// `Default` = `new FriendlyLiving(0, false)` (ID 0, CanShareDamage false, ActionStr "", FriendBoss null).
+#[derive(Clone, Default)]
+pub struct FriendlyLiving {
+    /// C#: 307 FriendBoss
+    pub friend_boss: Option<Rc<SimpleBoss>>,
+    /// C#: 308 ID
+    pub id: i32,
+    /// C#: 309 CanShareDamage
+    pub can_share_damage: bool,
+    /// C#: 310 ActionStr
+    pub action_str: String,
+}
+
+impl std::fmt::Debug for FriendlyLiving {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FriendlyLiving")
+            .field("friend_boss", &self.friend_boss.as_ref().map(|b| b.phys().id()))
+            .field("id", &self.id)
+            .field("can_share_damage", &self.can_share_damage)
+            .field("action_str", &self.action_str)
+            .finish()
+    }
+}
+
+impl FriendlyLiving {
+    /// C#: LivingConfig.cs:311 `FriendlyLiving(int id, bool cansharedamage)`
+    pub fn new(id: i32, cansharedamage: bool) -> Self {
+        FriendlyLiving { friend_boss: None, id, can_share_damage: cansharedamage, action_str: String::new() }
+    }
+    /// C#: LivingConfig.cs:318 `SetActionStr(SimpleBoss boss)`
+    pub fn set_action_str(&self, boss: &Rc<SimpleBoss>) {
+        boss.game().send_living_action_mapping(boss.phys().id(), "cry", &self.action_str);
+    }
+}
 
 impl LivingConfig {
     /// C#: LivingConfig.cs:324 `Clone(LivingConfig _clone)` (copies the listed fields from `_clone`)

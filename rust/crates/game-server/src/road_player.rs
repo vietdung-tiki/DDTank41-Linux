@@ -595,6 +595,11 @@ impl GamePlayer for RoadPlayer {
         let (room_type, game_type) = (game.room_type().0, game.game_type().0);
         with_data!(self, |w, c, d| fight::on_game_over(&w, &c, d, room_type, game_type, is_win, gain_gp, is_span_area, is_couple, blood, player_count));
     }
+    /// GamePlayer.OnKillingBoss (GamePlayer.cs:3587): raises `AfterKillingBoss` (quest / achievement
+    /// handlers), not ported yet (6b-4).
+    fn on_killing_boss(&self, _game: &Rc<BaseGame>, npc: &'static NpcInfo, _damage: i32) {
+        self.not_ported(&format!("OnKillingBoss (npc {})", npc.id));
+    }
     /// GamePlayer.OnKillingLiving.
     fn on_killing_living(&self, game: &Rc<BaseGame>, type_: i32, id: i32, is_living: bool, _demage: i32) {
         let (room_type, game_type) = (game.room_type().0, game.game_type().0);

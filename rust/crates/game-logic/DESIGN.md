@@ -92,8 +92,9 @@ trait TurnedLivingObj: LivingObj  { fn tl(&self) -> &TurnedLivingData; fn me_tur
 - **`this`**: `self.me_living()` (or `me_phys()`, `me_turned()`, `Player::me()`) gives the `Rc` to pass
   around. Objects are created with `Rc::new_cyclic` so `me` is set before anyone sees them.
 - **Casts**: `x is Player` -> `x.as_player().is_some()`, `x as Player` -> `x.as_player()` (also
-  `as_living`, `as_turned_living`, `as_box`, `as_simple_bomb`, `as_physical_obj`, `as_bomb_object`).
-  PVE types (SimpleBoss, SimpleNpc, ...) are not ported: `x is SimpleBoss` -> `false // PVE only`.
+  `as_living`, `as_turned_living`, `as_box`, `as_simple_bomb`, `as_physical_obj`, `as_bomb_object`,
+  and the PVE `as_simple_npc`, `as_simple_boss` (true for a wing boss too), `as_simple_wing_boss`,
+  `as_layer`, `as_layer_top`, `as_ball`, `as_board`, `as_transmission_gate`).
 - **Back references** are `Weak` (object -> map, living -> game, effect -> living); the owner holds
   the strong `Rc` (game -> map/players/livings, living -> its effect lists). `living.game()` upgrades
   and panics like a C# null dereference if the game is gone.
@@ -237,8 +238,11 @@ living.living().before_take_damage.add(HandlerKey::of(&*me, "player_BeforeTakeDa
 
 There is one game struct, `BaseGame` (`base_game.rs`), holding AbstractGame's fields, BaseGame's
 fields and events, `pvp: PvpGameData` (PVPGame's fields) and `battle: RefCell<Option<BattleRooms>>`
-(BattleGame's two rooms). Fighting only ever builds a BattleGame, so `is_pvp_game()` is `true` and
-`is_pve_game()` is `false` (every `game is PVEGame` branch is dead: write `false // PVE only`).
+(BattleGame's two rooms). Fighting only ever builds a BattleGame (`is_pvp_game()` true). Road also builds
+PVEGames (`BaseGame::new_pve`, phase 6b): `is_pve == true`, PVEGame's fields in `pve: PveGameData`
+(`pve_game.rs`), `is_pve_game()` true. A PVEGame override of a BaseGame virtual is `pve_x`; the public
+name dispatches on `is_pve` (only `add_living` so far, the rest in 6b-3). Branches still written
+`false // PVE only` are rewritten in 6b-3.
 
 Methods are `impl BaseGame` blocks split by C# file: `abstract_game.rs`, `base_game.rs`,
 `pvp_game.rs`, `battle_game.rs`. Virtual chains are resolved statically, because the concrete class

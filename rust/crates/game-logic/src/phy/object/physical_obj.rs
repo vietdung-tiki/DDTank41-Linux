@@ -1,8 +1,8 @@
 //! C#: Game.Logic/Phy/Object/PhysicalObj.cs
 //!
 //! `PhysicalObj : Physics`. Data in [`PhysicalObjData`] (embeds `PhysicsData`), behaviour in the
-//! [`PhysicalObject`] trait. In PVP the only subclass is `Box` ([`GameBox`]); the PVE `Layer` is not
-//! ported.
+//! [`PhysicalObject`] trait. Concrete classes: [`PhysicalObj`] itself (PVEGame.CreatePhysicalObj),
+//! `Box` ([`GameBox`]) and the PVE `Layer`, `LayerTop`, `Ball`, `TransmissionGate`.
 
 use crate::prelude::*;
 use crate::actions::physical_obj_do_action::PhysicalObjDoAction;
@@ -155,10 +155,18 @@ impl PhysicalObjData {
     }
 }
 
-/// `PhysicalObj` behaviour. `CollidedByObject` (the only override) lives in `PhysObj`.
+/// `PhysicalObj` behaviour. `CollidedByObject` (the only override of a Physics virtual) lives in
+/// `PhysObj`.
 pub trait PhysicalObject: PhysObj {
     fn pobj(&self) -> &PhysicalObjData;
     fn me_pobj(&self) -> Rc<dyn PhysicalObject>;
+
+    // ---- virtual members
+    /// C#: Phy/Object/PhysicalObj.cs:30 `virtual int Type` (get; overridden by Box, Layer, LayerTop,
+    /// Ball, TransmissionGate). Base body: `self.pobj().type_()`.
+    fn type_(&self) -> i32;
+    /// C#: Phy/Object/PhysicalObj.cs:60 `virtual int phyBringToFront` (never overridden).
+    fn phy_bring_to_front(&self) -> i32;
     /// C#: Phy/Object/PhysicalObj.cs:85
     fn play_movie(&self, action: &str, delay: i32, movie_time: i32) {
         if let Some(game) = self.pobj().game() {
@@ -174,5 +182,98 @@ pub fn base_collided_by_object<T: PhysicalObject + ?Sized>(this: &T, phy: &Rc<dy
         if let Some(bomb) = phy.as_simple_bomb() {
             bomb.bomb();
         }
+    }
+}
+
+/// C#: Phy/Object/PhysicalObj.cs:6 `class PhysicalObj : Physics` used as a concrete object
+/// (PVEGame.CreatePhysicalObj, PVEGame.cs:687).
+pub struct PhysicalObj {
+    pub me: Weak<PhysicalObj>,
+    pub pobj: PhysicalObjData,
+}
+
+impl std::ops::Deref for PhysicalObj {
+    type Target = PhysicalObjData;
+    fn deref(&self) -> &PhysicalObjData {
+        &self.pobj
+    }
+}
+
+impl PhysicalObj {
+    /// C#: Phy/Object/PhysicalObj.cs:101 `PhysicalObj(id, name, model, defaultAction, scale, rotation, typeEffect)`
+    pub fn new(id: i32, name: &str, model: &str, default_action: &str, scale: i32, rotation: i32, type_effect: i32) -> Rc<PhysicalObj> {
+        let pobj = PhysicalObjData::new(id, name, model, default_action, scale, rotation, type_effect);
+        Rc::new_cyclic(|me| PhysicalObj { me: me.clone(), pobj })
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:136 (`... bool canPenetrate`)
+    pub fn new_penetrate(id: i32, name: &str, model: &str, default_action: &str, scale: i32, rotation: i32, type_effect: i32, can_penetrate: bool) -> Rc<PhysicalObj> {
+        let pobj = PhysicalObjData::new_penetrate(id, name, model, default_action, scale, rotation, type_effect, can_penetrate);
+        Rc::new_cyclic(|me| PhysicalObj { me: me.clone(), pobj })
+    }
+    pub fn me(&self) -> Rc<PhysicalObj> {
+        self.me.upgrade().expect("PhysicalObj alive")
+    }
+}
+
+impl PhysObj for PhysicalObj {
+    fn phys(&self) -> &PhysicsData {
+        &self.pobj.phys
+    }
+    fn me_phys(&self) -> Rc<dyn PhysObj> {
+        self.me()
+    }
+    fn as_physical_obj(&self) -> Option<Rc<dyn PhysicalObject>> {
+        Some(self.me())
+    }
+    fn x(&self) -> i32 {
+        physics::base_x(self)
+    }
+    fn y(&self) -> i32 {
+        physics::base_y(self)
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:93 (override)
+    fn collided_by_object(&self, phy: &Rc<dyn PhysObj>) {
+        base_collided_by_object(self, phy)
+    }
+    fn die(&self) {
+        physics::base_die(self)
+    }
+    fn dispose(&self) {
+        physics::base_dispose(self)
+    }
+    fn get_collide_point(&self) -> Point {
+        physics::base_get_collide_point(self)
+    }
+    fn prepare_new_turn(&self) {
+        physics::base_prepare_new_turn(self)
+    }
+    fn set_map(&self, map: Option<&Rc<Map>>) {
+        physics::base_set_map(self, map)
+    }
+    fn set_xy(&self, x: i32, y: i32) {
+        physics::base_set_xy(self, x, y)
+    }
+    fn start_moving(&self) {
+        physics::base_start_moving(self)
+    }
+    fn stop_moving(&self) {
+        physics::base_stop_moving(self)
+    }
+}
+
+impl PhysicalObject for PhysicalObj {
+    fn pobj(&self) -> &PhysicalObjData {
+        &self.pobj
+    }
+    fn me_pobj(&self) -> Rc<dyn PhysicalObject> {
+        self.me()
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:30 (base)
+    fn type_(&self) -> i32 {
+        self.pobj.type_()
+    }
+    /// C#: Phy/Object/PhysicalObj.cs:60 (base)
+    fn phy_bring_to_front(&self) -> i32 {
+        self.pobj.phy_bring_to_front()
     }
 }

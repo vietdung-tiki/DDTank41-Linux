@@ -360,6 +360,10 @@ impl GamePlayer for ProxyPlayer {
     fn on_game_over(&self, game: &Rc<BaseGame>, is_win: bool, gain_gp: i32, is_span_area: bool, is_couple: bool, blood: i32, player_count: i32) {
         self.m_client.send_player_on_game_over(self.id(), game.id(), is_win, gain_gp, is_span_area, is_couple, blood, player_count);
     }
+    /// C#: ProxyPlayer.cs:445
+    fn on_killing_boss(&self, _game: &Rc<BaseGame>, _npc: &'static NpcInfo, _damage: i32) {
+        panic!("NotImplementedException: ProxyPlayer.OnKillingBoss");
+    }
     /// C#: ProxyPlayer.cs:450
     fn on_killing_living(&self, _game: &Rc<BaseGame>, type_: i32, _id: i32, is_living: bool, demage: i32) {
         self.m_client.send_player_on_killing_living(self.id(), type_, is_living, demage);

@@ -175,6 +175,32 @@ pub trait PhysObj: Any {
     fn as_simple_bomb(&self) -> Option<Rc<SimpleBomb>> {
         None
     }
+    // PVE types (6b-2). `x is SimpleBoss` is also true for a SimpleWingBoss (a SimpleBoss with
+    // `wing == true`, see simple_wing_boss.rs).
+    fn as_simple_npc(&self) -> Option<Rc<SimpleNpc>> {
+        None
+    }
+    fn as_simple_boss(&self) -> Option<Rc<SimpleBoss>> {
+        None
+    }
+    fn as_simple_wing_boss(&self) -> Option<Rc<SimpleBoss>> {
+        None
+    }
+    fn as_layer(&self) -> Option<Rc<Layer>> {
+        None
+    }
+    fn as_layer_top(&self) -> Option<Rc<LayerTop>> {
+        None
+    }
+    fn as_ball(&self) -> Option<Rc<Ball>> {
+        None
+    }
+    fn as_board(&self) -> Option<Rc<Board>> {
+        None
+    }
+    fn as_transmission_gate(&self) -> Option<Rc<TransmissionGate>> {
+        None
+    }
 
     // ---- virtual members
     /// C#: Physics.cs:103 `virtual int X`

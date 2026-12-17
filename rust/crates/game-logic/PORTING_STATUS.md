@@ -314,10 +314,38 @@ proceed in parallel. Change a declared signature only together with its callers.
 | `src/effects/seal_effect.rs` | Game.Logic/Effects/SealEffect.cs | 45 | 5 |
 | `src/effects/seal_equip_effect.rs` | Game.Logic/Effects/SealEquipEffect.cs | 64 | 6 |
 
+## Phase 6 (PvE, see docs/rust/PVE_PLAN.md)
+
+### 6b-1 data (done)
+
+PveInfo / MissionInfo / NpcInfo + PveInfoMgr / MissionInfoMgr / NPCInfoMgr.
+
+### 6b-2 engine types (done)
+
+| Rust module | C# source(s) | todo |
+|---|---|---:|
+| `src/pve_game.rs` | Game.Logic/PVEGame.cs (fields, properties, ctor, Create* factories, AddLiving override, living_Died, GetScript, small helpers) | 71 (`todo!("6b-3: PVEGame.cs:LINE")`) |
+| `src/loading_file_info.rs` | Game.Logic/LoadingFileInfo.cs | 0 |
+| `src/phy/object/simple_npc.rs` | Game.Logic/Phy/Object/SimpleNpc.cs | 0 |
+| `src/phy/object/simple_boss.rs` | Game.Logic/Phy/Object/SimpleBoss.cs | 0 |
+| `src/phy/object/simple_wing_boss.rs` | Game.Logic/Phy/Object/SimpleWingBoss.cs (a SimpleBoss with `wing`) | 0 |
+| `src/phy/object/layer.rs`, `layer_top.rs`, `ball.rs`, `transmission_gate.rs`, `board.rs` | Phy/Object/Layer.cs, LayerTop.cs, Ball.cs, TransmissionGate.cs, Board.cs | 0 |
+| `src/phy/object/physical_obj.rs` | concrete `PhysicalObj` (PVEGame.CreatePhysicalObj); `Type`/`phyBringToFront` are now trait virtuals | 0 |
+| `src/ai/*` | Game.Logic/AI/ABrain.cs, AMissionControl.cs, APVEGameControl.cs, Npc/SimpleBrain.cs, Game/SimplePVEGameControl.cs, Mission/SimpleMissionControl.cs | 0 |
+| `src/ai/script_mgr.rs` | Game.Base/ScriptMgr.cs:122 `CreateInstance` (registry `full name -> factory`) | 0 |
+| `src/living_config.rs` | LivingConfig.FriendlyLiving + `FriendlyBoss` | 0 |
+
+Also: `Living.m_npcInfo` (always None: SimpleNpc/SimpleBoss hide it with their own `npc_info`),
+`Living.PickBall` (required virtual; base body `todo!("6b-3: Living.cs:1454")`), `IGamePlayer.OnKillingBoss`,
+BaseGame `m_tempBall` / `m_loadingFiles` with AddBall / ClearBall / AddLoadingFile / ClearLoadingFiles and the
+loading-file list of SendStartLoading, `is_pve_game()` real, `add_living` dispatching to the PVEGame override.
+Still "PVE only" comments / `false` branches in BaseGame, Living, TurnedLiving, Player, SimpleBomb, Map,
+commands, actions, effects and card effects: 6b-3 rewrites them.
+
 ## Not ported (by design)
 
-- PVE-only classes (PVEGame, SimpleBoss, SimpleNpc, Ball, Layer, LoadingFileInfo, NpcInfo, missions,
-  PVE-only actions) and their call sites: `is PVEGame` / PVE branches become `false`/`None` with a comment.
+- PVE-only actions (Living Beat/MoveTo/JumpTo/FlyTo/RangeAttacking..., CheckPVEGameStateAction, Focus actions),
+  the PVEGame logic methods and the PVE branches of shared code: phase 6b-3 (see above).
 - PetEffects/** concrete pet effects: pet code paths stay `todo!` stubs (PetMgr lookups included).
 - Logging (`ILog`), `ReaderWriterLock`, per-object `Random` (all draws use `crate::rnd`).
 - ePackageType.cs (commented out in C#) and eTeamType.cs (empty class).

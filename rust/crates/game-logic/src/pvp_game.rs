@@ -159,8 +159,20 @@ impl BaseGame {
     }
 
     /// C#: PVPGame.cs:70 property `ContinuousRunningPlayer`
-    pub fn continuous_running_player(&self) -> String { self.pvp.continuous_nick.borrow().clone() }
-    pub fn set_continuous_running_player(&self, value: &str) { *self.pvp.continuous_nick.borrow_mut() = value.to_string() }
+    /// (PVEGame.cs:208 has its own `m_continuousNick`, null until set: "" here.)
+    pub fn continuous_running_player(&self) -> String {
+        if self.is_pve {
+            return self.pve.continuous_nick.borrow().clone().unwrap_or_default();
+        }
+        self.pvp.continuous_nick.borrow().clone()
+    }
+    pub fn set_continuous_running_player(&self, value: &str) {
+        if self.is_pve {
+            *self.pve.continuous_nick.borrow_mut() = Some(value.to_string());
+            return;
+        }
+        *self.pvp.continuous_nick.borrow_mut() = value.to_string()
+    }
     /// C#: PVPGame.cs:82 property `CurrentPlayer` (get)
     pub fn current_player(&self) -> Option<Rc<Player>> {
         self.current_living.borrow().as_ref().and_then(|c| c.as_player())

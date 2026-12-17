@@ -2023,6 +2023,10 @@ impl LivingObj for Player {
     fn pick_phy(&self, phy: &Rc<dyn PhysicalObject>) {
         living::base_pick_phy(self, phy)
     }
+    /// base: living
+    fn pick_ball(&self, ball: &Rc<Ball>) {
+        living::base_pick_ball(self, ball)
+    }
     /// C#: Phy/Object/Player.cs:2099 (override)
     fn pick_box(&self, box_: &Rc<GameBox>) {
         self.temp_boxes.borrow_mut().push(box_.clone());

@@ -8,7 +8,9 @@ use crate::prelude::*;
 /// C#: BaseGame.cs:16 + AbstractGame.cs:7 + PVPGame.cs:18 (+ Fighting.Server BattleGame). The one game
 /// object of a battle, shared as `Rc<BaseGame>`. Fighting only builds `BattleGame : PVPGame`, so the PVPGame
 /// fields are always present (`pvp`), and `battle` holds BattleGame's two ProxyRooms when built by
-/// [`crate::battle_game::new_battle_game`]. `game is PVPGame` is always true, `game is PVEGame` always false.
+/// [`crate::battle_game::new_battle_game`]. A PVEGame (Road's dungeons, [`BaseGame::new_pve`]) is the same
+/// struct with `is_pve == true` and PVEGame's fields in `pve` (`pvp` then stays at its defaults, unused).
+/// `game is PVEGame` = `is_pve_game()`, `game is PVPGame` = `is_pvp_game()`.
 pub struct BaseGame {
     pub me: Weak<BaseGame>,
     // ---- AbstractGame
@@ -62,7 +64,8 @@ pub struct BaseGame {
     pub life_time: Cell<i32>,
     /// C#: BaseGame.cs:54 m_livings
     pub livings: RefCell<Vec<Rc<dyn LivingObj>>>,
-    // C#: BaseGame.cs:56 m_loadingFiles: PVE only (LoadingFileInfo), not ported
+    /// C#: BaseGame.cs:56 m_loadingFiles (only PVEGame adds to it)
+    pub loading_files: RefCell<Vec<LoadingFileInfo>>,
     /// C#: BaseGame.cs:58 m_map
     pub map: RefCell<Rc<Map>>,
     /// C#: BaseGame.cs:60 m_nextPlayerId
@@ -78,7 +81,8 @@ pub struct BaseGame {
     // C#: BaseGame.cs:70 m_random: stream A: crate::rnd (one shared stream, engine.md 4.8)
     /// C#: BaseGame.cs:72 m_roomId
     pub room_id: Cell<i32>,
-    // C#: BaseGame.cs:74 m_tempBall: PVE only (Ball), not ported
+    /// C#: BaseGame.cs:74 m_tempBall (only PVEGame adds to it)
+    pub temp_ball: RefCell<Vec<Rc<Ball>>>,
     /// C#: BaseGame.cs:76 m_tempBox
     pub temp_box: RefCell<Vec<Rc<GameBox>>>,
     /// C#: BaseGame.cs:78 m_tempPoints
@@ -129,6 +133,10 @@ pub struct BaseGame {
     pub game_overred: Event<Rc<BaseGame>>,
     // ---- PVPGame
     pub pvp: PvpGameData,
+    // ---- PVEGame (Game.Logic/PVEGame.cs)
+    /// The C# runtime class is PVEGame (fixed at construction).
+    pub is_pve: bool,
+    pub pve: PveGameData,
     // ---- BattleGame (Fighting.Server/Games/BattleGame.cs)
     pub battle: RefCell<Option<BattleRooms>>,
 }
@@ -188,14 +196,14 @@ impl BaseGame {
         self.me.upgrade().expect("BaseGame dropped")
     }
 
-    /// C# `game is PVPGame`: always true in Fighting.
+    /// C# `game is PVPGame`: true for every game but a PVEGame (BattleGame in Fighting, Road's Freedom games).
     pub fn is_pvp_game(&self) -> bool {
-        true
+        !self.is_pve
     }
 
-    /// C# `game is PVEGame`: always false in Fighting (PVE only).
+    /// C# `game is PVEGame` (built by [`BaseGame::new_pve`]).
     pub fn is_pve_game(&self) -> bool {
-        false
+        self.is_pve
     }
 
     /// `m_players.Values`, copied out of the borrow (iteration order = .NET Dictionary order).
@@ -204,7 +212,7 @@ impl BaseGame {
     }
 
     /// `PhysicalId++` (post-increment).
-    fn next_physical_id(&self) -> i32 {
+    pub(crate) fn next_physical_id(&self) -> i32 {
         let id = self.physical_id.get();
         self.physical_id.set(id + 1);
         id
@@ -213,6 +221,11 @@ impl BaseGame {
     /// C#: AbstractGame.cs:55 + BaseGame.cs:232 constructors (fields only; `m_random` is the shared
     /// stream, so nothing is drawn). The PVPGame constructor body then runs in [`BaseGame::new_pvp`].
     pub fn new_base(id: i32, room_id: i32, map: Rc<Map>, room_type: ERoomType, game_type: EGameType, time_type: i32) -> Rc<BaseGame> {
+        BaseGame::new_base_kind(id, room_id, map, room_type, game_type, time_type, false)
+    }
+
+    /// [`BaseGame::new_base`] for a game whose C# class is PVEGame (`is_pve`) or a PVPGame.
+    pub(crate) fn new_base_kind(id: i32, room_id: i32, map: Rc<Map>, room_type: ERoomType, game_type: EGameType, time_type: i32, is_pve: bool) -> Rc<BaseGame> {
         // AbstractGame.cs:61
         let map_type = match room_type {
             ERoomType::Match | ERoomType::EliteGameScore | ERoomType::EliteGameChampion => EMapType::PairUp,
@@ -247,6 +260,7 @@ impl BaseGame {
             get_blood: Cell::new(false),
             life_time: Cell::new(0),
             livings: RefCell::new(Vec::new()),
+            loading_files: RefCell::new(Vec::new()),
             map: RefCell::new(map),
             next_player_id: Cell::new(0),
             next_wind: Cell::new(0),
@@ -255,6 +269,7 @@ impl BaseGame {
             players: RefCell::new(NetDict::new()),
             room_id: Cell::new(room_id),
             temp_box: RefCell::new(Vec::new()),
+            temp_ball: RefCell::new(Vec::new()),
             temp_points: RefCell::new(Vec::new()),
             temp_ghost_points: RefCell::new(Vec::new()),
             turn_queue: RefCell::new(Vec::new()),
@@ -279,6 +294,8 @@ impl BaseGame {
             game_over_log: Event::default(),
             game_overred: Event::default(),
             pvp: PvpGameData::default(),
+            is_pve,
+            pve: PveGameData::default(),
             battle: RefCell::new(None),
         })
     }
@@ -364,8 +381,15 @@ impl BaseGame {
     pub fn add_action_list(&self, actions: &[Rc<dyn IAction>]) {
         self.actions.borrow_mut().extend(actions.iter().cloned());
     }
-    /// C#: BaseGame.cs:326 (virtual)
+    /// C#: BaseGame.cs:326 (virtual): dispatches to the PVEGame override (PVEGame.cs:284) for a PVEGame.
     pub fn add_living(&self, living: &Rc<dyn LivingObj>) {
+        if self.is_pve {
+            return self.pve_add_living(living);
+        }
+        self.base_add_living(living)
+    }
+    /// C#: BaseGame.cs:326 (virtual) -- BaseGame body
+    pub fn base_add_living(&self, living: &Rc<dyn LivingObj>) {
         let phy: Rc<dyn PhysObj> = living.clone();
         self.map().add_physical(&phy);
         let player = living.as_player();
@@ -390,9 +414,12 @@ impl BaseGame {
         self.map().add_physical(&p);
         phy.pobj().set_game(&self.me());
     }
-    /// C#: BaseGame.cs:352. PVE only (only PVEGame calls it): `m_loadingFiles` is not ported and stays
-    /// empty in PVP, so nothing is stored.
-    pub fn add_loading_file(&self, _type_: i32, _file: &str, _class_name: &str) {}
+    /// C#: BaseGame.cs:352 (only PVEGame calls it). `file`/`class_name` None = C# null (not added).
+    pub fn add_loading_file(&self, type_: i32, file: Option<&str>, class_name: Option<&str>) {
+        if let (Some(file), Some(class_name)) = (file, class_name) {
+            self.loading_files.borrow_mut().push(LoadingFileInfo::new(type_, file, class_name));
+        }
+    }
     /// C#: BaseGame.cs:360 (virtual)
     pub fn add_normal_boss(&self, living: &Rc<dyn LivingObj>) {
         let phy: Rc<dyn PhysObj> = living.clone();
@@ -519,8 +546,15 @@ impl BaseGame {
         }
         // foreach physics in m_map.GetAllPhysicalSafe(): if (physics is SimpleNpc) RemovePhysical -> never (PVE only)
     }
-    /// C#: BaseGame.cs:540. `m_tempBall` is PVE only (never filled in PVP): nothing to remove.
-    pub fn clear_ball(&self) {}
+    /// C#: BaseGame.cs:540 (`m_tempBall` is only filled by PVEGame: empty in PVP)
+    pub fn clear_ball(&self) {
+        let list: Vec<Rc<Ball>> = self.temp_ball.borrow().iter().cloned().collect();
+        for ball2 in list {
+            remove_first(&mut self.temp_ball.borrow_mut(), &ball2);
+            let phy: Rc<dyn PhysicalObject> = ball2.clone();
+            self.remove_physical_obj(&phy, true);
+        }
+    }
     /// C#: BaseGame.cs:554
     pub fn clear_died_physicals(&self) {
         let list: Vec<Rc<dyn LivingObj>> = self.livings.borrow().iter().filter(|l| !l.phys().is_living()).cloned().collect();
@@ -539,8 +573,17 @@ impl BaseGame {
             }
         }
     }
-    /// C#: BaseGame.cs:590. `m_loadingFiles` is PVE only (always empty in PVP).
-    pub fn clear_loading_files(&self) {}
+    /// C#: BaseGame.cs:590 (`m_loadingFiles` is only filled by PVEGame: empty in PVP)
+    pub fn clear_loading_files(&self) {
+        self.loading_files.borrow_mut().clear();
+    }
+    /// C#: BaseGame.cs:599
+    pub fn add_ball(&self, ball: &Rc<Ball>, send_to_client: bool) -> Rc<Ball> {
+        self.temp_ball.borrow_mut().push(ball.clone());
+        let phy: Rc<dyn PhysicalObject> = ball.clone();
+        self.add_physical_obj(&phy, send_to_client);
+        ball.clone()
+    }
     /// C#: BaseGame.cs:595
     pub fn clear_wait_timer(&self) {
         self.wait_timer.set(0);
@@ -1456,7 +1499,7 @@ impl BaseGame {
         let mut pkg = Packet::new(91);
         pkg.write_byte(48);
         pkg.write_int(o.id());
-        pkg.write_int(o.type_());
+        pkg.write_int(obj.type_()); // virtual (Box/Layer/Ball/... override it)
         pkg.write_int(obj.x());
         pkg.write_int(obj.y());
         pkg.write_string(&o.model());
@@ -1464,7 +1507,7 @@ impl BaseGame {
         pkg.write_int(o.scale());
         pkg.write_int(o.scale());
         pkg.write_int(o.rotation());
-        pkg.write_int(o.phy_bring_to_front());
+        pkg.write_int(obj.phy_bring_to_front());
         pkg.write_int(o.type_effect());
         self.send_to_all(&mut pkg);
     }
@@ -1474,7 +1517,7 @@ impl BaseGame {
         let mut pkg = Packet::new(91);
         pkg.write_byte(68);
         pkg.write_int(o.id());
-        pkg.write_int(o.type_());
+        pkg.write_int(obj.type_()); // virtual
         pkg.write_int(obj.x());
         pkg.write_int(obj.y());
         pkg.write_string(&o.model());
@@ -2228,8 +2271,13 @@ impl BaseGame {
         pkg.write_byte(103);
         pkg.write_int(max_time);
         pkg.write_int(self.map().info().id);
-        // m_loadingFiles: PVE only, always empty in PVP (no entries follow)
-        pkg.write_int(0);
+        let files = self.loading_files.borrow().clone();
+        pkg.write_int(files.len() as i32);
+        for info2 in files.iter() {
+            pkg.write_int(info2.type_);
+            pkg.write_string(&info2.path);
+            pkg.write_string(&info2.class_name);
+        }
         if self.is_special_pve() {
             pkg.write_int(0);
         } else {
@@ -2586,7 +2634,6 @@ fn parse_int(s: &str) -> i32 {
 }
 
 // Not ported (PVE / pet only):
-//   AddBall (C#: BaseGame.cs:599)
 //   FindAllBoss (C#: BaseGame.cs:771)
 //   FindAllBossByID (C#: BaseGame.cs:783)
 //   FindAllBossTurned (C#: BaseGame.cs:796)

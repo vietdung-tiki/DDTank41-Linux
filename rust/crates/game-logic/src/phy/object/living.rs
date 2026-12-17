@@ -177,7 +177,9 @@ pub struct LivingData {
     pub prop1: Cell<i32>,
     /// C#: 174 Prop2
     pub prop2: Cell<i32>,
-    // C#: 176 NpcInfo m_npcInfo: PVE only, not ported
+    /// C#: 176 m_npcInfo. Never assigned in C#: SimpleNpc/SimpleBoss hide `NpcInfo` with their own
+    /// `npcInfo_0` (`new`), so through a `Living` reference it is always null (None).
+    pub npc_info: Cell<Option<&'static NpcInfo>>,
     /// C#: 565 event LivingEventHandle BeginUseProp
     pub begin_use_prop: Event<Rc<dyn LivingObj>>,
     /// C#: 578 event LivingMakeDamageEventHandle BeforeMakeDamage
@@ -328,6 +330,7 @@ impl LivingData {
             defend_gem_limit: Cell::new(0),
             prop1: Cell::new(0),
             prop2: Cell::new(0),
+            npc_info: Cell::new(None),
             begin_use_prop: Event::default(),
             before_make_damage: Event::default(),
             after_make_damage: Event::default(),
@@ -431,7 +434,8 @@ impl LivingData {
     pub fn set_vane_open(&self, value: bool) { self.vane_open.set(value) }
     /// C#: Living.cs:559 property `PetEffectList`
     pub fn pet_effect_list(&self) -> &PetEffectList { &self.pet_effect_list }
-    // C#: Living.cs:561 property NpcInfo: PVE only, not ported
+    /// C#: Living.cs:561 property `NpcInfo` (`Living`'s, always None; SimpleNpc/SimpleBoss hide it)
+    pub fn npc_info(&self) -> Option<&'static NpcInfo> { self.npc_info.get() }
     /// C#: Living.cs:563 property `CardEffectList`
     pub fn card_effect_list(&self) -> &CardEffectList { &self.card_effect_list }
     /// C#: Living.cs:610 property `IsAddQuipTurn`
@@ -480,6 +484,8 @@ pub trait LivingObj: PhysObj {
     fn pick_phy(&self, phy: &Rc<dyn PhysicalObject>);
     /// C#: Living.cs:1524 (virtual)
     fn pick_box(&self, box_: &Rc<GameBox>);
+    /// C#: Living.cs:1454 (virtual)
+    fn pick_ball(&self, ball: &Rc<Ball>);
     /// C#: Living.cs:1588 (virtual)
     fn prepare_self_turn(&self);
     /// C#: Living.cs:1610 (virtual)
@@ -1529,6 +1535,11 @@ pub fn base_pick_phy<T: LivingObj + ?Sized>(this: &T, phy: &Rc<dyn PhysicalObjec
     }
 }
 /// C#: Living.cs:1524 (virtual) -- base body
+/// C#: Living.cs:1454 (virtual) -- base body. Needs PVEGame.SendLivingActionMapping /
+/// OnCalculatePoint and GetPointOfBall (6b-3).
+pub fn base_pick_ball<T: LivingObj + ?Sized>(_this: &T, _ball: &Rc<Ball>) {
+    todo!("6b-3: Living.cs:1454 PickBall")
+}
 pub fn base_pick_box<T: LivingObj + ?Sized>(this: &T, box_: &Rc<GameBox>) {
     if box_.type_.get() > 1 {
         box_.die();
@@ -1783,7 +1794,7 @@ pub fn base_on_die_new_method<T: LivingObj + ?Sized>(_this: &T) {}
 //   MoveTo (C#: Living.cs:1208)
 //   MoveTo (C#: Living.cs:1213)
 //   GetPointOfBall (C#: Living.cs:1410)
-//   PickBall (C#: Living.cs:1454)
+//   PickBall body (C#: Living.cs:1454): declared, the base body is a 6b-3 todo!
 //   PlayerBeat (C#: Living.cs:1547)
 //   RangeAttacking (C#: Living.cs:2235)
 //   RangeAttacking (C#: Living.cs:2240)

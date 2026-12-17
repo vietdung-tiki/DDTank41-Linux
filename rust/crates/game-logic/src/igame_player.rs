@@ -121,7 +121,8 @@ pub trait GamePlayer {
     fn log_add_money(&self, master_type: AddMoneyType, son_type: AddMoneyType, user_id: i32, moneys: i32, spare_money: i32);
     /// C#: IGamePlayer.cs:105
     fn on_game_over(&self, game: &Rc<BaseGame>, is_win: bool, gain_gp: i32, is_span_area: bool, is_couple: bool, blood: i32, player_count: i32);
-    // C#: IGamePlayer.cs:107 OnKillingBoss(..., NpcInfo, ...): PVE only, not ported
+    /// C#: IGamePlayer.cs:107 `OnKillingBoss(AbstractGame game, NpcInfo npc, int damage)`
+    fn on_killing_boss(&self, game: &Rc<BaseGame>, npc: &'static NpcInfo, damage: i32);
     /// C#: IGamePlayer.cs:109
     fn on_killing_living(&self, game: &Rc<BaseGame>, type_: i32, id: i32, is_living: bool, demage: i32);
     /// C#: IGamePlayer.cs:111
