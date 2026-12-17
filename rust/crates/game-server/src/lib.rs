@@ -10,6 +10,7 @@ pub mod buffer;
 pub mod card;
 pub mod pet;
 pub mod farm;
+pub mod games;
 pub mod little_game;
 pub mod net_dict;
 pub mod world_boss;

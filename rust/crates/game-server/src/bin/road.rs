@@ -163,7 +163,11 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
     // RoomMgr.Setup + GameMgr.Setup (the room task needs the battle servers: started here)
     game_server::rooms::start(world.clone(), battles.clone(), world.config.max_room_count);
     init_component(true, "RoomMgr.Setup")?;
-    init_component(true, "GameMgr.Start()")?;
+    // GameMgr.Setup + Start: the engine's managers and the game thread (Freedom / PvE games)
+    let box_level = world.prop_i32("BoxAppearCondition");
+    let (settings, server_id) = (world.settings.clone(), world.config.server_id);
+    let ok = tokio::task::spawn_blocking(move || game_server::games::setup(settings, server_id, box_level)).await?;
+    init_component(ok, "GameMgr.Start()")?;
     init_component(true, "BattleMgr Setup")?;
     // InitGlobalTimer: the ping check (players + Center) every PingCheckInterval minutes
     {
