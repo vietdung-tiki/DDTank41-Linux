@@ -113,9 +113,13 @@ fn init_engine(settings: &AppSettings) -> anyhow::Result<bool> {
         && init_component(ItemMgr::init(), "Engine ItemMgr Init")
         && init_component(BallMgr::init(), "BallMgr Init")
         && init_component(BallConfigMgr::init(), "BallConfigMgr Init")
+        && init_component(NPCInfoMgr::init(), "NPCInfoMgr Init")
+        && init_component(MissionInfoMgr::init(), "MissionInfoMgr Init")
+        && init_component(PveInfoMgr::init(), "PveInfoMgr Init")
         && init_component(DropMgr::init(), "Drop Init")
         && init_component(PropItemMgr::init(), "PropItemMgr Init")
-        && init_component(WindMgr::init(), "WindMgr Init");
+        && init_component(WindMgr::init(), "WindMgr Init")
+        && init_component(CardBuffMgr::init(), "CardBuffMgr Init");
     if !ok {
         return Ok(false);
     }

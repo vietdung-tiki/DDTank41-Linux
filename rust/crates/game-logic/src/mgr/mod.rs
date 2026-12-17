@@ -17,8 +17,11 @@ pub mod game_properties;
 pub mod item_mgr;
 pub mod language_mgr;
 pub mod map_mgr;
+pub mod mission_info_mgr;
+pub mod npc_info_mgr;
 pub mod pet_mgr;
 pub mod prop_item_mgr;
+pub mod pve_info_mgr;
 pub mod shop_mgr;
 pub mod wind_mgr;
 

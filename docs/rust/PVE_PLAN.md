@@ -52,3 +52,24 @@ host) is done, see ROAD_STATUS.md "Phase 6a"; PvE (steps 1, 5) is next.
 
 - Freedom PvP host first, then PvE.
 - One part at a time, no parallel multi-agent port.
+
+## PvE parts (2026-12-17)
+
+First test dungeon: **FightLab 1001 "Cách đánh góc 20" simple** (room type FightLab, game script
+`FightLabTwentySimple`, one mission 102 = `FLSS102`, NPC 4 "Bia" = `NullAi`): fixed NPC positions, ~250
+script lines. Then AntCave simple (PveInfo 2: `AntCaveSimpleGame`, missions 2001/2002 = `KD1120`/`KD1121`).
+
+- **6b-1 data (done):** PveInfo / MissionInfo / NpcInfo + PveInfoMgr / MissionInfoMgr / NPCInfoMgr in crate
+  `game-logic`, loaded by Road's engine init in GameServer.Start order. Also CardBuffMgr (C# Road inits it,
+  Rust Road did not: card sets were missing in Freedom games). `NpcInfo.speed` is an atomic: a script writes it
+  on the shared instance (TV*12001.cs:108).
+- **6b-2 engine types:** PVEGame data on BaseGame (`is_pve_game()` real), SimpleNpc / SimpleBoss /
+  SimpleWingBoss, Layer / Ball / Board / TransmissionGate, the AI base classes (ABrain, AMissionControl,
+  APVEGameControl, the Simple* defaults) and a script registry replacing `ScriptMgr.CreateInstance(name)`.
+- **6b-3 PVEGame logic:** PVEGame.cs, CheckPVEGameStateAction, Focus actions, the PvE Living actions (Beat,
+  MoveTo, Jump, FlyTo, RangeAttacking, ...) and every "PVE only" branch left in BaseGame / Living / Player /
+  SimpleBomb / commands.
+- **6b-4 Road host:** GameMgr.StartPVEGame, the room's PvE start (82 mission flow, ally bots), RoadPlayer's
+  PvE IGamePlayer methods.
+- **6b-5 scripts of FightLab 1001**, end-to-end scenario against C#; then AntCave.
+- **Pet effects** (todo! today, reachable in Road for Freedom too): separate part, after the first dungeon.

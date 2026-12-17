@@ -162,11 +162,14 @@ pub mod prelude {
     pub use crate::data::item_info::ItemInfo;
     pub use crate::data::item_template_info::ItemTemplateInfo;
     pub use crate::data::map_info::MapInfo;
+    pub use crate::data::mission_info::MissionInfo;
+    pub use crate::data::npc_info::NpcInfo;
     pub use crate::data::pet_fight_property_info::PetFightPropertyInfo;
     pub use crate::data::pet_skill_element_info::PetSkillElementInfo;
     pub use crate::data::pet_skill_info::PetSkillInfo;
     pub use crate::data::pet_template_info::PetTemplateInfo;
     pub use crate::data::player_info::PlayerInfo;
+    pub use crate::data::pve_info::PveInfo;
     pub use crate::data::server_map_info::ServerMapInfo;
     pub use crate::data::suit_manager::SuitManager;
     pub use crate::data::user_match_info::UserMatchInfo;
@@ -184,8 +187,11 @@ pub mod prelude {
     pub use crate::mgr::item_mgr::ItemMgr;
     pub use crate::mgr::language_mgr::LanguageMgr;
     pub use crate::mgr::map_mgr::MapMgr;
+    pub use crate::mgr::mission_info_mgr::MissionInfoMgr;
+    pub use crate::mgr::npc_info_mgr::NPCInfoMgr;
     pub use crate::mgr::pet_mgr::PetMgr;
     pub use crate::mgr::prop_item_mgr::PropItemMgr;
+    pub use crate::mgr::pve_info_mgr::PveInfoMgr;
     pub use crate::mgr::shop_mgr::ShopMgr;
     pub use crate::mgr::wind_mgr::WindMgr;
 }
