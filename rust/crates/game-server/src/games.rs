@@ -33,6 +33,8 @@ static TX: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
 /// The game thread's state (GameMgr's statics).
 struct State {
     games: Vec<Rc<BaseGame>>,
+    /// Each game's players as the engine knows them (it compares IGamePlayer references).
+    players: Vec<(i32, Vec<(i32, Rc<dyn GamePlayer>)>)>,
     server_id: i32,
     box_broadcast_level: i32,
     game_id: i32,
@@ -143,7 +145,7 @@ pub fn setup(settings: AppSettings, server_id: i32, box_broadcast_level: i32) ->
             }
         };
         S.with(|s| {
-            *s.borrow_mut() = Some(State { games: Vec::new(), server_id, box_broadcast_level, game_id: 0, clear_games_timer: clock::ticks() });
+            *s.borrow_mut() = Some(State { games: Vec::new(), players: Vec::new(), server_id, box_broadcast_level, game_id: 0, clear_games_timer: clock::ticks() });
         });
         let _ = ready_tx.send(ok);
         if ok {
@@ -220,6 +222,7 @@ fn clear_stopped(tick: i64) {
         s.clear_games_timer += CLEAR_GAME_INTERVAL;
         let stopped: Vec<Rc<BaseGame>> = s.games.iter().filter(|g| g.game_state() == EGameState::Stopped).cloned().collect();
         s.games.retain(|g| g.game_state() != EGameState::Stopped);
+        s.players.retain(|(id, _)| !stopped.iter().any(|g| g.id() == *id));
         stopped
     });
     for g in stopped {
@@ -261,5 +264,83 @@ pub fn start_pvp_game(room_id: i32, red: &[Rc<dyn GamePlayer>], blue: &[Rc<dyn G
             tracing::error!("Create game error:");
             None
         }
+    }
+}
+
+/// What the room learns about a local game it started (StartGame(game)).
+#[derive(Clone, Copy, Debug)]
+pub struct Started {
+    pub id: i32,
+    pub room_type: i32,
+    pub game_type: i32,
+    pub time_type: i32,
+}
+
+/// StartGameAction's Freedom branch on the game thread: the players of SendAddRoom's packet
+/// (`add_room`, built by the room task with the specs in the same order) become RoadPlayers, red =
+/// CurrentRoomTeam 1, then GameMgr.StartPVPGame. The game's GameStopped reaches the room task as
+/// `Msg::LocalGameStopped`.
+#[allow(clippy::too_many_arguments)]
+pub fn start_freedom(ri: usize, room_id: i32, mut add_room: Packet, specs: Vec<crate::road_player::Spec>, map_index: i32, room_type: i32, game_type: i32, time_type: i32) -> Option<Started> {
+    let decoded = (|| -> anyhow::Result<Vec<Rc<crate::road_player::RoadPlayer>>> {
+        add_room.set_offset(ddt_core::packet::HDR_SIZE);
+        for _ in 0..5 {
+            add_room.read_int()?;
+        }
+        for _ in 0..3 {
+            add_room.read_bool()?;
+        }
+        add_room.read_int()?;
+        let n = add_room.read_int()?;
+        anyhow::ensure!(n as usize == specs.len(), "SendAddRoom lists {n} players, the room {}", specs.len());
+        let mut v = Vec::new();
+        for spec in specs {
+            v.push(Rc::new(crate::road_player::RoadPlayer::decode(spec, &mut add_room)?));
+        }
+        Ok(v)
+    })();
+    let players = match decoded {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::error!("Create game error: {e:#}");
+            return None;
+        }
+    };
+    let mut red: Vec<Rc<dyn GamePlayer>> = Vec::new();
+    let mut blue: Vec<Rc<dyn GamePlayer>> = Vec::new();
+    let mut all: Vec<(i32, Rc<dyn GamePlayer>)> = Vec::new();
+    for p in &players {
+        let gp: Rc<dyn GamePlayer> = p.clone();
+        if p.team() == 1 {
+            red.push(gp.clone());
+        } else {
+            blue.push(gp.clone());
+        }
+        all.push((p.id(), gp));
+    }
+    let game = start_pvp_game(room_id, &red, &blue, map_index, ERoomType(room_type), EGameType(game_type), time_type)?;
+    with(|s| s.players.push((game.id(), all)));
+    static ROOM: u8 = 0;
+    game.game_stopped.add(game_logic::event::HandlerKey::of(&ROOM, "m_game_GameStopped"), move |g: &Rc<BaseGame>| {
+        crate::rooms::post(crate::rooms::Msg::LocalGameStopped(ri, g.id()));
+    });
+    Some(Started { id: game.id(), room_type: game.room_type().0, game_type: game.game_type().0, time_type })
+}
+
+/// `m_game.RemovePlayer(player, isKick)` for a local game (game thread).
+pub fn remove_player(game_id: i32, player_id: i32, is_kick: bool) {
+    let Some(game) = find_game(game_id) else { return };
+    let gp = with(|s| s.players.iter().find(|(g, _)| *g == game_id).and_then(|(_, v)| v.iter().find(|(id, _)| *id == player_id).map(|(_, p)| p.clone())));
+    if let Some(gp) = gp {
+        if game_logic::try_catch(|| game.remove_player(&gp, is_kick)).is_none() {
+            tracing::error!("game RemovePlayer error: game {game_id} player {player_id}");
+        }
+    }
+}
+
+/// `m_game.ProcessData(packet)` for a local game (game thread).
+pub fn process_data(game_id: i32, mut pkt: Packet) {
+    if let Some(game) = find_game(game_id) {
+        game.process_data(&mut pkt);
     }
 }

@@ -84,6 +84,10 @@ pub enum Msg {
     /// `CurrentRoom.RemovePlayerUnsafe(player)` from the world boss handlers; with the bool, only
     /// when `CurrentRoom.Game != null`. Answers whether the player had a room.
     LeaveRoom(i32, bool, oneshot::Sender<bool>),
+    /// GamePlayer.GamePlayerId = value, from a local game (the game thread).
+    SetGamePlayerId(i32, i32),
+    /// A local game's GameStopped (room index, game id).
+    LocalGameStopped(usize, i32),
 }
 
 static TX: OnceLock<UnboundedSender<Msg>> = OnceLock::new();
@@ -118,6 +122,8 @@ pub struct ProxyGame {
     pub room_type: i32,
     pub game_type: i32,
     pub time_type: i32,
+    /// A game Road runs itself (GameMgr: Freedom / PvE) instead of a battle server's ProxyGame.
+    pub local: bool,
 }
 
 /// BaseRoom.
@@ -379,6 +385,8 @@ fn msg_name(m: &Msg) -> String {
         Msg::Tick => "ClearRooms".into(),
         Msg::ToRoomOthers(id, p) => format!("ToRoomOthers({id}, {})", p.code),
         Msg::LeaveRoom(..) => "LeaveRoom".into(),
+        Msg::SetGamePlayerId(..) => "SetGamePlayerId".into(),
+        Msg::LocalGameStopped(..) => "m_game_GameStopped".into(),
     }
 }
 
@@ -669,6 +677,16 @@ impl Mgr {
                     }
                 }
                 let _ = done.send(room.is_some());
+            }
+            Msg::SetGamePlayerId(id, v) => {
+                if let Some(m) = self.members.get_mut(&id) {
+                    m.game_player_id = v;
+                }
+            }
+            Msg::LocalGameStopped(ri, gid) => {
+                if self.rooms.get(ri).and_then(|r| r.game).is_some_and(|g| g.local && g.id == gid) {
+                    self.game_stopped(ri);
+                }
             }
             Msg::Fight(n, pkt) => self.fight_packet(n, pkt).await?,
             Msg::FightClosed(n) => self.fight_closed(n),
@@ -961,7 +979,16 @@ impl Mgr {
             }
         }
         if self.rooms[ri].is_playing {
-            // tempStyle / m_game.RemovePlayer: nothing for a ProxyGame
+            // tempStyle: not ported; m_game.RemovePlayer: nothing for a ProxyGame
+            if let Some(g) = self.rooms[ri].game.filter(|g| g.local) {
+                // C# calls it right here, on the room thread: wait for the game thread
+                let (tx, rx) = oneshot::channel();
+                crate::games::run(move || {
+                    crate::games::remove_player(g.id, id, is_kick);
+                    let _ = tx.send(());
+                });
+                let _ = rx.await;
+            }
             if let Some(n) = self.rooms[ri].battle {
                 if let Some(g) = self.rooms[ri].game {
                     let mut p = Packet::with_client(83, g.id);
@@ -1022,6 +1049,15 @@ impl Mgr {
 
     /// StartGame(game).
     fn room_start_game(&mut self, ri: usize, game: ProxyGame) {
+        if let Some(old) = self.rooms[ri].game.filter(|g| g.local) {
+            // m_game.RemovePlayer(item, false) for every player of the old game
+            let ids = self.rooms[ri].players();
+            crate::games::run(move || {
+                for id in ids {
+                    crate::games::remove_player(old.id, id, false);
+                }
+            });
+        }
         if self.rooms[ri].game.is_some() {
             self.game_stopped(ri);
         }
@@ -1381,17 +1417,55 @@ impl Mgr {
                     self.send_cancel_pickup(ri);
                 }
             }
-        } else if rt == RT_FREEDOM || is_pve(rt) || rt == RT_ACADEMY {
-            // GameMgr.StartPVPGame / StartPVEGame run the game inside Road: not ported
-            tracing::warn!("StartGame: room type {rt} needs the Road-side Game.Logic (not ported)");
-            self.rooms[ri].is_playing = false;
-            self.send_player_state(ri);
-            let key = if rt == RT_FREEDOM { "StartGameAction.noBattleServe".to_string() } else { "Chưa mở hoặc đã đóng！".to_string() };
-            let msg = pkt_message(MSG_CHAT_ERROR, &self.tr(&key));
-            self.send_host_then_others(ri, &msg);
-            self.send_cancel_pickup(ri);
+        } else if rt == RT_FREEDOM {
+            let started = self.start_freedom(ri).await;
+            self.start_game_result(ri, started);
+        } else if is_pve(rt) || rt == RT_ACADEMY {
+            // GameMgr.StartPVEGame: not ported yet
+            tracing::warn!("StartGame: room type {rt} needs the Road-side PVEGame (not ported)");
+            self.start_game_result(ri, None);
         }
         self.send_update_current_room(ri);
+    }
+
+    /// The Freedom branch: GameMgr.StartPVPGame on the game thread with the room's players.
+    async fn start_freedom(&mut self, ri: usize) -> Option<crate::games::Started> {
+        let add_room = crate::fight::add_room_packet(self, ri).await;
+        let mut specs = Vec::new();
+        for id in self.rooms[ri].all_players() {
+            let (Some(gp), Some(client)) = (self.game_player(id), self.client(id)) else {
+                tracing::error!("Create game error: player {id} is offline");
+                return None;
+            };
+            specs.push(crate::road_player::Spec { id, team: self.member(id).team, gp, client, world: self.world.clone(), rt: tokio::runtime::Handle::current() });
+        }
+        let r = &self.rooms[ri];
+        let (room_id, map, room_type, game_type, time_type) = (r.id, r.map_id, r.room_type, r.game_type, r.time_mode as i32);
+        let (tx, rx) = oneshot::channel();
+        crate::games::run(move || {
+            let _ = tx.send(crate::games::start_freedom(ri, room_id, add_room, specs, map, room_type, game_type, time_type));
+        });
+        rx.await.ok().flatten()
+    }
+
+    /// StartGameAction.StartGame(game).
+    fn start_game_result(&mut self, ri: usize, started: Option<crate::games::Started>) {
+        if let Some(g) = started {
+            self.rooms[ri].is_playing = true;
+            self.room_start_game(ri, ProxyGame { id: g.id, server: usize::MAX, room_type: g.room_type, game_type: g.game_type, time_type: g.time_type, local: true });
+            return;
+        }
+        let rt = self.rooms[ri].room_type;
+        self.rooms[ri].is_playing = false;
+        self.send_player_state(ri);
+        // Host.Out.SendMessage(LanguageMgr.GetTranslation(RoomType.ToString())): to the host only
+        if let Some(h) = self.rooms[ri].host {
+            self.send(h, &pkt_message(MSG_CHAT_ERROR, &self.tr(&room_type_name(rt))));
+        }
+        let key = if rt == RT_FREEDOM { "StartGameAction.noBattleServe" } else { "Chưa mở hoặc đã đóng！" };
+        let msg = pkt_message(MSG_CHAT_ERROR, &self.tr(key));
+        self.send_host_then_others(ri, &msg);
+        self.send_cancel_pickup(ri);
     }
 
     // ---------------------------------------------------------------- GAME_ROOM (94)
@@ -1907,6 +1981,9 @@ impl Mgr {
                     self.send(id, &p);
                 }
             }
+            Some(g) if g.local => {
+                crate::games::run(move || crate::games::process_data(g.id, pkt));
+            }
             Some(g) => {
                 // ProxyGame.ProcessData -> FightServerConnector.SendToGame
                 let mut p = send_to_game_packet(g.id, &mut pkt);
@@ -1972,7 +2049,7 @@ impl Mgr {
                 let room_type = pkg.read_int()?;
                 let game_type = pkg.read_int()?;
                 let time_type = pkg.read_int()?;
-                let g = ProxyGame { id: pkg.param2, server: n, room_type, game_type, time_type };
+                let g = ProxyGame { id: pkg.param2, server: n, room_type, game_type, time_type, local: false };
                 if let Some(ri) = self.find_room(n, pkg.param1) {
                     self.room_start_game(ri, g);
                 }
@@ -2140,3 +2217,34 @@ pub fn send_to_game_packet(game_id: i32, inner: &mut Packet) -> Packet {
     p
 }
 
+
+/// eRoomType.ToString() (aliases share a value; the first declared name is used here).
+fn room_type_name(rt: i32) -> String {
+    match rt {
+        0 => "Match",
+        1 => "Freedom",
+        2 => "Exploration",
+        3 => "Boss",
+        4 => "Dungeon",
+        5 => "FightLab",
+        10 => "Freshman",
+        11 => "Academy",
+        12 => "EliteGameScore",
+        13 => "EliteGameChampion",
+        14 => "WordBossFight",
+        15 => "Labyrinth",
+        17 => "ConsortiaBoss",
+        18 => "FightGround",
+        19 => "ScoreLeage",
+        20 => "CoupleBoss",
+        21 => "ActivityDungeon",
+        22 => "TransnationalFight",
+        23 => "SpecialActivityDungeon",
+        26 => "CatchBeast",
+        27 => "Encounter",
+        30 => "FightFootballTime",
+        40 => "Christmas",
+        n => return n.to_string(),
+    }
+    .to_string()
+}

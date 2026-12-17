@@ -230,27 +230,7 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
             let count = pkg.read_int()?;
             if let Some(g) = m.current_game(id) {
                 with_player!(m, id, |w, c, d| {
-                    if g.room_type == RT_MATCH {
-                        if is_win {
-                            d.row.set("Win", d.row.i32("Win") + 1);
-                        }
-                        d.row.set("Total", d.row.i32("Total") + 1);
-                    }
-                    // the events in the C# order: FightOneBloodIsWin, GameOver2v2,
-                    // GameMarryTeam, GameOver
-                    use crate::quest::{fire, guild_war_counts, Ev};
-                    if blood == 1 {
-                        fire(&w, &c, d, Ev::FightOneBloodIsWin { room_type: g.room_type, win: is_win });
-                    }
-                    if count == 4 {
-                        fire(&w, &c, d, Ev::GameOver2v2 { win: is_win });
-                    }
-                    if couple {
-                        fire(&w, &c, d, Ev::MarryTeam { room_type: g.room_type, win: is_win });
-                    }
-                    let guild_counts = guild_war_counts(&w, g.room_type, g.game_type);
-                    fire(&w, &c, d, Ev::GameOver { room_type: g.room_type, game_type: g.game_type, win: is_win, guild_counts, span, couple });
-                    crate::buffer::clear_fight_buff_one_match(d);
+                    on_game_over(&w, &c, d, g.room_type, g.game_type, is_win, _gain_xp, span, couple, blood, count);
                 })
             }
         }
@@ -402,6 +382,31 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
     Ok(())
 }
 
+/// GamePlayer.OnGameOver: Win/Total for Match rooms, then the events in the C# order
+/// (FightOneBloodIsWin, GameOver2v2, GameMarryTeam, GameOver) and ClearFightBuffOneMatch.
+#[allow(clippy::too_many_arguments)]
+pub fn on_game_over(w: &Arc<World>, c: &Arc<ClientHandle>, d: &mut PlayerData, room_type: i32, game_type: i32, is_win: bool, _gain_xp: i32, span: bool, couple: bool, blood: i32, count: i32) {
+    if room_type == RT_MATCH {
+        if is_win {
+            d.row.set("Win", d.row.i32("Win") + 1);
+        }
+        d.row.set("Total", d.row.i32("Total") + 1);
+    }
+    use crate::quest::{fire, guild_war_counts, Ev};
+    if blood == 1 {
+        fire(w, c, d, Ev::FightOneBloodIsWin { room_type, win: is_win });
+    }
+    if count == 4 {
+        fire(w, c, d, Ev::GameOver2v2 { win: is_win });
+    }
+    if couple {
+        fire(w, c, d, Ev::MarryTeam { room_type, win: is_win });
+    }
+    let guild_counts = guild_war_counts(w, room_type, game_type);
+    fire(w, c, d, Ev::GameOver { room_type, game_type, win: is_win, guild_counts, span, couple });
+    crate::buffer::clear_fight_buff_one_match(d);
+}
+
 /// GamePlayer.AddGP.
 pub async fn add_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, gp: i32) -> i32 {
     add_gp_x2(world, c, d, gp, true).await
@@ -474,7 +479,7 @@ async fn set_level(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, val
 }
 
 /// GamePlayer.RemoveGP.
-async fn remove_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, gp: i32) {
+pub async fn remove_gp(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, gp: i32) {
     if gp <= 0 {
         return;
     }
@@ -516,7 +521,7 @@ pub fn add_offer(c: &ClientHandle, d: &mut PlayerData, mut value: i32, is_rate: 
 }
 
 /// GamePlayer.RemoveOffer.
-fn remove_offer(c: &ClientHandle, d: &mut PlayerData, mut value: i32) {
+pub fn remove_offer(c: &ClientHandle, d: &mut PlayerData, mut value: i32) -> i32 {
     if value > 0 {
         if value >= d.row.i32("Offer") {
             value = d.row.i32("Offer");
@@ -524,11 +529,13 @@ fn remove_offer(c: &ClientHandle, d: &mut PlayerData, mut value: i32) {
         d.row.set("Offer", d.row.i32("Offer") - value);
         props::on_properties_changed(c, d);
         props::on_properties_changed(c, d);
+        return value;
     }
+    0
 }
 
 /// GamePlayer.UsePropItem.
-async fn use_prop_item(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, bag_t: i32, place: i32, template_id: i32, is_living: bool) -> bool {
+pub async fn use_prop_item(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, bag_t: i32, place: i32, template_id: i32, is_living: bool) -> bool {
     if bag_t == 1 && (10001..=10008).contains(&template_id) {
         // PropItemMgr.FindFightingProp: the fight props are templates 10001-10008
         if is_living && world.template(template_id).is_some() {
@@ -556,14 +563,21 @@ async fn use_prop_item(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData,
 
 /// GamePlayer.AddTemplate(cloneItem, bagType, count, BatleTypeGet).
 async fn add_template_battle(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, item: ItemInfo, bag_t: i32) {
+    add_template_view(world, c, d, item, bag_t, "BatleTypeGet").await;
+}
+
+/// GamePlayer.AddTemplate(cloneItem, bagType, count, gameView): the fight bag takes it directly
+/// (FightBag.AddItem), else AddTemplate(..., "no").
+pub async fn add_template_view(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, item: ItemInfo, bag_t: i32, view: &str) -> bool {
     if bag_t == d.fight.bag_type {
         let begin = d.fight.begin_slot;
-        if d.fight.try_add_item(item, begin).is_ok() {
+        let added = d.fight.try_add_item(item, begin).is_ok();
+        if added {
             bag::commit_bag(world, c, d, bag_t).await;
         }
-        return;
+        return added;
     }
-    mail::add_template_item_view(world, c, d, item, bag_t, "BatleTypeGet").await;
+    mail::add_template_item_view(world, c, d, item, bag_t, view).await
 }
 
 /// HandlePlayerConsortiaFight -> ConsortiaMgr.ConsortiaFight.

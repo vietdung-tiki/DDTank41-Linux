@@ -1,7 +1,7 @@
 # Phase 6: games run inside Road (PvE + Freedom PvP), plan
 
-Status 2026-12-17: phases 1-5 of GAMESERVER_PLAN.md are ported (5c EventLiveInventory left). Nothing below is
-started.
+Status 2026-12-17: phases 1-5 of GAMESERVER_PLAN.md are ported (5c EventLiveInventory left). Step 4 (Freedom PvP
+host) is done, see ROAD_STATUS.md "Phase 6a"; PvE (steps 1, 5) is next.
 
 ## What C# does
 
@@ -48,8 +48,7 @@ started.
 6. **Determinism:** C# Det (shared seeded Random, virtual clock) already exists for Fighting; replay traces of PvE
    games can be produced the same way (`tools/FightHarness` extended to PVEGame) for byte-for-byte checks.
 
-## Open questions (for the user)
+## Decisions (2026-12-17)
 
-- Order: Freedom PvP host first (smaller), or straight to PvE?
-- Work split: one agent at a time, or the Fighting-port style (skeleton by one author, then one agent per file
-  group in parallel)? The parallel style is faster but costs much more usage.
+- Freedom PvP host first, then PvE.
+- One part at a time, no parallel multi-agent port.

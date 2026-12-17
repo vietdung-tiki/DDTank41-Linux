@@ -490,6 +490,15 @@ impl Inventory {
     }
 
     /// AbstractInventory.UpdateItem.
+    /// AbstractInventory.ClearBag: RemoveItem for every item from BeginSlot (the caller commits).
+    pub fn clear_bag(&mut self) {
+        for i in self.begin_slot..self.capacity {
+            if self.get(i).is_some() {
+                self.remove_at(i);
+            }
+        }
+    }
+
     pub fn update_item(&mut self, place: i32) {
         match self.get(place) {
             Some(i) if i.count <= 0 => {

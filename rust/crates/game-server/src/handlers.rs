@@ -7,6 +7,7 @@
 //! | 15 | UserAnswerHandler | openFunction + UpdateAnswerSite (15); answer drops (type 1) not ported |
 //! | 16 | UserEnterSceneHandler | Begin/CommitChanges (38 + 67), EnterWaitingRoom (18, 94) |
 //! | 21 | UserLeaveSceneHandler | ExitWaitingRoom (21) |
+//! | 251 | MarryStateHandler | 1: EnterWaitingRoom (18, 94); 0 (marry rooms) not ported |
 //! | 161 | UserLuckyNumHandler | no-op |
 //! | 213 | UseLogHandler (registered after MarryInfoUpdateHandler) | no-op |
 //! | 218 | UserGetGiftHandler (registered after PlayerGiftHandler) | SendGetUserGift |
@@ -82,6 +83,13 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
             crate::rooms::post(crate::rooms::Msg::EnterWaitingRoom(player.id));
         }
         21 => crate::rooms::post(crate::rooms::Msg::ExitWaitingRoom(player.id)),
+        // MarryStateHandler (SCENE_STATE): 0 is for marry rooms (not ported, IsInMarryRoom is
+        // always false), 1 = RoomMgr.EnterWaitingRoom
+        251 => {
+            if pkg.read_int()? == 1 {
+                crate::rooms::post(crate::rooms::Msg::EnterWaitingRoom(player.id));
+            }
+        }
         // GAME_ROOM, GAME_CMD, GAME_MISSION_START: the room task
         94 | 91 | 82 | 19 => crate::rooms::post(crate::rooms::Msg::Client(player.id, pkg.clone())),
         161 => {
