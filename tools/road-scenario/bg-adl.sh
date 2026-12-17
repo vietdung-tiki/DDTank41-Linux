@@ -9,7 +9,7 @@ sed -e "s#<id>vd.ddtank.air</id>#<id>$1</id>#" -e 's#<fullScreen>true</fullScree
     -e 's#<visible>true</visible>#<visible>true</visible><x>-3000</x><y>0</y>#' $AIR/build/app.xml > $XML
 front=$(osascript -e 'tell application "System Events" to get bundle identifier of first process whose frontmost is true' 2>/dev/null)
 cd $AIR
-"$AIR_SDK/bin/adl" -profile mobileDevice -screensize 720x1280:720x1280 $XML build -- http://127.0.0.1:16400 $2 "$(cat $3)" 3600 > $4 2>&1 &
+"$AIR_SDK/bin/adl" -profile mobileDevice -screensize 1200x800:1200x800 $XML build -- http://127.0.0.1:16400 $2 "$(cat $3)" 3600 > $4 2>&1 &
 pid=$!
 # give the focus back as soon as adl takes it (up to 15 s)
 for i in $(seq 1 30); do
