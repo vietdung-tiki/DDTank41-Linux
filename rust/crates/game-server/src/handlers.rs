@@ -21,6 +21,7 @@
 //! | 68 | PetHandler (PetLogicProcessor sub-types; 19 is in `farm.rs`) | `pet.rs` |
 //! | 81 | FarmHandler (FarmLogicProcessor sub-types) | `farm.rs` |
 //! | 166 | LittleGameHandler (LittleGameLogicProcessor sub-types) | `little_game.rs` |
+//! | 102 | WorldBossHandler (WorldBossLogicProcessor sub-types 32-38) | `world_boss.rs` |
 //! | 131 | LabyrinthHandler (the clean-out; floors are PvE) | `labyrinth.rs` |
 //! | 300, 221 | baoltfunction (speed-hack check) / UserSendGiftHandler | `misc.rs` |
 //! | 5, 13, 103, 258, 259 | SyncSystemDate / DailyAward / DailyRecord / NoviceActivityGetAward / FirstRechargeGetAward | `daily.rs` |
@@ -176,6 +177,7 @@ pub async fn handle(world: &Arc<World>, client: &Arc<ClientHandle>, pkg: &mut Pa
         68 => crate::pet::handle(world, client, &player, pkg).await?,
         81 => crate::farm::handle(world, client, &player, pkg).await?,
         166 => crate::little_game::handle(world, client, &player, pkg).await?,
+        102 => crate::world_boss::handle(world, client, &player, pkg).await?,
         131 => {
             let mut g = player.data.lock().await;
             let Some(d) = g.as_mut() else { return Ok(true) };

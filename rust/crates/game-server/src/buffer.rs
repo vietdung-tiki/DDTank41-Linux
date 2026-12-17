@@ -14,7 +14,13 @@
 //! - 400-406 WorldBoss*: ValidDate replaced;
 //! - otherwise AbstractBuffer.Start: IsExist = true, added to the list.
 //!
-//! Not modelled: GamePlayer.FightBuffs (the fight reads the buffers directly), GPAddPlus /
+//! GamePlayer.FightBuffs is modelled only where it changes saved state: `BufState::fight` holds the
+//! world boss money buffers (402 WorldBossHP_MoneyBuff, 403 WorldBossAttrack_MoneyBuff) whose own
+//! BufferInfo is in FightBuffs (added by their first Start; removed by Stop and
+//! ClearFightBuffOneMatch). A later Start of the type adds its Value to that same object and bumps
+//! its ValidCount (below 20), so the saved buffer changes too.
+//!
+//! Not modelled: the rest of GamePlayer.FightBuffs (the fight reads the buffers directly), GPAddPlus /
 //! OfferAddPlus / CanUseProp / KickProtect flags (derived from `buffers` where used), the 185
 //! sent to the current room.
 
@@ -33,6 +39,8 @@ pub struct BufState {
     clear: Vec<Buffer>,
     changed: Vec<Buffer>,
     changes: i32,
+    /// The 402 / 403 buffers whose BufferInfo is in GamePlayer.FightBuffs.
+    fight: Vec<i32>,
 }
 
 /// BufferList.CreateBuffer: whether the type has a buffer class.
@@ -94,10 +102,23 @@ pub fn start(world: &World, c: &ClientHandle, d: &mut PlayerData, mut b: Buffer)
         }
         let e = e.clone();
         changed(world, c, d, e);
+        // WorldBoss*_MoneyBuffBuffer.Start: the FightBuffs entry of the type (the buffer's own
+        // BufferInfo, after the 185 went out) stacks the new Value
+        if (t == 402 || t == 403) && d.buf.fight.contains(&t) {
+            if let Some(e) = d.buffers.iter_mut().find(|e| e.type_ == t) {
+                if e.valid_count < 20 {
+                    e.value += b.value;
+                    e.valid_count += 1;
+                }
+            }
+        }
         return;
     }
     // AbstractBuffer.Start + BufferList.AddBuffer
     b.is_exist = true;
+    if (t == 402 || t == 403) && !d.buf.fight.contains(&t) {
+        d.buf.fight.push(t);
+    }
     if !d.buf.types.contains(&t) && !d.buf.ctypes.contains(&t) {
         d.buffers.push(b.clone());
         if is_consortia_buff(t) {
@@ -113,6 +134,7 @@ pub fn start(world: &World, c: &ClientHandle, d: &mut PlayerData, mut b: Buffer)
 pub fn stop(world: &World, c: &ClientHandle, d: &mut PlayerData, t: i32) {
     let Some(i) = d.buffers.iter().position(|e| e.type_ == t) else { return };
     let mut b = d.buffers.remove(i);
+    d.buf.fight.retain(|x| *x != t);
     b.is_exist = false;
     d.buf.clear.push(b.clone());
     changed(world, c, d, b);
@@ -235,6 +257,12 @@ pub async fn load(world: &World, c: &ClientHandle, d: &mut PlayerData) {
         update_changed(world, c, d);
     }
     update(world, c, d);
+    clear_fight_buff_one_match(d);
+}
+
+/// GamePlayer.ClearFightBuffOneMatch: the world boss buffers (400-406) leave FightBuffs.
+pub fn clear_fight_buff_one_match(d: &mut PlayerData) {
+    d.buf.fight.retain(|t| !(400..=406).contains(t));
 }
 
 /// BufferList.SaveToDatabase: SaveBuffer (SP_User_Buff_Add) for each buffer but the

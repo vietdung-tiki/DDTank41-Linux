@@ -81,6 +81,9 @@ pub enum Msg {
     Tick,
     /// `m_currentRoom.SendToAll(pkg, this)` from a player's thread (GamePlayer.UpdateProperties).
     ToRoomOthers(i32, Packet),
+    /// `CurrentRoom.RemovePlayerUnsafe(player)` from the world boss handlers; with the bool, only
+    /// when `CurrentRoom.Game != null`. Answers whether the player had a room.
+    LeaveRoom(i32, bool, oneshot::Sender<bool>),
 }
 
 static TX: OnceLock<UnboundedSender<Msg>> = OnceLock::new();
@@ -97,6 +100,14 @@ pub async fn quit(id: i32) {
     let (tx, rx) = oneshot::channel();
     post(Msg::Quit(id, tx));
     let _ = rx.await;
+}
+
+/// `CurrentRoom.RemovePlayerUnsafe(player)` (only if the room has a game when `only_in_game`);
+/// false when the player has no room (C#'s `CurrentRoom` is null).
+pub async fn leave_room(id: i32, only_in_game: bool) -> bool {
+    let (tx, rx) = oneshot::channel();
+    post(Msg::LeaveRoom(id, only_in_game, tx));
+    rx.await.unwrap_or(false)
 }
 
 /// ProxyGame (Battle/ProxyGame.cs): the game a Fighting server runs for a room.
@@ -367,6 +378,7 @@ fn msg_name(m: &Msg) -> String {
         Msg::Ring(p) => format!("Ring({})", p.code),
         Msg::Tick => "ClearRooms".into(),
         Msg::ToRoomOthers(id, p) => format!("ToRoomOthers({id}, {})", p.code),
+        Msg::LeaveRoom(..) => "LeaveRoom".into(),
     }
 }
 
@@ -648,6 +660,15 @@ impl Mgr {
                     self.waiting_remove(id);
                 }
                 let _ = done.send(());
+            }
+            Msg::LeaveRoom(id, only_in_game, done) => {
+                let room = self.member(id).room;
+                if let Some(ri) = room {
+                    if !only_in_game || self.rooms[ri].game.is_some() {
+                        self.remove_player_unsafe(ri, id, false).await;
+                    }
+                }
+                let _ = done.send(room.is_some());
             }
             Msg::Fight(n, pkt) => self.fight_packet(n, pkt).await?,
             Msg::FightClosed(n) => self.fight_closed(n),
@@ -1386,7 +1407,12 @@ impl Mgr {
                 let name = pkt.read_string()?;
                 let pwd = pkt.read_string()?;
                 if room_type == RT_WORLDBOSS {
-                    // the world boss is not ported: RoomMgr.WorldBossRoom.WorldOpen is false
+                    // `!WorldOpen || Blood <= 0`: always (see world_boss.rs, nothing opens the world
+                    // boss). The open path (GetTimeDelay, WorldbossBood, the 400/406 buffers) needs PvE.
+                    if !self.world.boss.closed_for_fight() {
+                        tracing::error!("WorldBoss fight rooms are not ported (PvE)");
+                        return Ok(());
+                    }
                     if let Some(ri) = room {
                         self.remove_player_unsafe(ri, id, false).await;
                     }

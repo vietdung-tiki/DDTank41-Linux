@@ -376,6 +376,8 @@ impl GamePlayer {
         crate::rooms::quit(self.id).await;
         // ConsortiaTaskMgr.RemovePlayer (not ported), LittleGameWorldMgr.RemovePlayer
         crate::little_game::quit(world, self.id);
+        // RoomMgr.WorldBossRoom.RemovePlayer
+        crate::world_boss::quit(world, self.id).await;
         {
             let mut g = self.data.lock().await;
             if let Some(d) = g.as_mut() {
@@ -1121,7 +1123,7 @@ pub async fn login(world: &Arc<World>, client: &Arc<ClientHandle>, player: &Arc<
     // grade >= 30: SendPlayerFigSpiritinit (gem stones): phase 5
     out::send_update_first_recharge(client, d.row.bool("IsRecharged"), d.row.bool("IsGetAward"));
     // ChargeToUser, ConsortiaTaskMgr.AddPlayer: not ported
-    out::send_open_world_boss(client, 646, 1241);
+    crate::world_boss::send_open_login(world, client);
     if world.prop_date("LeftRouterEndDate").map(|t| t > now()).unwrap_or(false) {
         out::send_left_roulete_open(world, client, &d.extra);
     }

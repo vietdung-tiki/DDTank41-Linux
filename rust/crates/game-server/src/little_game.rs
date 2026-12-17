@@ -19,6 +19,7 @@ use parking_lot::Mutex;
 use tokio::task::AbortHandle;
 
 use crate::client::ClientHandle;
+use crate::net_dict::NetDict;
 use crate::out;
 use crate::player::{GamePlayer, PlayerData};
 use crate::world::{now, World};
@@ -150,51 +151,6 @@ enum Obj {
     Bogu,
 }
 
-/// Dictionary<int, object> with .NET's enumeration order: a removed slot is reused (last
-/// freed first) by the next Add.
-#[derive(Default)]
-struct NetDict {
-    entries: Vec<Option<(i32, Obj)>>,
-    free: Vec<usize>,
-}
-
-impl NetDict {
-    fn index(&self, k: i32) -> Option<usize> {
-        self.entries.iter().position(|e| matches!(e, Some((key, _)) if *key == k))
-    }
-
-    fn contains(&self, k: i32) -> bool {
-        self.index(k).is_some()
-    }
-
-    fn get(&self, k: i32) -> Option<&Obj> {
-        self.index(k).and_then(|i| self.entries[i].as_ref().map(|e| &e.1))
-    }
-
-    /// false when the key exists (Dictionary.Add throws ArgumentException).
-    fn add(&mut self, k: i32, v: Obj) -> bool {
-        if self.contains(k) {
-            return false;
-        }
-        match self.free.pop() {
-            Some(i) => self.entries[i] = Some((k, v)),
-            None => self.entries.push(Some((k, v))),
-        }
-        true
-    }
-
-    fn remove(&mut self, k: i32) {
-        if let Some(i) = self.index(k) {
-            self.entries[i] = None;
-            self.free.push(i);
-        }
-    }
-
-    fn iter(&self) -> impl Iterator<Item = &(i32, Obj)> {
-        self.entries.iter().flatten()
-    }
-}
-
 pub struct Lw {
     is_open: bool,
     config: Config,
@@ -202,7 +158,7 @@ pub struct Lw {
     player_count: i32,
     bogu_count: i32,
     bogu_count2: i32,
-    objects: NetDict,
+    objects: NetDict<Obj>,
     bogus: HashMap<i32, Bogu>,
     infos: HashMap<i32, Info>,
     timers: Vec<AbortHandle>,
@@ -1133,21 +1089,6 @@ fn report_score(world: &World, client: &Arc<ClientHandle>, d: &mut PlayerData, p
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn net_dict_reuses_last_freed_slot() {
-        let mut d = NetDict::default();
-        for k in [1, 2, 3, 4] {
-            assert!(d.add(k, Obj::Bogu));
-        }
-        d.remove(2);
-        d.remove(3);
-        assert!(d.add(5, Obj::Bogu));
-        assert!(d.add(6, Obj::Bogu));
-        assert!(!d.add(6, Obj::Bogu));
-        let keys: Vec<i32> = d.iter().map(|e| e.0).collect();
-        assert_eq!(keys, vec![1, 6, 5, 4]);
-    }
 
     #[test]
     fn config_parse() {

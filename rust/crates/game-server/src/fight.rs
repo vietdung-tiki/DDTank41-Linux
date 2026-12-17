@@ -250,6 +250,7 @@ pub async fn player_packet(m: &mut Mgr, n: usize, mut pkg: Packet) -> anyhow::Re
                     }
                     let guild_counts = guild_war_counts(&w, g.room_type, g.game_type);
                     fire(&w, &c, d, Ev::GameOver { room_type: g.room_type, game_type: g.game_type, win: is_win, guild_counts, span, couple });
+                    crate::buffer::clear_fight_buff_one_match(d);
                 })
             }
         }

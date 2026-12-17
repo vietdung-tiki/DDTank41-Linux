@@ -116,6 +116,7 @@ async fn process(world: &Arc<World>, mut p: Packet) {
                     c.send(&mut p.clone());
                 }
             }
+            79 | 80 | 81 | 82 | 83 | 85 => crate::world_boss::center_packet(world, p.code, &mut p).await?,
             19 => crate::consortia::center_chat(world, &mut p)?,
             37 => crate::social::center_chat_personal(world, &mut p)?,
             38 => {

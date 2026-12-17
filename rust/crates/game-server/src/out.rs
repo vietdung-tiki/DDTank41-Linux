@@ -489,41 +489,6 @@ pub fn send_luck_star_open(c: &ClientHandle, id: i32) {
     c.send(&mut p);
 }
 
-/// SendOpenWorldBoss(X, Y): WORLDBOSS_CMD (102), RoomMgr.WorldBossRoom in its initial state (no
-/// world boss event is ported).
-pub fn send_open_world_boss(c: &ClientHandle, x: i32, y: i32) {
-    let mut p = Packet::new(102);
-    p.write_byte(0); // OPEN
-    p.write_string("0"); // BossResourceId
-    p.write_int(0); // CurrentPve
-    p.write_string("Thần thú");
-    p.write_string("boss");
-    p.write_int(0); // MaxBlood
-    p.write_int(0);
-    p.write_int(0);
-    p.write_int(1);
-    p.write_int(if x == 0 { 265 } else { x });
-    p.write_int(if y == 0 { 1030 } else { y });
-    p.write_datetime(&ddt_core::netfmt::dt_min()); // BeginTime
-    p.write_datetime(&ddt_core::netfmt::dt_min()); // EndTime
-    p.write_int(0); // FightTime
-    p.write_bool(true); // FightOver
-    p.write_bool(true); // RoomClose
-    p.write_int(11573); // TicketId
-    p.write_int(0); // NeedTicketCount
-    p.write_int(15); // TimeCd
-    p.write_int(1000); // ReviveMoney
-    p.write_int(1);
-    p.write_int(1);
-    p.write_string("Tăng Sát Thương");
-    p.write_int(30);
-    p.write_string("Sát thương cơ bản tăng 200.");
-    p.write_int(-1);
-    p.write_bool(true);
-    p.write_bool(false);
-    c.send(&mut p);
-}
-
 /// SendSceneAddPlayer: SCENE_ADD_USER (18).
 pub fn scene_add_player(d: &PlayerData) -> Packet {
     let r = &d.row;

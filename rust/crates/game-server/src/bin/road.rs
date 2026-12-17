@@ -140,6 +140,7 @@ async fn start(settings: AppSettings) -> anyhow::Result<()> {
         players: parking_lot::Mutex::new(HashMap::new()),
         rng: Arc::new(parking_lot::Mutex::new(ddt_core::net::NetRandom::new(game_server::world::rng_seed()))),
         little: Default::default(),
+        boss: Default::default(),
     });
     // RankMgr.Init: UpdateRank + rank dates now, then every hour
     world.reload_ranks().await;

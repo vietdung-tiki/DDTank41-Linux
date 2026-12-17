@@ -310,6 +310,8 @@ pub struct World {
     pub rng: Arc<Mutex<ddt_core::net::NetRandom>>,
     /// LittleGameWorldMgr.
     pub little: Arc<crate::little_game::LittleWorld>,
+    /// RoomMgr.WorldBossRoom.
+    pub boss: crate::world_boss::WorldBossRoom,
     /// ActiveSystemMgr.m_recordList: the lucky star reward records (TemplateID, Count, nickName).
     pub luck_star_records: Mutex<Vec<(i32, i32, String)>>,
 }

@@ -11,6 +11,8 @@ pub mod card;
 pub mod pet;
 pub mod farm;
 pub mod little_game;
+pub mod net_dict;
+pub mod world_boss;
 pub mod battle;
 pub mod center;
 pub mod client;
