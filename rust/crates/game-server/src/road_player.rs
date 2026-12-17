@@ -161,6 +161,133 @@ fn sync_character(c: &PlayerInfo, d: &crate::player::PlayerData) {
     c.total.set(r.i32("Total"));
 }
 
+/// GamePlayer.permissionChars.
+const PERMISSION_CHARS: [char; 4] = ['1', '3', '7', 'F'];
+/// GamePlayer.fightlabpermissionChars.
+const FIGHTLAB_PERMISSION_CHARS: [char; 4] = ['0', '1', '2', '3'];
+
+/// GamePlayer.m_pvepermissions: PlayerCharacter.PvePermission, or InitPvePermission (50 x '1')
+/// when it is empty (LoadFromDatabase; every change writes both).
+fn pve_permissions(d: &crate::player::PlayerData) -> Vec<char> {
+    let s = d.row.str("PvePermission");
+    if s.is_empty() {
+        vec!['1'; 50]
+    } else {
+        s.chars().collect()
+    }
+}
+
+/// GamePlayer.m_fightlabpermissions: PlayerCharacter.FightLabPermission, or
+/// InitFightLabPermission ('1' then 49 x '0') when it is empty.
+fn fight_lab_permissions(d: &crate::player::PlayerData) -> Vec<char> {
+    let s = d.row.str("FightLabPermission");
+    if s.is_empty() {
+        let mut v = vec!['0'; 50];
+        v[0] = '1';
+        v
+    } else {
+        s.chars().collect()
+    }
+}
+
+/// `array[index]` with C#'s IndexOutOfRangeException.
+fn at<T: Copy>(a: &[T], index: i32, what: &str) -> Result<T, String> {
+    if index < 0 || index as usize >= a.len() {
+        return Err(format!("IndexOutOfRangeException: {what}[{index}]"));
+    }
+    Ok(a[index as usize])
+}
+
+/// GamePlayer.IsPvePermission(copyId, hardLevel) (GamePlayer.cs:2918). Err = the C# exception.
+pub fn is_pve_permission(d: &crate::player::PlayerData, copy_id: i32, hard_level: i32) -> Result<bool, String> {
+    let perm = pve_permissions(d);
+    if copy_id <= perm.len() as i32 && copy_id > 0 {
+        return Ok(perm[copy_id as usize - 1] >= at(&PERMISSION_CHARS, hard_level, "permissionChars")?);
+    }
+    Ok(true)
+}
+
+/// GamePlayer.IsFightLabPermission(copyId, hardLevel) (GamePlayer.cs:3221). Err = the C# exception.
+pub fn is_fight_lab_permission(d: &crate::player::PlayerData, copy_id: i32, hard_level: i32) -> Result<bool, String> {
+    let perm = fight_lab_permissions(d);
+    if copy_id > perm.len() as i32 || copy_id <= 0 {
+        return Ok(true);
+    }
+    let num = (copy_id - 5) * 2;
+    Ok(at(&perm, num, "m_fightlabpermissions")? >= at(&FIGHTLAB_PERMISSION_CHARS, hard_level + 1, "fightlabpermissionChars")?)
+}
+
+/// GamePlayer.SetPvePermission(copyId, hardLevel) (GamePlayer.cs:5014). Err = the C# exception.
+fn set_pve_permission(c: &ClientHandle, d: &mut crate::player::PlayerData, copy_id: i32, hard_level: i32) -> Result<bool, String> {
+    let mut perm = pve_permissions(d);
+    if copy_id <= perm.len() as i32 && copy_id > 0 && hard_level != EHardLevel::Epic.0 {
+        let need = at(&PERMISSION_CHARS, if hard_level - 1 < 0 { hard_level } else { hard_level - 1 }, "permissionChars")?;
+        if perm[copy_id as usize - 1] == need {
+            perm[copy_id as usize - 1] = at(&PERMISSION_CHARS, hard_level, "permissionChars")?;
+            d.row.set("PvePermission", perm.iter().collect::<String>());
+            props::on_properties_changed(c, d);
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The rewards part of GamePlayer.SetFightLabPermission (GamePlayer.cs:3144-3191): the
+/// DropInventory.FightLabUserDrop items (drawn by the engine on the game thread) into the prop bag
+/// or the mail, the special items as gold / money / gift token / GP, and the GM notice.
+async fn fight_lab_rewards(w: &World, c: &Arc<ClientHandle>, d: &mut crate::player::PlayerData, info: Vec<Option<crate::item::ItemInfo>>) {
+    let (mut gold, mut money, mut gift_token, mut gp) = (0, 0, 0, 0);
+    let mut flag = false;
+    let mut text = bag::tr(w, "Phần thưởng từ phòng tập", &[]) + ": ";
+    let count = info.len();
+    for item in info {
+        // an engine item whose template Road does not know: C# would have the same item here
+        let Some(item) = item else { continue };
+        let name = w.template(item.template_id).map(|t| t.name.clone()).unwrap_or_default();
+        text = text + &bag::tr(w, "Game.Server.Quests.FinishQuest.RewardProp", &[&name, &item.count]) + " ";
+        let special = matches!(item.template_id, 11107 | -100 | -200 | -300);
+        if count > 0 && d.prop.empty_count(d.prop.begin_slot) < 1 {
+            if !special {
+                let content = bag::tr(w, "Game.Server.GameUtils.Content2", &[]);
+                let title = bag::tr(w, "Game.Server.GameUtils.Title2", &[]);
+                if crate::mail::send_items_to_mail(w, c, d, vec![item.clone()], Some(&content), Some(&title), crate::mail::MAIL_TYPE_ITEM_OVERDUE).await {
+                    crate::mail::send_mail_response(w, d.id(), crate::mail::MAIL_RESP_RECEIVER);
+                }
+                flag = true;
+            }
+        } else if !special {
+            let stacked = d.prop.stack_item_to_another(&item);
+            if !stacked {
+                let begin = d.prop.begin_slot;
+                let _ = d.prop.try_add_item(item.clone(), begin);
+            }
+            // outside Begin/CommitChanges: the bag update goes out at once
+            bag::commit_bag(w, c, d, 1).await;
+        }
+        // ItemInfo.FindSpecialItemInfo(item, ref gold, ref money, ref giftToken, ref gp)
+        match item.template_id {
+            -300 => gift_token += item.count,
+            -200 => money += item.count,
+            -100 => gold += item.count,
+            11107 => gp += item.count,
+            _ => {}
+        }
+    }
+    bag::add_gold(c, d, gold);
+    crate::mail::add_money(w, c, d, money).await;
+    bag::add_gift_token(c, d, gift_token);
+    fight::add_gp_x2(w, c, d, gp, false).await;
+    if flag {
+        text += &bag::tr(w, "Game.Server.GameUtils.Title2", &[]);
+    }
+    out::send_message(c, MSG_GM_NOTICE, &text);
+}
+
+/// eMessageType.GM_NOTICE.
+const MSG_GM_NOTICE: i32 = 0;
+/// eMessageType.ChatNormal.
+const MSG_CHAT_NORMAL: i32 = 2;
+
 impl RoadPlayer {
     /// Decodes one player of SendAddRoom's list (the reads of Fighting's
     /// ServerClient.HandleGameRoomCreate).
@@ -415,11 +542,15 @@ impl GamePlayer for RoadPlayer {
     fn player_character(&self) -> Rc<PlayerInfo> {
         self.character.clone()
     }
+    /// GamePlayer.ProcessLabyrinthAward (a plain property, set by LoadLabyrinth / InitProcessAward /
+    /// UpdateLabyrinth): read live from the player's labyrinth state.
     fn process_labyrinth_award(&self) -> String {
-        self.process_labyrinth_award.borrow().clone()
+        with_data!(self, |_w, _c, d| d.laby.process_award.clone()).unwrap_or_else(|| self.process_labyrinth_award.borrow().clone())
     }
     fn set_process_labyrinth_award(&self, value: &str) {
         *self.process_labyrinth_award.borrow_mut() = value.to_string();
+        let v = value.to_string();
+        with_data!(self, |_w, _c, d| d.laby.process_award = v);
     }
     fn second_weapon(&self) -> Option<Rc<EItem>> {
         self.second_weapon.clone()
@@ -589,17 +720,16 @@ impl GamePlayer for RoadPlayer {
     fn get_base_defence(&self) -> f64 {
         self.base_defence
     }
+    /// GamePlayer.LogAddMoney: an empty body in C#.
     fn log_add_money(&self, _master_type: AddMoneyType, _son_type: AddMoneyType, _user_id: i32, _moneys: i32, _spare_money: i32) {}
     /// GamePlayer.OnGameOver.
     fn on_game_over(&self, game: &Rc<BaseGame>, is_win: bool, gain_gp: i32, is_span_area: bool, is_couple: bool, blood: i32, player_count: i32) {
         let (room_type, game_type) = (game.room_type().0, game.game_type().0);
         with_data!(self, |w, c, d| fight::on_game_over(&w, &c, d, room_type, game_type, is_win, gain_gp, is_span_area, is_couple, blood, player_count));
     }
-    /// GamePlayer.OnKillingBoss (GamePlayer.cs:3587): raises `AfterKillingBoss` (quest / achievement
-    /// handlers), not ported yet (6b-4).
-    fn on_killing_boss(&self, _game: &Rc<BaseGame>, npc: &'static NpcInfo, _damage: i32) {
-        self.not_ported(&format!("OnKillingBoss (npc {})", npc.id));
-    }
+    /// GamePlayer.OnKillingBoss (GamePlayer.cs:3587): raises `AfterKillingBoss`, which nothing in
+    /// Game.Server subscribes to.
+    fn on_killing_boss(&self, _game: &Rc<BaseGame>, _npc: &'static NpcInfo, _damage: i32) {}
     /// GamePlayer.OnKillingLiving.
     fn on_killing_living(&self, game: &Rc<BaseGame>, type_: i32, id: i32, is_living: bool, _demage: i32) {
         let (room_type, game_type) = (game.room_type().0, game.game_type().0);
@@ -608,8 +738,18 @@ impl GamePlayer for RoadPlayer {
             crate::quest::fire(&w, &c, d, crate::quest::Ev::KillingLiving { room_type, game_type, guild_counts, type_, id, living: is_living });
         });
     }
-    fn on_mission_over(&self, _game: &Rc<BaseGame>, _is_win: bool, _mission_id: i32, _turn_num: i32) {
-        self.not_ported("OnMissionOver (PvE)");
+    /// GamePlayer.OnMissionOver (GamePlayer.cs:3628): MissionOver (quests GameCopyOver /
+    /// GameCopyPass, achievements), MissionTurnOver on a win (GameMissionOverCondition,
+    /// StartMissionCondition), MissionFullOver (ConsortiaTask MissionCompleteCondition: its
+    /// subscriptions come from ConsortiaTaskMgr.AddPlayer, not ported, so nothing listens).
+    fn on_mission_over(&self, game: &Rc<BaseGame>, is_win: bool, mission_id: i32, turn_num: i32) {
+        let (room_type, game_type) = (game.room_type().0, game.game_type().0);
+        with_data!(self, |w, c, d| {
+            crate::quest::fire(&w, &c, d, crate::quest::Ev::MissionOver { game_type, mission: mission_id, win: is_win });
+            if is_win {
+                crate::quest::fire(&w, &c, d, crate::quest::Ev::MissionTurnOver { room_type, mission: mission_id, turn: turn_num });
+            }
+        });
     }
     /// GamePlayer.RemoveGold.
     fn remove_gold(&self, value: i32) -> i32 {
@@ -656,13 +796,15 @@ impl GamePlayer for RoadPlayer {
     fn send_consortia_fight(&self, _consortia_id: i32, _riches: i32, _msg: &str) {
         self.not_ported("SendConsortiaFight");
     }
-    fn set_pve_permission(&self, _mission_id: i32, _hard_level: EHardLevel) -> bool {
-        self.not_ported("SetPvePermission (PvE)");
-        true
+    /// GamePlayer.SetPvePermission(copyId, hardLevel).
+    fn set_pve_permission(&self, copy_id: i32, hard_level: EHardLevel) -> bool {
+        let r = with_data!(self, |_w, c, d| set_pve_permission(&c, d, copy_id, hard_level.0)).unwrap_or(Ok(false));
+        r.unwrap_or_else(|e| panic!("{e}"))
     }
-    fn is_pve_permission(&self, _mission_id: i32, _hard_level: EHardLevel) -> bool {
-        self.not_ported("IsPvePermission (PvE)");
-        true
+    /// GamePlayer.IsPvePermission(copyId, hardLevel).
+    fn is_pve_permission(&self, copy_id: i32, hard_level: EHardLevel) -> bool {
+        let r = with_data!(self, |_w, _c, d| is_pve_permission(d, copy_id, hard_level.0)).unwrap_or(Ok(true));
+        r.unwrap_or_else(|e| panic!("{e}"))
     }
     /// GamePlayer.SendHideMessage.
     fn send_hide_message(&self, msg: &str) {
@@ -680,8 +822,9 @@ impl GamePlayer for RoadPlayer {
     fn send_tcp(&self, pkg: &mut Packet) {
         self.client.send(pkg);
     }
-    fn update_barrier(&self, _barrier: i32, _pic: &str) {
-        self.not_ported("UpdateBarrier (PvE)");
+    /// GamePlayer.UpdateBarrier: CurrentRoom.Pic / barrierNum / currentFloor (the room task's).
+    fn update_barrier(&self, barrier: i32, pic: &str) {
+        crate::rooms::post(crate::rooms::Msg::UpdateBarrier(self.id, barrier, pic.to_string()));
     }
     fn update_pve_result(&self, _type_: &str, _value: i32, _is_win: bool) {
         self.not_ported("UpdatePveResult (PvE)");
@@ -690,16 +833,72 @@ impl GamePlayer for RoadPlayer {
     fn use_prop_item(&self, _game: &Rc<BaseGame>, bag: i32, place: i32, template_id: i32, is_living: bool) -> bool {
         with_data!(self, |w, c, d| fight::use_prop_item(&w, &c, d, bag, place, template_id, is_living).await).unwrap_or(false)
     }
-    fn set_fight_lab_permission(&self, _copy_id: i32, _hard_level: EHardLevel, _mission_id: i32) -> bool {
-        self.not_ported("SetFightLabPermission (PvE)");
-        true
+    /// GamePlayer.SetFightLabPermission(copyId, hardLevel, missionId) (GamePlayer.cs:3115). The
+    /// C# exceptions (a hard level or copy id out of the permission tables) are panics, caught by
+    /// the game loop like C#'s.
+    fn set_fight_lab_permission(&self, copy_id: i32, hard_level: EHardLevel, mission_id: i32) -> bool {
+        let copy_id = match copy_id {
+            1000 => 5,
+            1001 => 6,
+            1002 => 7,
+            1003 => 8,
+            1004 => 9,
+            n => n,
+        };
+        let hard = hard_level.0;
+        let r: Result<bool, String> = (|| {
+            let mut perm = with_data!(self, |_w, _c, d| fight_lab_permissions(d)).unwrap_or_default();
+            if perm.is_empty() {
+                return Ok(true);
+            }
+            if copy_id > perm.len() as i32 || copy_id <= 0 {
+                return Ok(true);
+            }
+            let num = (copy_id - 5) * 2;
+            if at(&perm, num, "m_fightlabpermissions")? != at(&FIGHTLAB_PERMISSION_CHARS, hard + 1, "fightlabpermissionChars")? {
+                return Ok(true);
+            }
+            let (a, b) = (perm[num as usize], at(&perm, num + 1, "m_fightlabpermissions")?);
+            if b <= '2' && a as i32 - b as i32 == 1 {
+                perm[num as usize + 1] = a;
+                // DropInventory.FightLabUserDrop(missionId, ref info): the engine's drop tables
+                let mut info: Vec<Rc<EItem>> = Vec::new();
+                if DropInventory::fight_lab_user_drop(mission_id, &mut info) && !info.is_empty() {
+                    let items: Vec<Option<crate::item::ItemInfo>> = info.iter().map(|i| road_item(&self.world, i)).collect();
+                    with_data!(self, |w, c, d| fight_lab_rewards(&w, &c, d, items).await);
+                }
+            }
+            if copy_id == 5 && hard == EHardLevel::Normal.0 {
+                for i in [2, 4, 6] {
+                    if perm[i] == '0' {
+                        perm[i] = '1';
+                    }
+                }
+            }
+            if (copy_id == 7 || copy_id == 8) && hard == EHardLevel::Hard.0 && perm[8] == '0' {
+                perm[8] = '1';
+            }
+            if hard < EHardLevel::Hard.0 && perm[num as usize] < at(&FIGHTLAB_PERMISSION_CHARS, hard + 2, "fightlabpermissionChars")? {
+                perm[num as usize] = FIGHTLAB_PERMISSION_CHARS[(hard + 2) as usize];
+            }
+            let v: String = perm.iter().collect();
+            with_data!(self, |_w, c, d| {
+                d.row.set("FightLabPermission", v);
+                props::on_properties_changed(&c, d);
+            });
+            Ok(true)
+        })();
+        r.unwrap_or_else(|e| panic!("{e}"))
     }
-    fn is_fight_lab_permission(&self, _mission_id: i32, _hard_level: EHardLevel) -> bool {
-        self.not_ported("IsFightLabPermission (PvE)");
-        true
+    /// GamePlayer.IsFightLabPermission(copyId, hardLevel).
+    fn is_fight_lab_permission(&self, copy_id: i32, hard_level: EHardLevel) -> bool {
+        let r = with_data!(self, |_w, _c, d| is_fight_lab_permission(d, copy_id, hard_level.0)).unwrap_or(Ok(true));
+        r.unwrap_or_else(|e| panic!("{e}"))
     }
-    fn pve_reward_notice(&self, _msg: &str, _item_id: i32, _template_id: i32) {
-        self.not_ported("PveRewardNotice (PvE)");
+    /// GamePlayer.PVERewardNotice: WorldMgr.SendSysNotice(ChatNormal, msg, itemID, templateID, null)
+    /// to every player here and to the Center.
+    fn pve_reward_notice(&self, msg: &str, item_id: i32, template_id: i32) {
+        out::send_sys_notice(&self.world, MSG_CHAT_NORMAL, msg, item_id, template_id, None);
     }
     /// GamePlayer.AddLog.
     fn add_log(&self, type_: &str, content: &str) {
@@ -710,11 +909,16 @@ impl GamePlayer for RoadPlayer {
         self.not_ported("UsePayBuff");
         false
     }
-    fn update_labyrinth(&self, _current_floor: i32, _m_mission_info_id: i32, _big_award: bool) {
-        self.not_ported("UpdateLabyrinth (PvE)");
+    /// GamePlayer.UpdateLabyrinth(floor, missionId, bigAward).
+    fn update_labyrinth(&self, current_floor: i32, m_mission_info_id: i32, big_award: bool) {
+        let r = with_data!(self, |w, c, d| crate::labyrinth::update_labyrinth(&w, &c, d, current_floor, m_mission_info_id, big_award).await);
+        if let Some(Err(e)) = r {
+            panic!("{e}");
+        }
     }
-    fn out_labyrinth(&self, _is_win: bool) {
-        self.not_ported("OutLabyrinth (PvE)");
+    /// GamePlayer.OutLabyrinth(isWin).
+    fn out_labyrinth(&self, is_win: bool) {
+        with_data!(self, |w, c, d| crate::labyrinth::out_labyrinth(&w, &c, d, is_win));
     }
     fn add_elite_score(&self, value: i32) -> i32 {
         self.not_ported("AddEliteScore");
@@ -727,8 +931,9 @@ impl GamePlayer for RoadPlayer {
     fn send_win_elite_champion(&self) {
         self.not_ported("SendWinEliteChampion");
     }
+    /// GamePlayer.ResetRoom: a Dungeon CurrentRoom goes back to map 10000 (the room task's).
     fn reset_room(&self, _is_win: bool, _parram: &str) {
-        self.not_ported("ResetRoom (PvE)");
+        crate::rooms::post(crate::rooms::Msg::ResetRoom(self.id));
     }
     fn update_public_player(&self, _temp_style: &str) {
         self.not_ported("UpdatePublicPlayer (temp style)");
@@ -737,9 +942,17 @@ impl GamePlayer for RoadPlayer {
         self.not_ported("AddDamageScores");
         value
     }
+    /// GamePlayer.AddHonor: PlayerCharacter.myHonor.
     fn add_honor(&self, value: i32) -> i32 {
-        self.not_ported("AddHonor");
-        value
+        if value > 0 {
+            with_data!(self, |_w, c, d| {
+                d.row.set("myHonor", d.row.i32("myHonor").wrapping_add(value));
+                props::on_properties_changed(&c, d);
+            });
+            value
+        } else {
+            0
+        }
     }
     /// GamePlayer.AddPrestige.
     fn add_prestige(&self, is_win: bool, _room_type: ERoomType) {

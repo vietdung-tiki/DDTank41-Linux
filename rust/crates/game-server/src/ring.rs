@@ -24,6 +24,17 @@ pub const SERVER_ID: i32 = 4;
 static ROOM_ID: AtomicI32 = AtomicI32::new(3000);
 static PLAYER_ID: AtomicI32 = AtomicI32::new(3000);
 static LINK: Mutex<Option<Arc<Link>>> = Mutex::new(None);
+/// RingStationMgr.Init got its server (`_names` is set from then on).
+static INITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// RingStationMgr._names: `GameProperties.VirtualName.Split(',')`, null until Init found battle
+/// server 4.
+pub fn names(world: &crate::world::World) -> Option<Vec<String>> {
+    if !INITED.load(Ordering::SeqCst) {
+        return None;
+    }
+    Some(world.prop("VirtualName").unwrap_or("Doreamon,Nobita,Xuneo,Xuka").split(',').map(str::to_string).collect())
+}
 
 const WEAKLESS: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
@@ -32,7 +43,8 @@ pub fn next_room_id() -> i32 {
     ROOM_ID.fetch_add(1, Ordering::SeqCst) + 1
 }
 
-fn next_player_id() -> i32 {
+/// RingStationConfiguration.NextPlayerID.
+pub fn next_player_id() -> i32 {
     PLAYER_ID.fetch_add(1, Ordering::SeqCst) + 1
 }
 
@@ -87,6 +99,7 @@ pub struct Ring {
 /// RingStationMgr.Init: the link to battle server 4 (reconnects like BattleServer).
 pub fn start(battles: &[Arc<BattleServer>]) -> bool {
     let Some(bs) = battles.iter().find(|b| b.info.id == 4) else { return false };
+    INITED.store(true, Ordering::SeqCst);
     let addr = format!("{}:{}", bs.info.ip, bs.info.port);
     tokio::spawn(async move {
         let mut retries: Vec<Instant> = Vec::new();

@@ -19,8 +19,8 @@
 //! Events raised from the ported code: GameOver / GameOver2v2 / GameMarryTeam and
 //! AfterKillingLiving (fight.rs), ItemStrengthen / ItemCompose / ItemFusion (store.rs), Paid
 //! (shop.rs), NewGearEvent (bag.rs), AfterUsingItem (fight props, bugles), PlayerLogin (new day).
-//! Not raised (their C# sources are not ported): MissionOver / MissionTurnOver / GameKillDrop
-//! (PvE), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge and the farm
+//! MissionOver / MissionTurnOver come from RoadPlayer.on_mission_over (PvE games run by Road).
+//! Not raised (their C# sources are not ported): GameKillDrop (PvE), ItemMelt, ItemInsert, EnterHotSpring, AcademyEvent, MoneyCharge and the farm
 //! events (AdoptPet is raised by pet.rs). The achievement record conditions (achievement.rs) share the invocation list.
 
 use std::collections::HashMap;

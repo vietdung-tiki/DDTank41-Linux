@@ -541,6 +541,7 @@ dependencies = [
  "chrono",
  "ddt-core",
  "game-logic",
+ "game-scripts",
  "mysql_async",
  "parking_lot",
  "quick-xml",

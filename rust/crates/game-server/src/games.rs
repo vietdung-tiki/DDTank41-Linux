@@ -12,6 +12,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -29,6 +30,20 @@ const CLEAR_GAME_INTERVAL: i64 = 10000;
 type Job = Box<dyn FnOnce() + Send>;
 
 static TX: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
+
+/// GameMgr.m_synDate (ms since the epoch): set by Setup and after each loop of the game thread.
+static SYN_DATE: AtomicI64 = AtomicI64::new(0);
+
+fn now_ms() -> i64 {
+    chrono::Local::now().naive_local().and_utc().timestamp_millis()
+}
+
+/// GameMgr.SynDate: `DateTime.Compare(m_synDate.AddSeconds(THREAD_INTERVAL), DateTime.Now)`, i.e.
+/// negative when the game thread has not finished a loop for 40 s (any thread).
+pub fn syn_date() -> i32 {
+    let at = SYN_DATE.load(Ordering::Relaxed) + THREAD_INTERVAL * 1000;
+    at.cmp(&now_ms()) as i32
+}
 
 /// The game thread's state (GameMgr's statics).
 struct State {
@@ -129,6 +144,9 @@ fn init_engine(settings: &AppSettings) -> anyhow::Result<bool> {
         return Ok(init_component(false, "Engine LanguageMgr Init"));
     }
     LanguageMgr::setup(lang);
+    // ScriptMgr: the compiled GameServerScript assembly (C# loads it in GameServer.Start)
+    game_scripts::register_all();
+    tracing::info!("GameServerScript: {} scripts registered", game_scripts::REGISTERED.len());
     if game_logic::try_catch(pvp_game_type_init).is_none() {
         tracing::error!("PVPGame type initializer failed (missing appSettings): every Freedom game will fail");
     }
@@ -138,6 +156,7 @@ fn init_engine(settings: &AppSettings) -> anyhow::Result<bool> {
 /// GameMgr.Setup + Start: the engine's managers, then the game thread. False when a manager
 /// fails to load.
 pub fn setup(settings: AppSettings, server_id: i32, box_broadcast_level: i32) -> bool {
+    SYN_DATE.store(now_ms(), Ordering::Relaxed);
     let (job_tx, job_rx) = mpsc::channel::<Job>();
     let (ready_tx, ready_rx) = mpsc::channel::<bool>();
     let spawned = std::thread::Builder::new().name("GameMgr".into()).spawn(move || {
@@ -203,6 +222,7 @@ fn game_thread(rx: mpsc::Receiver<Job>) {
         } else if num < -1000 {
             num += 1000;
         }
+        SYN_DATE.store(now_ms(), Ordering::Relaxed);
     }
 }
 
@@ -280,30 +300,40 @@ pub struct Started {
     pub time_type: i32,
 }
 
-/// StartGameAction's Freedom branch on the game thread: the players of SendAddRoom's packet
-/// (`add_room`, built by the room task with the specs in the same order) become RoadPlayers, red =
+/// The players of SendAddRoom's packet (`add_room`, built by the room task with the specs in the
+/// same order) as RoadPlayers.
+fn decode_players(mut add_room: Packet, specs: Vec<crate::road_player::Spec>) -> anyhow::Result<Vec<Rc<crate::road_player::RoadPlayer>>> {
+    add_room.set_offset(ddt_core::packet::HDR_SIZE);
+    for _ in 0..5 {
+        add_room.read_int()?;
+    }
+    for _ in 0..3 {
+        add_room.read_bool()?;
+    }
+    add_room.read_int()?;
+    let n = add_room.read_int()?;
+    anyhow::ensure!(n as usize == specs.len(), "SendAddRoom lists {n} players, the room {}", specs.len());
+    let mut v = Vec::new();
+    for spec in specs {
+        v.push(Rc::new(crate::road_player::RoadPlayer::decode(spec, &mut add_room)?));
+    }
+    Ok(v)
+}
+
+/// The room task hears about the game's GameStopped (BaseRoom.m_game_GameStopped).
+fn subscribe_stopped(ri: usize, game: &Rc<BaseGame>) {
+    static ROOM: u8 = 0;
+    game.game_stopped.add(game_logic::event::HandlerKey::of(&ROOM, "m_game_GameStopped"), move |g: &Rc<BaseGame>| {
+        crate::rooms::post(crate::rooms::Msg::LocalGameStopped(ri, g.id()));
+    });
+}
+
+/// StartGameAction's Freedom branch on the game thread: the room's players become RoadPlayers, red =
 /// CurrentRoomTeam 1, then GameMgr.StartPVPGame. The game's GameStopped reaches the room task as
 /// `Msg::LocalGameStopped`.
 #[allow(clippy::too_many_arguments)]
-pub fn start_freedom(ri: usize, room_id: i32, mut add_room: Packet, specs: Vec<crate::road_player::Spec>, map_index: i32, room_type: i32, game_type: i32, time_type: i32) -> Option<Started> {
-    let decoded = (|| -> anyhow::Result<Vec<Rc<crate::road_player::RoadPlayer>>> {
-        add_room.set_offset(ddt_core::packet::HDR_SIZE);
-        for _ in 0..5 {
-            add_room.read_int()?;
-        }
-        for _ in 0..3 {
-            add_room.read_bool()?;
-        }
-        add_room.read_int()?;
-        let n = add_room.read_int()?;
-        anyhow::ensure!(n as usize == specs.len(), "SendAddRoom lists {n} players, the room {}", specs.len());
-        let mut v = Vec::new();
-        for spec in specs {
-            v.push(Rc::new(crate::road_player::RoadPlayer::decode(spec, &mut add_room)?));
-        }
-        Ok(v)
-    })();
-    let players = match decoded {
+pub fn start_freedom(ri: usize, room_id: i32, add_room: Packet, specs: Vec<crate::road_player::Spec>, map_index: i32, room_type: i32, game_type: i32, time_type: i32) -> Option<Started> {
+    let players = match decode_players(add_room, specs) {
         Ok(p) => p,
         Err(e) => {
             tracing::error!("Create game error: {e:#}");
@@ -324,17 +354,126 @@ pub fn start_freedom(ri: usize, room_id: i32, mut add_room: Packet, specs: Vec<c
     }
     let game = start_pvp_game(room_id, &red, &blue, map_index, ERoomType(room_type), EGameType(game_type), time_type)?;
     with(|s| s.players.push((game.id(), all)));
-    static ROOM: u8 = 0;
-    game.game_stopped.add(game_logic::event::HandlerKey::of(&ROOM, "m_game_GameStopped"), move |g: &Rc<BaseGame>| {
-        crate::rooms::post(crate::rooms::Msg::LocalGameStopped(ri, g.id()));
-    });
+    subscribe_stopped(ri, &game);
     Some(Started { id: game.id(), room_type: game.room_type().0, game_type: game.game_type().0, time_type })
 }
 
-/// `m_game.RemovePlayer(player, isKick)` for a local game (game thread).
-pub fn remove_player(game_id: i32, player_id: i32, is_kick: bool) {
+/// GameMgr.StartPVEGame (GameMgr.cs:140, game thread only): the PveInfo by copy id (by room type
+/// and level limits for 0 and 100000), `new PVEGame(..., map: null, ...)`, Prepare.
+#[allow(clippy::too_many_arguments)]
+pub fn start_pve_game(room_id: i32, players: &[Rc<dyn GamePlayer>], copy_id: i32, room_type: ERoomType, game_type: EGameType, time_type: i32, hard_level: EHardLevel, level_limits: i32, current_floor: i32) -> Option<Rc<BaseGame>> {
+    let r = game_logic::try_catch(|| {
+        let pve_info = if copy_id != 0 && copy_id != 100000 { PveInfoMgr::get_pve_info_by_id(copy_id) } else { PveInfoMgr::get_pve_info_by_type(room_type, level_limits) };
+        let pve_info = pve_info?;
+        let id = with(|s| {
+            let id = s.game_id;
+            s.game_id = s.game_id.wrapping_add(1);
+            id
+        });
+        let game = BaseGame::new_pve(id, room_id, Some(pve_info), players, Map::null_map(), room_type, game_type, time_type, hard_level, current_floor);
+        with(|s| s.games.push(game.clone()));
+        game.prepare();
+        // Console.WriteLine in magenta; the "{5}" placeholder of the format reads the game count
+        let count = with(|s| s.games.len());
+        println!("StartPVE type {} with {} player, <{}>game count:: {}, <{}>hi", crate::rooms::room_type_name(game.room_type().0), game.player_count(), game.id(), count, copy_id);
+        Some(game)
+    });
+    match r {
+        Some(g) => g,
+        None => {
+            tracing::error!("Create game error:");
+            None
+        }
+    }
+}
+
+/// StartGameAction.Execute's ally bots: RingStationMgr.CreatePveAllyBots(room.Host, count).
+pub struct AllyBots {
+    pub host: i32,
+    pub count: i32,
+    /// RingStationMgr._names (None until RingStationMgr.Init ran).
+    pub names: Option<Vec<String>>,
+}
+
+/// StartGameAction's PvE branch on the game thread: the room's players become RoadPlayers (in
+/// GetPlayers order), the ally bots are appended, then GameMgr.StartPVEGame.
+#[allow(clippy::too_many_arguments)]
+pub fn start_pve(ri: usize, room_id: i32, add_room: Packet, specs: Vec<crate::road_player::Spec>, ally_bots: Option<AllyBots>, copy_id: i32, room_type: i32, game_type: i32, time_type: i32, hard_level: i32, level_limits: i32, current_floor: i32) -> Option<Started> {
+    // Rust only: a dungeon whose game script is not ported yet (crate game-scripts, phase 7) is
+    // refused here, before C# would create it (its missions would fail in PrepareNewSession)
+    let info = if copy_id != 0 && copy_id != 100000 { PveInfoMgr::get_pve_info_by_id(copy_id) } else { PveInfoMgr::get_pve_info_by_type(ERoomType(room_type), level_limits) };
+    if let Some(info) = info {
+        let script = BaseGame::get_script(info, EHardLevel(hard_level)).unwrap_or_default();
+        if !script_mgr::is_registered(&script) {
+            tracing::warn!("StartPVEGame: copy {} \"{}\" hard level {hard_level}: game script {script:?} is not ported: refused", info.id, info.name);
+            return None;
+        }
+    }
+    let players = match decode_players(add_room, specs) {
+        Ok(p) => p,
+        Err(e) => {
+            tracing::error!("Create game error: {e:#}");
+            return None;
+        }
+    };
+    let mut list: Vec<Rc<dyn GamePlayer>> = Vec::new();
+    let mut all: Vec<(i32, Rc<dyn GamePlayer>)> = Vec::new();
+    for p in &players {
+        let gp: Rc<dyn GamePlayer> = p.clone();
+        list.push(gp.clone());
+        all.push((p.id(), gp));
+    }
+    if let Some(b) = ally_bots {
+        if let Some(host) = players.iter().find(|p| p.id() == b.host) {
+            let info = host.player_character();
+            let owner = crate::pve_bot_player::Owner {
+                info: &info,
+                main_weapon: host.main_weapon(),
+                base_attack: host.get_base_attack(),
+                base_defence: host.get_base_defence(),
+                base_blood: host.get_base_blood(),
+                zone_id: host.zone_id(),
+                zone_name: host.zone_name(),
+            };
+            for bot in crate::pve_bot_player::create_pve_ally_bots(&owner, b.count, b.names.as_deref()) {
+                list.push(bot);
+            }
+        }
+    }
+    let game = start_pve_game(room_id, &list, copy_id, ERoomType(room_type), EGameType(game_type), time_type, EHardLevel(hard_level), level_limits, current_floor)?;
+    with(|s| s.players.push((game.id(), all)));
+    subscribe_stopped(ri, &game);
+    Some(Started { id: game.id(), room_type: game.room_type().0, game_type: game.game_type().0, time_type })
+}
+
+/// StartGameMissionAction: `m_room.Game.MissionStart(m_room.Host)` for a local game (game thread).
+pub fn mission_start(game_id: i32, host_id: i32) {
     let Some(game) = find_game(game_id) else { return };
-    let gp = with(|s| s.players.iter().find(|(g, _)| *g == game_id).and_then(|(_, v)| v.iter().find(|(id, _)| *id == player_id).map(|(_, p)| p.clone())));
+    let host = with(|s| s.players.iter().find(|(g, _)| *g == game_id).and_then(|(_, v)| v.iter().find(|(id, _)| *id == host_id).map(|(_, p)| p.clone())));
+    match host {
+        Some(h) => game.mission_start(&h),
+        // C#: MissionStart(null) (a host that is not in the game: PVEGame ignores the argument)
+        None => tracing::warn!("MissionStart: the host {host_id} is not a player of game {game_id}"),
+    }
+}
+
+fn game_player(game_id: i32, player_id: i32) -> Option<Rc<dyn GamePlayer>> {
+    with(|s| s.players.iter().find(|(g, _)| *g == game_id).and_then(|(_, v)| v.iter().find(|(id, _)| *id == player_id).map(|(_, p)| p.clone())))
+}
+
+/// `m_game.RemovePlayer(player, isKick)` for a local game (game thread). `new_host`: the player
+/// BaseRoom.RemovePlayerUnsafe has just made host (`flag`): in a PVEGame its Player gets
+/// `Ready = false` first (BaseRoom.cs:765).
+pub fn remove_player(game_id: i32, player_id: i32, is_kick: bool, new_host: Option<i32>) {
+    let Some(game) = find_game(game_id) else { return };
+    if let Some(h) = new_host.filter(|_| game.is_pve_game()).and_then(|h| game_player(game_id, h)) {
+        for value in game.players.borrow().values() {
+            if std::ptr::addr_eq(Rc::as_ptr(&value.player_detail()), Rc::as_ptr(&h)) {
+                value.ready.set(false);
+            }
+        }
+    }
+    let gp = game_player(game_id, player_id);
     if let Some(gp) = gp {
         if game_logic::try_catch(|| game.remove_player(&gp, is_kick)).is_none() {
             tracing::error!("game RemovePlayer error: game {game_id} player {player_id}");

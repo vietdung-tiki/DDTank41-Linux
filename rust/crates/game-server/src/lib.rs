@@ -37,6 +37,7 @@ pub mod props;
 pub mod props_default;
 pub mod quest;
 pub mod ring;
+pub mod pve_bot_player;
 pub mod road_player;
 pub mod rooms;
 pub mod save;

@@ -6,6 +6,7 @@ version.workspace = true
 [dependencies]
 ddt-core = { path = "../ddt-core", features = ["web"] }
 game-logic = { path = "../game-logic" }
+game-scripts = { path = "../game-scripts" }
 anyhow.workspace = true
 tokio.workspace = true
 chrono.workspace = true

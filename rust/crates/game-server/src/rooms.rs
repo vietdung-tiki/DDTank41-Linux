@@ -52,6 +52,8 @@ pub const GT_FIGHTLAB: i32 = 8;
 pub const GT_FRESHMAN: i32 = 10;
 // eHardLevel
 const HL_NORMAL: i32 = 1;
+const HL_HARD: i32 = 2;
+const HL_TERROR: i32 = 3;
 const HL_SIMPLE: i32 = 5;
 // eMessageType
 const MSG_GM: i32 = 0;
@@ -88,6 +90,10 @@ pub enum Msg {
     SetGamePlayerId(i32, i32),
     /// A local game's GameStopped (room index, game id).
     LocalGameStopped(usize, i32),
+    /// GamePlayer.UpdateBarrier(barrier, pic) from a PvE game (the game thread).
+    UpdateBarrier(i32, i32, String),
+    /// GamePlayer.ResetRoom from a PvE game (the game thread).
+    ResetRoom(i32),
 }
 
 static TX: OnceLock<UnboundedSender<Msg>> = OnceLock::new();
@@ -387,6 +393,8 @@ fn msg_name(m: &Msg) -> String {
         Msg::LeaveRoom(..) => "LeaveRoom".into(),
         Msg::SetGamePlayerId(..) => "SetGamePlayerId".into(),
         Msg::LocalGameStopped(..) => "m_game_GameStopped".into(),
+        Msg::UpdateBarrier(..) => "UpdateBarrier".into(),
+        Msg::ResetRoom(..) => "ResetRoom".into(),
     }
 }
 
@@ -651,9 +659,11 @@ impl Mgr {
                 91 => self.game_data(id, pkt)?,
                 19 => self.scene_chat(id, &mut pkt).await?,
                 82 => {
-                    // GameUserStartHandler -> StartGameMission: PvE (phases 6-7)
-                    if pkt.read_bool()? && self.member(id).room.is_some() {
-                        tracing::warn!("StartGameMission: PvE is not ported");
+                    // GameUserStartHandler -> RoomMgr.StartGameMission -> StartGameMissionAction
+                    if pkt.read_bool()? {
+                        if let Some(ri) = self.member(id).room {
+                            self.start_game_mission(ri);
+                        }
                     }
                 }
                 _ => {}
@@ -681,6 +691,27 @@ impl Mgr {
             Msg::SetGamePlayerId(id, v) => {
                 if let Some(m) = self.members.get_mut(&id) {
                     m.game_player_id = v;
+                }
+            }
+            // C#: GamePlayer.cs:5156 (UpdateBarrier); barrierNum is never read, not kept
+            Msg::UpdateBarrier(id, barrier, pic) => {
+                if let Some(ri) = self.members.get(&id).and_then(|m| m.room) {
+                    let r = &mut self.rooms[ri];
+                    r.pic = pic;
+                    r.current_floor = barrier;
+                }
+            }
+            // C#: GamePlayer.cs:5823 (ResetRoom)
+            Msg::ResetRoom(id) => {
+                if let Some(ri) = self.members.get(&id).and_then(|m| m.room) {
+                    if self.rooms[ri].room_type == RT_DUNGEON {
+                        let r = &mut self.rooms[ri];
+                        r.pic = String::new();
+                        r.map_id = 10000;
+                        r.current_floor = 0;
+                        r.is_open_boss = false;
+                        self.send_room_setup_change(ri);
+                    }
                 }
             }
             Msg::LocalGameStopped(ri, gid) => {
@@ -981,10 +1012,12 @@ impl Mgr {
         if self.rooms[ri].is_playing {
             // tempStyle: not ported; m_game.RemovePlayer: nothing for a ProxyGame
             if let Some(g) = self.rooms[ri].game.filter(|g| g.local) {
+                // `flag && m_game is PVEGame`: the new host's Player gets Ready = false first
+                let new_host = if flag { self.rooms[ri].host } else { None };
                 // C# calls it right here, on the room thread: wait for the game thread
                 let (tx, rx) = oneshot::channel();
                 crate::games::run(move || {
-                    crate::games::remove_player(g.id, id, is_kick);
+                    crate::games::remove_player(g.id, id, is_kick, new_host);
                     let _ = tx.send(());
                 });
                 let _ = rx.await;
@@ -1054,7 +1087,7 @@ impl Mgr {
             let ids = self.rooms[ri].players();
             crate::games::run(move || {
                 for id in ids {
-                    crate::games::remove_player(old.id, id, false);
+                    crate::games::remove_player(old.id, id, false, None);
                 }
             });
         }
@@ -1421,11 +1454,78 @@ impl Mgr {
             let started = self.start_freedom(ri).await;
             self.start_game_result(ri, started);
         } else if is_pve(rt) || rt == RT_ACADEMY {
-            // GameMgr.StartPVEGame: not ported yet
-            tracing::warn!("StartGame: room type {rt} needs the Road-side PVEGame (not ported)");
-            self.start_game_result(ri, None);
+            if crate::games::syn_date() < 0 {
+                // the game thread is stuck: no update of the waiting room either (C# returns)
+                let msg = pkt_message(MSG_CHAT_ERROR, &self.tr("StartGameAction.WaitingPveRestart"));
+                for id in self.rooms[ri].players() {
+                    self.send(id, &msg);
+                }
+                return;
+            }
+            if let Some(why) = pve_not_ported(rt) {
+                tracing::warn!("StartGame: room type {rt} ({why}) is not ported: refused");
+                self.start_game_result(ri, None);
+            } else {
+                let started = self.start_pve(ri).await;
+                self.start_game_result(ri, started);
+            }
         }
         self.send_update_current_room(ri);
+    }
+
+    /// StartGameAction's PvE branch: the room's players (GetPlayers) plus the dungeon's ally bots,
+    /// UpdatePveRoomTimeMode, then GameMgr.StartPVEGame on the game thread with the room's MapId
+    /// (copy id), HardLevel, LevelLimits and currentFloor.
+    async fn start_pve(&mut self, ri: usize) -> Option<crate::games::Started> {
+        let ids = self.rooms[ri].all_players();
+        // ally bots chosen by the owner of a dungeon room (at most 4 on the players' side)
+        let fighters = ids.iter().filter(|id| !self.member(**id).is_viewer()).count() as i32;
+        let r = &self.rooms[ri];
+        let ally = if r.room_type == RT_DUNGEON && r.host.is_some() && fighters > 0 { r.ally_bot_count.min(4 - fighters) } else { 0 };
+        let ally_bots = match r.host {
+            Some(host) if ally > 0 => Some(crate::games::AllyBots { host, count: ally, names: ring::names(&self.world) }),
+            _ => None,
+        };
+        self.update_pve_room_time_mode(ri);
+        let add_room = crate::fight::add_room_packet(self, ri).await;
+        let mut specs = Vec::new();
+        for id in ids {
+            let (Some(gp), Some(client)) = (self.game_player(id), self.client(id)) else {
+                tracing::error!("Create game error: player {id} is offline");
+                return None;
+            };
+            specs.push(crate::road_player::Spec { id, team: self.member(id).team, gp, client, world: self.world.clone(), rt: tokio::runtime::Handle::current() });
+        }
+        let r = &self.rooms[ri];
+        let (room_id, copy_id, room_type, game_type, time_type, hard_level, level_limits, current_floor) = (r.id, r.map_id, r.room_type, r.game_type, r.time_mode as i32, r.hard_level, r.level_limits, r.current_floor);
+        let (tx, rx) = oneshot::channel();
+        crate::games::run(move || {
+            let _ = tx.send(crate::games::start_pve(ri, room_id, add_room, specs, ally_bots, copy_id, room_type, game_type, time_type, hard_level, level_limits, current_floor));
+        });
+        rx.await.ok().flatten()
+    }
+
+    /// StartGameMissionAction: `m_room.Game.MissionStart(m_room.Host)`.
+    fn start_game_mission(&mut self, ri: usize) {
+        match (self.rooms[ri].game, self.rooms[ri].host) {
+            (Some(g), Some(host)) if g.local => crate::games::run(move || crate::games::mission_start(g.id, host)),
+            // ProxyGame.MissionStart (a Fighting game) is empty; a host-less room cannot send 82
+            (Some(_), _) => {}
+            // m_room.Game == null: NullReferenceException in the action (logged by RoomMgr)
+            (None, _) => tracing::error!("StartGameMissionAction: room {} has no game (NullReferenceException)", self.rooms[ri].id),
+        }
+    }
+
+    /// StartGameAction.UpdatePveRoomTimeMode.
+    fn update_pve_room_time_mode(&mut self, ri: usize) {
+        let r = &mut self.rooms[ri];
+        match r.hard_level {
+            HL_SIMPLE => r.time_mode = 3,
+            HL_NORMAL => r.time_mode = 2,
+            HL_HARD | HL_TERROR => r.time_mode = 1,
+            // Epic, Easy: unchanged
+            _ => {}
+        }
     }
 
     /// The Freedom branch: GameMgr.StartPVPGame on the game thread with the room's players.
@@ -1518,7 +1618,11 @@ impl Mgr {
                 let mut current_floor = 1;
                 if map_id == 0 && room_type == RT_LABYRINTH {
                     map_id = 401;
-                    current_floor = 0; // Player.Labyrinth.currentFloor: labyrinth not ported
+                    // Player.Labyrinth.currentFloor (null before the 131 handler loaded it: NRE)
+                    match self.read(id, |d| d.laby.info.as_ref().map(|l| l.current_floor)).await.flatten() {
+                        Some(f) => current_floor = f,
+                        None => anyhow::bail!("NullReferenceException: Player.Labyrinth (SetupChange)"),
+                    }
                 }
                 if room_type == RT_DUNGEON && map_id != 10000 {
                     let pve = self.world.tables.pve_infos.iter().any(|p| p.0 == map_id);
@@ -1921,12 +2025,21 @@ impl Mgr {
         // isPassCheckCode / ShowCheckCode (AvgLevel > 14): the captcha is not ported (passes)
         let mut flag = false;
         let rt = self.rooms[ri].room_type;
+        let (map_id, hard_level) = (self.rooms[ri].map_id, self.rooms[ri].hard_level);
         if rt == RT_FIGHTLAB {
-            self.send(id, &pkt_message(MSG_GM, "Lỗi không thể tham gia."));
-            flag = true;
+            let ok = self.read(id, |d| crate::road_player::is_fight_lab_permission(d, map_id, hard_level)).await.unwrap_or(Ok(true));
+            if !ok.map_err(anyhow::Error::msg)? {
+                self.send(id, &pkt_message(MSG_GM, "Lỗi không thể tham gia."));
+                flag = true;
+            }
         }
-        if rt == RT_DUNGEON {
-            // IsPvePermission: PvE is not ported
+        let dungeon_denied = if rt == RT_DUNGEON {
+            let ok = self.read(id, |d| crate::road_player::is_pve_permission(d, map_id, hard_level)).await.unwrap_or(Ok(true));
+            !ok.map_err(anyhow::Error::msg)?
+        } else {
+            false
+        };
+        if dungeon_denied {
             self.send(id, &pkt_message(MSG_GM, &self.tr("GameStart.Msg1")));
             flag = true;
         } else if self.rooms[ri].map_id == 13 {
@@ -2183,6 +2296,19 @@ fn level_limit(grade: i32) -> i32 {
 }
 
 /// StartGameAction.IsPVE.
+/// The PvE room types whose C# machinery outside PVEGame is not ported yet (the room answers as
+/// for a game that failed to start).
+fn pve_not_ported(rt: i32) -> Option<&'static str> {
+    match rt {
+        // UpdatePveResult("worldboss"), WorldbossBood / AllWorldDameBoss (the rooms cannot be
+        // created in Rust Road anyway)
+        RT_WORLDBOSS => Some("WordBossFight: world boss"),
+        // ConsortiaBossMgr
+        17 => Some("ConsortiaBoss: consortia boss"),
+        _ => None,
+    }
+}
+
 fn is_pve(rt: i32) -> bool {
     matches!(rt, RT_DUNGEON | RT_FIGHTLAB | RT_FRESHMAN | RT_ACADEMY_DUNGEON | RT_WORLDBOSS | RT_LABYRINTH | 17 | RT_ACTIVITY_DUNGEON | RT_SPECIAL_ACTIVITY_DUNGEON | 40)
 }
@@ -2219,7 +2345,7 @@ pub fn send_to_game_packet(game_id: i32, inner: &mut Packet) -> Packet {
 
 
 /// eRoomType.ToString() (aliases share a value; the first declared name is used here).
-fn room_type_name(rt: i32) -> String {
+pub fn room_type_name(rt: i32) -> String {
     match rt {
         0 => "Match",
         1 => "Freedom",

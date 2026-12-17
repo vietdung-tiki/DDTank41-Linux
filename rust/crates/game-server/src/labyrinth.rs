@@ -2,7 +2,8 @@
 //! LoadLabyrinth / InitProcessAward / LabyrinthTryAgainMoney / CalculatorClearnOutLabyrinth, and
 //! PlayerActives' clean-out timer (one tick a second, one floor every 120 ticks).
 //!
-//! The floors themselves (UpdateLabyrinth / OutLabyrinth, called by PVEGame) are phase 6.
+//! The floors themselves: `update_labyrinth` / `out_labyrinth` (GamePlayer.UpdateLabyrinth /
+//! OutLabyrinth, called by PVEGame through RoadPlayer).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -315,6 +316,115 @@ async fn award_floor(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData) -
     p.write_int(hard);
     c.send(&mut p);
     Ok(())
+}
+
+/// GamePlayer.CompleteGetAward(floor): `floor` "i" then ProcessAward's parts from `floor` on.
+fn complete_get_award(info: &LabyInfo, floor: i32) -> String {
+    let parts: Vec<&str> = info.process_award.split('-').collect();
+    let mut text = vec!["i"; floor.max(0) as usize].join("-");
+    for p in parts.iter().skip(floor.max(0) as usize) {
+        text.push('-');
+        text.push_str(p);
+    }
+    text
+}
+
+/// GamePlayer.UpdateLabyrinth(floor, m_missionInfoId, bigAward) (GamePlayer.cs:4387). Err for
+/// the C# exceptions: labyrinthGolds has 40 entries (IndexOutOfRange past floor 40), floor 100
+/// indexes exps[99], and `Out.SendLabyrinthUpdataInfo(userLabyrinthInfo.UserID, ...)` is a
+/// NullReference without a labyrinth row.
+pub async fn update_labyrinth(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, floor: i32, _m_mission_info_id: i32, big_award: bool) -> anyhow::Result<()> {
+    let exps = create_exps();
+    let num = if floor - 1 > exps.len() as i32 { exps.len() as i32 - 1 } else { floor - 1 };
+    let num2 = num.max(0) as usize;
+    let Some(&exp0) = exps.get(num2) else { anyhow::bail!("IndexOutOfRangeException: CreateExps()[{num2}]") };
+    let Some(&(count0, hard0)) = LABYRINTH_GOLDS.get(num2) else { anyhow::bail!("IndexOutOfRangeException: labyrinthGolds[{num2}]") };
+    let (mut num3, mut num4, mut num5) = (exp0, count0, hard0);
+    if d.laby.info.is_some() {
+        let floor = floor + 1;
+        let award = complete_get_award(d.laby.info.as_ref().unwrap(), floor);
+        d.laby.process_award = award.clone();
+        d.laby.info.as_mut().unwrap().process_award = award;
+        if !take_double_award_item(world, c, d).await {
+            d.laby.info.as_mut().unwrap().is_double_award = false;
+        }
+        let l = d.laby.info.as_mut().unwrap();
+        if l.is_double_award {
+            num3 *= 2;
+            num4 *= 2;
+            num5 *= 2;
+        }
+        if floor > l.my_progress {
+            l.my_progress = floor;
+        }
+        if floor > l.current_floor {
+            l.current_floor = floor;
+        }
+        l.accumulate_exp += num3;
+        let mut text2 = crate::bag::tr(world, "UpdateLabyrinth.Exp", &[&num3]);
+        crate::fight::add_gp_x2(world, c, d, num3, false).await;
+        if big_award {
+            if let Some(list) = crate::drop::copy_drop(world, 40002, 2) {
+                for mut item in list {
+                    item.is_binds = true;
+                    let name = item.template.map(|t| t.name.clone()).unwrap_or_default();
+                    add_template_back_to_mail(world, c, d, item, num4).await;
+                    text2 += &format!(", {name} x{num4}");
+                }
+            }
+            add_hard_currency(c, d, num5);
+            text2 = text2 + &crate::bag::tr(world, "UpdateLabyrinth.GoldLaby", &[]) + &num5.to_string();
+        }
+        out::send_message(c, 3, &text2);
+    }
+    let Some(l) = &d.laby.info else { anyhow::bail!("NullReferenceException: userLabyrinthInfo") };
+    send_update_info(c, l.user_id, l);
+    Ok(())
+}
+
+/// GamePlayer.AddTemplate(cloneItem, cloneItem.Template.BagType, count, backToMail: true):
+/// the bag's AddTemplate, else (not a category 10 item) a mail. The SendItemNotice of an item
+/// added while the room plays (quality >= 3: a 14 to the team or the whole world) is not ported.
+async fn add_template_back_to_mail(world: &World, c: &Arc<ClientHandle>, d: &mut PlayerData, item: crate::item::ItemInfo, count: i32) -> bool {
+    let Some(t) = item.template else { return false };
+    let bt = crate::bag::template_bag_type(t.category_id);
+    if t.is_special() {
+        return false;
+    }
+    let Some(bag) = d.bag_mut(bt) else { return false };
+    if bag.add_template_all(&item, count) {
+        crate::bag::commit_bag(world, c, d, bt).await;
+        if t.quality >= 3 {
+            tracing::warn!("UpdateLabyrinth: SendItemNotice({}) not ported", item.template_id);
+        }
+        return true;
+    }
+    if t.category_id != 10 {
+        let m = crate::bag::tr(world, "GamePlayer.Msg18", &[]);
+        crate::mail::send_items_to_mail(world, c, d, vec![item], Some(&m), Some(&m), crate::mail::MAIL_TYPE_BUY_ITEM).await;
+    }
+    false
+}
+
+/// GamePlayer.OutLabyrinth(isWin) (GamePlayer.cs:4320): the "try again" offer (131 [9]) after a
+/// lost floor past the first, then ResetLabyrinth.
+pub fn out_labyrinth(world: &World, c: &ClientHandle, d: &mut PlayerData, is_win: bool) {
+    if let Some(l) = &d.laby.info {
+        if !is_win && l.current_floor > 1 {
+            let mut p = Packet::with_client(131, d.id());
+            p.write_byte(9);
+            p.write_int(try_again_money(world, l));
+            c.send(&mut p);
+        }
+    }
+    // ResetLabyrinth
+    if d.laby.info.is_some() {
+        let award = init_process_award(&mut d.laby);
+        let l = d.laby.info.as_mut().unwrap();
+        l.is_in_game = false;
+        l.complete_challenge = false;
+        l.process_award = award;
+    }
 }
 
 /// PlayerActives.method_0 (CleantOutLabyrinth): (re)start the 1 s timer.
