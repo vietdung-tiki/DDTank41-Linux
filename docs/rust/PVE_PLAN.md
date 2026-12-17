@@ -68,7 +68,7 @@ script lines. Then AntCave simple (PveInfo 2: `AntCaveSimpleGame`, missions 2001
   APVEGameControl, the Simple* defaults) and a script registry replacing `ScriptMgr.CreateInstance(name)`.
   Design: one `BaseGame` struct with `is_pve` + `pve: PveGameData` (`BaseGame::new_pve` = PVEGame ctor);
   PVEGame methods are `impl BaseGame` in `pve_game.rs`, names that clash with PVPGame/BaseGame get `pve_`
-  (`pve_next_turn`, `pve_stop`, ...); only `add_living` dispatches to its PVE override so far, the other
+  (`pve_next_turn`, `pve_stop`, ...); `add_living` dispatched to its PVE override in 6b-2, the other
   overrides (`check_state`, `stop`, `remove_player`, `take_card`, `minus_delays`, `can_add_player`,
   `add_player`, `mission_start`, `stop_time_out`, `dispose`) are wired in 6b-3. SimpleNpc / SimpleBoss follow
   the Player pattern (data + PhysObj/LivingObj/TurnedLivingObj impls, `as_simple_npc()` / `as_simple_boss()` /
@@ -78,9 +78,12 @@ script lines. Then AntCave simple (PveInfo 2: `AntCaveSimpleGame`, missions 2001
   name, fn() -> ScriptInstance)` fills the registry; unknown name -> None -> `Simple*` fallback, null/empty
   name panics like `Assembly.GetType`. The `Simple*` singletons are thread-locals. `PhysicalObj.Type` is now
   a trait virtual (this also fixes the Box type in packet 91/48: C# sends `Box.Type`, the port sent 0).
-- **6b-3 PVEGame logic:** PVEGame.cs, CheckPVEGameStateAction, Focus actions, the PvE Living actions (Beat,
-  MoveTo, Jump, FlyTo, RangeAttacking, ...) and every "PVE only" branch left in BaseGame / Living / Player /
-  SimpleBomb / commands.
+- **6b-3 PVEGame logic (done):** PVEGame.cs complete, CheckPVEGameStateAction, Focus actions, the PvE Living
+  actions (Beat, BeatDirect, MoveTo, Jump, FlyTo, RangeAttacking) and every "PVE only" branch left in
+  BaseGame / Living / TurnedLiving / Player / SimpleBomb / Map / effects / card effects / commands. The
+  PVEGame overrides dispatch from the BaseGame names on `is_pve_game()`. Road must call `setup_missions(ids)`
+  before `prepare()`; an unregistered mission script panics in PrepareNewSession while players are in the
+  game (C# bug, CSHARP_BUGS_TODO.md). Ally bots (`is_auto_bot`) play through `BotCommand::play_pve_turn`.
 - **6b-4 Road host:** GameMgr.StartPVEGame, the room's PvE start (82 mission flow, ally bots), RoadPlayer's
   PvE IGamePlayer methods.
 - **6b-5 scripts of FightLab 1001**, end-to-end scenario against C#; then AntCave.

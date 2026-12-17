@@ -2052,4 +2052,115 @@ mod tests {
         assert_eq!(layer.phy_bring_to_front(), 1);
         assert_eq!(game.temp_ball.borrow().len(), 1);
     }
+
+    /// 800x600 map whose rows y >= 400 are solid ground.
+    fn ground_map() -> Rc<Map> {
+        let bw = 800 / 8 + 1;
+        let mut data = vec![0u8; bw * 600];
+        for b in data[bw * 400..].iter_mut() {
+            *b = 0xFF;
+        }
+        Map::new(leak(MapInfo::default()), Some(Tile::new(data, 800, 600, true)), None)
+    }
+
+    fn run_actions(game: &Rc<BaseGame>) {
+        let start = crate::clock::ticks();
+        let mut tick = start;
+        while !game.actions.borrow().is_empty() {
+            tick += 1000;
+            assert!(tick - start < 1_000_000, "actions never finish");
+            game.update(tick);
+        }
+    }
+
+    #[test]
+    fn pve_game_prepare_and_sessions_with_simple_controls() {
+        let game = pve_game();
+        // unknown game script: SimplePVEGameControl / SimpleMissionControl fallbacks
+        assert!(game.game_ai().is_some() && game.mission_ai().is_some());
+        assert_eq!(game.game_state(), EGameState::Inited);
+        // no players: PVEGame.Prepare stops the game
+        game.prepare();
+        assert_eq!(game.game_state(), EGameState::Stopped);
+
+        // session 1: a mission whose script is not registered (no players: the Simple fallback)
+        let mission = leak(MissionInfo { id: 7, script: "Test.Missing.Mission".to_string(), delay: 11, total_count: 3, total_turn: 9, param1: 4, ..Default::default() });
+        assert!(game.pve.misssions.borrow_mut().try_add(1, Some(mission)));
+        assert!(game.pve.misssions.borrow_mut().try_add(2, None));
+        game.game_state.set(EGameState::Prepared);
+        game.prepare_new_session();
+        assert_eq!(game.game_state(), EGameState::SessionPrepared);
+        assert_eq!(game.pve.session_id.get(), 1);
+        assert_eq!(game.mission_info().map(|m| m.id), Some(7));
+        assert_eq!((game.pve.pve_game_delay.get(), game.pve.total_count.get(), game.pve.total_turn.get()), (11, 3, 9));
+        assert!(game.mission_ai().is_some());
+        // PVEGame.StartLoading through the dispatching BaseGame name (VaneLoading reads WindMgr)
+        if crate::mgr::wind_mgr::WIND_MGR.try_get().is_none() {
+            crate::mgr::wind_mgr::WIND_MGR.set(NetDict::new());
+        }
+        game.start_loading();
+        assert_eq!(game.game_state(), EGameState::Loading);
+
+        // session 2: a null MissionInfo ends every session
+        game.game_state.set(EGameState::GameOver);
+        game.prepare_new_session();
+        assert_eq!(game.game_state(), EGameState::ALLSessionStopped);
+        assert!(game.mission_info().is_none());
+        // session 3: no entry -> KeyNotFoundException
+        game.game_state.set(EGameState::GameOver);
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| game.prepare_new_session())).is_err());
+    }
+
+    #[test]
+    fn npc_move_to_and_beat_on_a_test_map() {
+        let map = ground_map();
+        let info = leak(PveInfo { simple_game_script: Some("Test.UnknownGameScript".to_string()), ..Default::default() });
+        let game = BaseGame::new_pve(2, 2, Some(info), &[], map, ERoomType::Dungeon, EGameType::Boss, 0, EHardLevel::Easy, 0);
+        let npc_info = leak(NpcInfo { id: 41, script: "Test.Missing".to_string(), blood: 1000, base_damage: 300, ..Default::default() });
+        let mk = |x: i32| {
+            let npc = SimpleNpc::new(game.next_physical_id(), &game, Some(npc_info), 0, 1, "stand");
+            npc.set_config(game.base_living_config());
+            npc.reset();
+            npc.set_xy(x, 399);
+            let l: Rc<dyn LivingObj> = npc.clone();
+            game.add_living(&l);
+            npc
+        };
+        let walker = mk(100);
+        let target = mk(400);
+        assert_eq!(game.find_all_npc().len(), 2);
+        assert_eq!(game.get_lived_npcs(41).len(), 2);
+        assert_eq!(game.get_fight_football_livings().len(), 2);
+
+        // MoveTo walks the ground path; LivingMoveToAction places it on the last point
+        assert!(walker.move_to(300, 399, "walk", 0));
+        run_actions(&game);
+        // C#: the walk steps speed * StepX (3 * 3) px and stops on the first step past x: 100 + 23 * 9
+        assert_eq!(walker.x(), 307);
+        assert_eq!(walker.direction(), 1);
+        // standing still: no path
+        assert!(!walker.move_to(307, walker.y(), "walk", 0));
+
+        // Beat: out of reach -> false; in reach -> LivingBeatAction damages the target
+        walker.living().max_beat_dis.set(50);
+        let t: Rc<dyn LivingObj> = target.clone();
+        assert!(!walker.beat(Some(&t), "beat", 0, 0, 0));
+        walker.living().max_beat_dis.set(200);
+        let before = target.blood();
+        // CurrentDamagePlus / CurrentShootMinus are 0 until Living.PrepareNewTurn sets them to 1
+        assert_eq!(walker.make_damage(&t), 0);
+        walker.prepare_new_turn();
+        assert!(walker.make_damage(&t) > 0);
+        assert!(walker.beat(Some(&t), "beat", 0, 0, 0));
+        run_actions(&game);
+        assert!(target.blood() < before, "beat took no blood ({} -> {})", before, target.blood());
+        // a dead target is skipped
+        target.die();
+        assert!(!walker.beat(Some(&t), "beat", 0, 0, 0));
+        assert_eq!(game.get_died_npc_count(), 1);
+        assert_eq!(game.get_lived_npcs(41).len(), 1);
+        // ClearAllChildByID: every m_livings element is a SimpleNpc here
+        game.clear_all_child_by_id(41);
+        assert_eq!(game.find_all_npc().len(), 1, "only the living one is removed");
+    }
 }

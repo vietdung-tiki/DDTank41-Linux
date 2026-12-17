@@ -324,7 +324,7 @@ PveInfo / MissionInfo / NpcInfo + PveInfoMgr / MissionInfoMgr / NPCInfoMgr.
 
 | Rust module | C# source(s) | todo |
 |---|---|---:|
-| `src/pve_game.rs` | Game.Logic/PVEGame.cs (fields, properties, ctor, Create* factories, AddLiving override, living_Died, GetScript, small helpers) | 71 (`todo!("6b-3: PVEGame.cs:LINE")`) |
+| `src/pve_game.rs` | Game.Logic/PVEGame.cs (fields, properties, ctor, Create* factories, AddLiving override, living_Died, GetScript, small helpers) | 0 (the rest in 6b-3) |
 | `src/loading_file_info.rs` | Game.Logic/LoadingFileInfo.cs | 0 |
 | `src/phy/object/simple_npc.rs` | Game.Logic/Phy/Object/SimpleNpc.cs | 0 |
 | `src/phy/object/simple_boss.rs` | Game.Logic/Phy/Object/SimpleBoss.cs | 0 |
@@ -336,16 +336,39 @@ PveInfo / MissionInfo / NpcInfo + PveInfoMgr / MissionInfoMgr / NPCInfoMgr.
 | `src/living_config.rs` | LivingConfig.FriendlyLiving + `FriendlyBoss` | 0 |
 
 Also: `Living.m_npcInfo` (always None: SimpleNpc/SimpleBoss hide it with their own `npc_info`),
-`Living.PickBall` (required virtual; base body `todo!("6b-3: Living.cs:1454")`), `IGamePlayer.OnKillingBoss`,
+`Living.PickBall` (required virtual), `IGamePlayer.OnKillingBoss`,
 BaseGame `m_tempBall` / `m_loadingFiles` with AddBall / ClearBall / AddLoadingFile / ClearLoadingFiles and the
 loading-file list of SendStartLoading, `is_pve_game()` real, `add_living` dispatching to the PVEGame override.
-Still "PVE only" comments / `false` branches in BaseGame, Living, TurnedLiving, Player, SimpleBomb, Map,
-commands, actions, effects and card effects: 6b-3 rewrites them.
+
+### 6b-3 PVEGame logic (done)
+
+| Rust module | C# source(s) | todo |
+|---|---|---:|
+| `src/pve_game.rs` | Game.Logic/PVEGame.cs (complete) | 0 |
+| `src/actions/check_pve_game_state_action.rs` | Actions/CheckPVEGameStateAction.cs | 0 |
+| `src/actions/focus_action.rs`, `focus_free_action.rs` | Actions/FocusAction.cs, FocusFreeAction.cs | 0 |
+| `src/actions/living_beat_action.rs`, `living_beat_direct_action.rs` | Actions/LivingBeatAction.cs, LivingBeatDirectAction.cs | 0 |
+| `src/actions/living_fly_to_action.rs`, `living_jump_action.rs`, `living_move_to_action.rs` | Actions/LivingFlyToAction.cs, LivingJumpAction.cs, LivingMoveToAction.cs | 0 |
+| `src/actions/living_range_attacking_action.rs` | Actions/LivingRangeAttackingAction.cs | 0 |
+
+Also: Living Beat / BeatDirect / FlyTo / JumpTo / MoveTo (all overloads) / RangeAttacking / PickBall /
+PickPhy / GetShootPoint (FireX/FireY) / OnDied (DoOther, method_67) / TakeDamage (helper, boss id 0 and 71009);
+BaseGame FindAllBoss* / FindAllNpc* / FindLivingTurnBossWithID / FindNearestAdverseNpc / FindBossWithID /
+FindSingleSimpleBossID / FindHealthyHelper / GetNPCLivingWithID / SendGameActionMapping / Shuffer /
+method_10-12 (pet skill packet, `method_1x_pet`) / sendShowPicSkil and every SimpleNpc/SimpleBoss branch
+(ClearAllChild*, ClearAllNpc, FindAllTurnLiving, GetBossLivings, GetDied*, GetLived*, SendAddLiving);
+TurnedLiving.AddDelay / PrepareSelfTurn; Player.CheckCondition / OnAfterKillingLiving; SimpleBomb frozen /
+cure / damage / friendly-boss / controlled-ball branches; Map PvE lookups; EffectList.Add,
+ContinueReduceBloodEffect; PassDrama / MissionEvent / TryAgain commands; the PvE card effects and the
+`is PVPGame` tests of the PvP card effects; LivingShootAction NPC branch; BotCommand PvE ally turn.
+PVEGame overrides dispatch from the public BaseGame names when `is_pve_game()` (`prepare`, `start_loading`,
+`start_game`, `next_turn`, `can_game_over`, `game_over`, `check_state`, `stop`, `take_card*`,
+`add_player`, `remove_player`, `can_add_player`, `mission_start`, `stop_time_out`, `minus_delays`,
+`dispose_disposing`). PlaySoundAction / PlayBackgroundSoundAction are not ported (no C# code creates them).
 
 ## Not ported (by design)
 
-- PVE-only actions (Living Beat/MoveTo/JumpTo/FlyTo/RangeAttacking..., CheckPVEGameStateAction, Focus actions),
-  the PVEGame logic methods and the PVE branches of shared code: phase 6b-3 (see above).
+- SendPetBuff (BaseGame.cs:2644/2649/2654): pet scope.
 - PetEffects/** concrete pet effects: pet code paths stay `todo!` stubs (PetMgr lookups included).
 - Logging (`ILog`), `ReaderWriterLock`, per-object `Random` (all draws use `crate::rnd`).
 - ePackageType.cs (commented out in C#) and eTeamType.cs (empty class).
