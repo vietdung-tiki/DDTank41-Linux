@@ -33,6 +33,8 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **PayField trusts the client's rent time** (81/6). Any `payFieldTime` that is not the month value is charged the week price; the field ids are not range-checked (IndexOutOfRangeException after the money is taken). Fix: accept only the two configured times and check the ids before paying.
 - [ ] **FarmGropFastforward charges every planted field for one** (81/18). The cost is FastGrowNeedMoney x all planted fields even when only `fieldId` is sped up; an out-of-range `fieldId` throws after the payment. Fix: charge 1 field when `isAllField` is false and check the id first.
 - [ ] **BuyPetExpItem with isBand pays nothing when Money is short** (68/19). `MoneyDirect(n, IsAntiMult: true)` checks Money + MoneyLock but `RemoveMoney(n, true, ...)` only takes Money, and returns 0 without failing the purchase. Fix: check Money alone when IsAntiMult.
+- [ ] **WorldBoss BUFF_BUY charges twice** (102/38). `MoneyDirect(30)` already removes the money, then `RemoveMoney(30)` takes it again (60 per buy). Fix: drop the second call.
+- [ ] **WorldBoss money buffers grow without paying for their strength** (402/403, `WorldBoss*_MoneyBuffBuffer.Start`). FightBuffs holds the buffer's own BufferInfo, so each later buy adds its Value to the saved buffer (ValidCount up to 20); the stacked buffer is saved and loaded at the next login, but only the ValidDate of the latest buy counts. Fix: keep the fight copy separate (or reset Value with ValidDate).
 
 ## Bugs
 
@@ -77,6 +79,10 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 - [ ] **UpdateFarm / UpdateFields never clear IsDirty** (as pets): every save rewrites the farm and its fields. Fix: clear after a good update.
 - [ ] **PlayerFarmInventory.AddFieldTo / AddOtherFieldTo always return false** (they store the field, then test the slot they just filled), so PlayerFarm's FarmID fix-up never runs. Harmless today. Fix: test before storing.
 - [ ] **A visitor keeps getting the owner's farm updates after leaving** (ViFarms is never cleared and the check is `visitor.Farm.Status == visitor.ID`, true in any friend's farm). Fix: remove the visitor on ExitFarm / another farm, or compare with the visited farm id.
+- [ ] **WorldBoss Status 3 without a room throws** (102/36): `Player.CurrentRoom.Game` with CurrentRoom null. The status packet has gone out, but States is not set and Center hears nothing. Fix: `CurrentRoom?.Game`.
+- [ ] **WorldBoss ViewOtherPlayerRoom throws for a player without a pet** (`p.Pet.PetID`): a player entering the room does not see the players after the first one without a pet. AddPlayer's own ENTER writes PetsID 0. Fix: `p.Pet?.PetID ?? 0`.
+- [ ] **WorldBoss RemovePlayer sends EXIT on every logout**: GamePlayer.Quit calls it for everyone, and the EXIT packet goes to the room whether or not the player was in it. Fix: send it only when the remove succeeds.
+- [ ] **WorldBoss is dead code**: the WorldBossScan1/2 timers are commented out and no Center sends WORLD_BOSS_START, so the room never opens (login still sends the OPEN packet with the constructor state).
 
 ## Crashes / hangs (Rust already guards these)
 

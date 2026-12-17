@@ -51,3 +51,4 @@ The paths point at the session scratchpad they ran from (`$S`); adjust `S` befor
 - `run-pet.sh <dotnet|rust> <label>`: pets (68 sub-types 1, 2, 4, 5, 6, 7, 8, 9, 17, 18, 20-23, 33) for rstestc2 at grade 30, with an egg, food, a pet hammer and the stones in the bags.
 - `run-farm.sh <dotnet|rust> <label>`: the farm (81 sub-types 1, 2, 4, 6, 7, 8, 9, 16, 18 and an unknown one) and pet 68/19 for rstestc2 at grade 30, with seeds in the farm bag; steals from the offline user 1's farm (fields set up in the DB).
 - `run-littlegame.sh`: LittleGame 166 (opened by LittleGameScan at the current hour; start before minute 53).
+- `run-worldboss.sh`: the world boss room, WORLDBOSS_CMD 102 sub-types 32-38 (the boss itself never opens).

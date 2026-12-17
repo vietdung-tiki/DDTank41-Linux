@@ -69,7 +69,7 @@ deploy/docker/start.sh (default dotnet); the Dockerfile builds and copies `road`
 | - | SendPlayerFigSpiritinit (grade >= 30) | 209 | **not sent** |
 | 18 | SendUpdateFirstRecharge | 259 | ported |
 | - | ChargeToUser, ConsortiaTaskMgr.AddPlayer | - | not ported |
-| - | SendOpenWorldBoss | 102 | **not sent** (world boss room not ported) |
+| - | SendOpenWorldBoss | 102 | ported (`world_boss.rs`, the room's state: never opened) |
 | 19 | SendLeftRouleteOpen (LeftRouterEndDate in the future) | 137 | ported |
 | 20 | SendLeagueNotice (league closed: type 2) | 42 | ported |
 | 21 | SendGuildMemberWeekOpenClose | 145 | ported |
@@ -595,4 +595,11 @@ Not ported / known gaps:
 - GameServer.LittleGameScan runs every minute (open at LittleGameStartHourse, close after LittleGameTimeSpendingHours, the 5-minute notices); login sends 80 when open; Quit removes the player. Randoms come from World.rng (C#'s shared Det generator). The GM commands Open/Close are dead code in C# (no dispatcher) and are not ported.
 - Other players' public fields in LoadComplete come from a snapshot each player refreshes on its own 166 packets.
 - **Verification (2026-12-17):** `tools/road-scenario/run-littlegame.sh` (rstestc2, game opened by the scan). Score identical (200). Every packet sequence (inhale/uninhale actions, normalbogu/bogugiveup, livingDie + remove + property update, the removed bogu's Escaping 10 s later, the double subscription's duplicated action, empty 96 and InvalidOperationException) matches C#'s model; the runs differ in when the scan opened the game relative to the first EnterWorld (C# opened earlier) and in the random bogu positions/models.
-- **Not ported yet:** WorldBoss (WORLDBOSS_CMD, BaseWorldBossRoom, WorldBossScan): its fight needs the PvE engine (phase 6).
+
+### Phase 5f: WorldBoss room (102)
+
+- **`world_boss.rs`:** BaseWorldBossRoom (state, player list with .NET Dictionary order, ranking), SendOpenWorldBoss (login), the WORLDBOSS_CMD sub-types 32 ENTER_WORLDBOSSROOM, 33 LEAVE_ROOM, 34 ADDPLAYERS, 35 MOVE, 36 STAUTS, 37 REQUEST_REVIVE, 38 BUFF_BUY (one at a time, like WorldBossProcessor._syncStop), the Center packets 79/80/81/82/83/85, and Quit's RemovePlayer. `rooms::leave_room` is `CurrentRoom.RemovePlayerUnsafe` from these handlers.
+- C# never opens the world boss: the WorldBossScan1/2 timers are commented out and no Center sends WORLD_BOSS_START (80). So the room keeps its constructor state and creating a WordBossFight room (94/0 type 14) always fails. The scan, UpdateRank / ReduceBlood (PvE damage) and the open path of the room create need the PvE engine (phase 6).
+- GamePlayer.X / Y / States are kept per player in the room state (only these handlers change them; marry rooms and hot spring are not ported). Other players' fields in ViewOtherPlayerRoom come from a snapshot each player refreshes on its own 102 packets.
+- FightBuffs (buffer.rs): only the 402 / 403 money buffers' stacking is modelled, because it changes the saved buffer; ClearFightBuffOneMatch runs on LEAVE_ROOM, after the buffer load and on game over.
+- **Verification (2026-12-17):** `tools/road-scenario/run-worldboss.sh` (rstestc2, 5000 money). DB identical (Money 220, buffer 403 Value 400 / ValidCount 2). Every packet identical but the timestamps (CANENTER, RANKING, ENTER, MOVE, the status updates, the NullReferenceException of status 3 without a room, revives, the 185 buffer updates, EXIT + SceneRemovePlayer, KeyNotFoundException for sub-type 99).
