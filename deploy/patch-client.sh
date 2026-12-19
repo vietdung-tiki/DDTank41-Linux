@@ -23,6 +23,11 @@
 #   ddt.view.character.GameCharacter
 #                  randomCryType / drawFrame skip the face bitmaps a character does not have (its layers did not load):
 #                  #1009 popups at every turn otherwise.
+#   ddt.view.character.{BaseCharacterLoader,GameCharacterLoader}
+#                  a character whose face layers 404 (random bot outfits) still completes: blank faces instead of
+#                  BitmapData(0, 0) (#2015), and a drawing error no longer stops the load (battle loading stuck < 100 %).
+#   game.view.card.SmallCardsView
+#                  10 s to turn a card after a battle (was 5).
 #   room.view.roomView.DungeonRoomView
 #                  "Đồng đội: N bot" button in a dungeon room (owner only, 0-3, players + bots <= 4): ally bots that
 #                  fight the NPCs with the players; sent as GameInSocketOut.dungeonAllyBotCount with GAME_START.
@@ -104,6 +109,9 @@ CLASSES=(
   quest.QuestRewardCell
   bagAndInfo.info.PlayerInfoView
   ddt.view.character.GameCharacter
+  ddt.view.character.BaseCharacterLoader
+  ddt.view.character.GameCharacterLoader
+  game.view.card.SmallCardsView
   bagAndInfo.bag.SellGoodsBtn
   bagAndInfo.cell.BagCell
   ddt.manager.SoundManager

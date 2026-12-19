@@ -90,6 +90,7 @@ package room.view.roomView
          this._btnSwitchTeam = ComponentFactory.Instance.creatComponentByStylename("asset.room.switchTeamBtn");
          addChild(this._btnSwitchTeam);
          this._btnSwitchTeam.enable = false;
+         this.labelSwitchTeamAuto();
          if(BossBoxManager.instance.isShowBoxButton())
          {
             this._boxButton = new SmallBoxButton(SmallBoxButton.PVP_ROOM_POINT);
@@ -114,22 +115,42 @@ package room.view.roomView
       private function createAllyButton() : void
       {
          this._allyBtn = new Sprite();
-         this._allyBtn.buttonMode = true;
-         this._allyBtn.useHandCursor = true;
-         this._allyBtn.mouseChildren = false;
-         this._allyTxt = new TextField();
-         this._allyTxt.defaultTextFormat = new TextFormat("Arial",13,16777215,true);
-         this._allyTxt.autoSize = TextFieldAutoSize.LEFT;
-         this._allyTxt.selectable = false;
-         this._allyTxt.x = 8;
-         this._allyTxt.y = 3;
-         this._allyBtn.addChild(this._allyTxt);
-         // above the invite button
-         this._allyBtn.x = _inviteBtn.x;
-         this._allyBtn.y = _inviteBtn.y - 28;
+         this._allyTxt = MatchRoomView.botButton(this._allyBtn);
+         // top left of the map picture, as in the match room
+         this._allyBtn.x = this._bigMapInfoPanel.x + MatchRoomView.BOT_PIC_INSET + MatchRoomView.BOT_PIC_GAP;
+         this._allyBtn.y = this._bigMapInfoPanel.y + MatchRoomView.BOT_PIC_INSET + MatchRoomView.BOT_PIC_GAP;
          addChild(this._allyBtn);
          this._allyBtn.addEventListener(MouseEvent.CLICK,this.__allyClick);
          this.updateButtons();
+      }
+      
+      /** The switch-team button does nothing in a dungeon; the phone app turns it into its Auto button, so label it "Auto". */
+      private function labelSwitchTeamAuto() : void
+      {
+         var _loc1_:Sprite = new Sprite();
+         _loc1_.mouseEnabled = false;
+         _loc1_.mouseChildren = false;
+         var _loc2_:Number = this._btnSwitchTeam.width;
+         var _loc3_:Number = this._btnSwitchTeam.height;
+         _loc1_.graphics.lineStyle(2,16763955);
+         _loc1_.graphics.beginFill(1730098);
+         _loc1_.graphics.drawRoundRect(2,2,_loc2_ - 4,_loc3_ - 4,12,12);
+         _loc1_.graphics.endFill();
+         _loc1_.graphics.lineStyle();
+         _loc1_.graphics.beginFill(4769354,0.6);
+         _loc1_.graphics.drawRoundRect(5,5,_loc2_ - 10,(_loc3_ - 4) / 2 - 3,8,8);
+         _loc1_.graphics.endFill();
+         var _loc4_:TextField = new TextField();
+         var _loc5_:TextFormat = new TextFormat("Arial",16,16777215,true);
+         _loc5_.align = "center";
+         _loc4_.defaultTextFormat = _loc5_;
+         _loc4_.selectable = false;
+         _loc4_.width = _loc2_;
+         _loc4_.text = "Auto";
+         _loc4_.height = _loc4_.textHeight + 4;
+         _loc4_.y = (_loc3_ - _loc4_.height) / 2;
+         _loc1_.addChild(_loc4_);
+         this._btnSwitchTeam.addChild(_loc1_);
       }
       
       private function roomPlayerCount() : int
@@ -164,14 +185,7 @@ package room.view.roomView
             return;
          }
          this._allyBtn.visible = _info.selfRoomPlayer.isHost;
-         this._allyTxt.text = "Đồng đội: " + this.effectiveAllyBotCount() + " bot";
-         var _loc1_:Number = this._allyTxt.width + 16;
-         this._allyBtn.graphics.clear();
-         this._allyBtn.graphics.lineStyle(1,this._allyBtnEnabled ? uint(16763955) : uint(8421504));
-         this._allyBtn.graphics.beginFill(this._allyBtnEnabled ? uint(1393749) : uint(4210752),0.9);
-         this._allyBtn.graphics.drawRoundRect(0,0,_loc1_,24,8,8);
-         this._allyBtn.graphics.endFill();
-         this._allyBtn.alpha = this._allyBtnEnabled ? Number(1) : Number(0.7);
+         MatchRoomView.drawBotButton(this._allyBtn,this._allyTxt,"Đồng đội\n" + this.effectiveAllyBotCount() + " Bot",true,this._allyBtnEnabled);
       }
       
       private function __allyClick(param1:MouseEvent) : void

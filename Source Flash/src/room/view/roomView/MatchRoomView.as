@@ -333,33 +333,52 @@ package room.view.roomView
          return Math.min(GameInSocketOut.matchAllyBotCount,this.maxAllyBots());
       }
       
+      /** Bot buttons: 2-line label (what / how many) next to a drawn icon, in the top corners of the map picture. */
+      public static const BOT_BTN_W:int = 112;
+      
+      public static const BOT_BTN_H:int = 50;
+      
+      /** Inset of the map picture inside MatchRoomBigMapInfoPanel (its frame), and the gap to the buttons. */
+      public static const BOT_PIC_INSET:int = 10;
+      
+      public static const BOT_PIC_GAP:int = 4;
+      
       private function createBotButton() : void
       {
-         this._botBtn = new Sprite();
-         this._botTxt = this.botButton(this._botBtn);
-         // above the invite / cross-zone buttons, under the viewer box
-         this._botBtn.x = this._crossZoneBtn.x - 50;
-         this._botBtn.y = this._crossZoneBtn.y - 28;
          this._allyBtn = new Sprite();
-         this._allyTxt = this.botButton(this._allyBtn);
-         // left of it on the same row (above it is the viewer box, which covers it): placed in updateBotButton
-         this._allyBtn.y = this._botBtn.y;
+         this._allyTxt = botButton(this._allyBtn);
+         addChild(this._allyBtn);
+         this._botBtn = new Sprite();
+         this._botTxt = botButton(this._botBtn);
+         addChild(this._botBtn);
+         // top left / top right of the map picture of the big map panel
+         var _loc1_:Number = this._bigMapInfoPanel.x + BOT_PIC_INSET + BOT_PIC_GAP;
+         var _loc2_:Number = this._bigMapInfoPanel.y + BOT_PIC_INSET + BOT_PIC_GAP;
+         this._allyBtn.x = _loc1_;
+         this._allyBtn.y = _loc2_;
+         this._botBtn.x = this._bigMapInfoPanel.x + this._bigMapInfoPanel.width - BOT_PIC_INSET - BOT_PIC_GAP - BOT_BTN_W;
+         this._botBtn.y = _loc2_;
          this.updateBotButton();
       }
       
-      private function botButton(param1:Sprite) : TextField
+      /** Shared with DungeonRoomView: makes param1 a bot button (icon holder + label), returns the label. */
+      public static function botButton(param1:Sprite) : TextField
       {
          param1.buttonMode = true;
          param1.useHandCursor = true;
          param1.mouseChildren = false;
+         param1.addChild(new Sprite());
          var _loc2_:TextField = new TextField();
-         _loc2_.defaultTextFormat = new TextFormat("Arial",13,16777215,true);
-         _loc2_.autoSize = TextFieldAutoSize.LEFT;
+         var _loc3_:TextFormat = new TextFormat("Arial",14,16777215,true);
+         _loc3_.align = "center";
+         _loc3_.leading = -2;
+         _loc2_.defaultTextFormat = _loc3_;
+         _loc2_.multiline = true;
          _loc2_.selectable = false;
-         _loc2_.x = 8;
-         _loc2_.y = 3;
+         _loc2_.x = 42;
+         _loc2_.width = BOT_BTN_W - 42 - 4;
+         _loc2_.height = BOT_BTN_H;
          param1.addChild(_loc2_);
-         addChild(param1);
          return _loc2_;
       }
       
@@ -369,21 +388,95 @@ package room.view.roomView
          {
             return;
          }
-         this.drawBotButton(this._botBtn,this._botTxt,"Đấu với: " + this.effectiveBotCount() + " bot");
-         this.drawBotButton(this._allyBtn,this._allyTxt,"Đồng đội: " + this.effectiveAllyBotCount() + " bot");
-         this._allyBtn.x = this._botBtn.x - (this._allyTxt.width + 16) - 6;
+         drawBotButton(this._allyBtn,this._allyTxt,"Đồng đội\n" + this.effectiveAllyBotCount() + " Bot",true,this._botBtnEnabled);
+         drawBotButton(this._botBtn,this._botTxt,"Đấu với\n" + this.effectiveBotCount() + " Bot",false,this._botBtnEnabled);
       }
       
-      private function drawBotButton(param1:Sprite, param2:TextField, param3:String) : void
+      public static function drawBotButton(param1:Sprite, param2:TextField, param3:String, param4:Boolean, param5:Boolean) : void
       {
+         var _loc5_:Boolean = param5;
          param2.text = param3;
-         var _loc4_:Number = param2.width + 16;
+         param2.y = (BOT_BTN_H - param2.textHeight) / 2 - 2;
+         // body: dark frame, coloured face (green allies, red enemies), lighter top half
+         var _loc6_:uint = !_loc5_ ? uint(5263440) : (param4 ? uint(1730098) : uint(10035746));
+         var _loc7_:uint = !_loc5_ ? uint(7368816) : (param4 ? uint(4769354) : uint(13780018));
          param1.graphics.clear();
-         param1.graphics.lineStyle(1,this._botBtnEnabled ? uint(16763955) : uint(8421504));
-         param1.graphics.beginFill(this._botBtnEnabled ? uint(1393749) : uint(4210752),0.9);
-         param1.graphics.drawRoundRect(0,0,_loc4_,24,8,8);
+         param1.graphics.lineStyle(2,_loc5_ ? uint(16763955) : uint(10526880));
+         param1.graphics.beginFill(_loc6_,0.95);
+         param1.graphics.drawRoundRect(0,0,BOT_BTN_W,BOT_BTN_H,14,14);
          param1.graphics.endFill();
-         param1.alpha = this._botBtnEnabled ? Number(1) : Number(0.7);
+         param1.graphics.lineStyle();
+         param1.graphics.beginFill(_loc7_,0.6);
+         param1.graphics.drawRoundRect(3,3,BOT_BTN_W - 6,BOT_BTN_H / 2 - 3,10,10);
+         param1.graphics.endFill();
+         var _loc8_:Sprite = param1.getChildAt(0) as Sprite;
+         _loc8_.graphics.clear();
+         if(param4)
+         {
+            drawAllyIcon(_loc8_,_loc5_);
+         }
+         else
+         {
+            drawVersusIcon(_loc8_,_loc5_);
+         }
+         param1.alpha = _loc5_ ? Number(1) : Number(0.75);
+      }
+      
+      /** Two people, the front one bigger (icon box 8..40 x 9..41). */
+      private static function drawAllyIcon(param1:Sprite, param2:Boolean) : void
+      {
+         var _loc3_:uint = param2 ? uint(14745599) : uint(12632256);
+         var _loc4_:uint = param2 ? uint(16777215) : uint(14737632);
+         param1.graphics.lineStyle(1.5,2105376);
+         param1.graphics.beginFill(_loc3_);
+         param1.graphics.drawCircle(31,18,5.5);
+         param1.graphics.endFill();
+         param1.graphics.beginFill(_loc3_);
+         param1.graphics.drawRoundRect(22,25,18,14,10,10);
+         param1.graphics.endFill();
+         param1.graphics.beginFill(_loc4_);
+         param1.graphics.drawCircle(19,19,7);
+         param1.graphics.endFill();
+         param1.graphics.beginFill(_loc4_);
+         param1.graphics.drawRoundRect(8,28,22,14,12,12);
+         param1.graphics.endFill();
+      }
+      
+      /** Two crossed swords (icon box 8..40 x 9..41). */
+      private static function drawVersusIcon(param1:Sprite, param2:Boolean) : void
+      {
+         var _loc3_:uint = param2 ? uint(15790320) : uint(13684944);
+         var _loc4_:uint = param2 ? uint(16763955) : uint(10526880);
+         drawSword(param1,10,40,38,12,_loc3_,_loc4_);
+         drawSword(param1,38,40,10,12,_loc3_,_loc4_);
+      }
+      
+      /** A sword from the pommel (x1,y1) to the tip (x2,y2): blade, cross guard and grip. */
+      private static function drawSword(param1:Sprite, param2:Number, param3:Number, param4:Number, param5:Number, param6:uint, param7:uint) : void
+      {
+         var _loc8_:Number = param4 - param2;
+         var _loc9_:Number = param5 - param3;
+         var _loc10_:Number = Math.sqrt(_loc8_ * _loc8_ + _loc9_ * _loc9_);
+         var _loc11_:Number = _loc8_ / _loc10_;
+         var _loc12_:Number = _loc9_ / _loc10_;
+         var _loc13_:Number = param2 + _loc11_ * 8;
+         var _loc14_:Number = param3 + _loc12_ * 8;
+         // blade
+         param1.graphics.lineStyle(5,2105376);
+         param1.graphics.moveTo(_loc13_,_loc14_);
+         param1.graphics.lineTo(param4,param5);
+         param1.graphics.lineStyle(3,param6);
+         param1.graphics.moveTo(_loc13_,_loc14_);
+         param1.graphics.lineTo(param4,param5);
+         // grip
+         param1.graphics.lineStyle(4,param7);
+         param1.graphics.moveTo(param2,param3);
+         param1.graphics.lineTo(_loc13_,_loc14_);
+         // cross guard
+         param1.graphics.lineStyle(3,param7);
+         param1.graphics.moveTo(_loc13_ - _loc12_ * 6,_loc14_ + _loc11_ * 6);
+         param1.graphics.lineTo(_loc13_ + _loc12_ * 6,_loc14_ - _loc11_ * 6);
+         param1.graphics.lineStyle();
       }
       
       private function __botClick(param1:MouseEvent) : void
@@ -565,8 +658,14 @@ package room.view.roomView
          {
             this._botBtn.parent.removeChild(this._botBtn);
          }
+         if(this._allyBtn && this._allyBtn.parent)
+         {
+            this._allyBtn.parent.removeChild(this._allyBtn);
+         }
          this._botBtn = null;
          this._botTxt = null;
+         this._allyBtn = null;
+         this._allyTxt = null;
          if(this._alert1)
          {
             this._alert1.dispose();

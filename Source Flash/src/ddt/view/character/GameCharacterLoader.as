@@ -227,6 +227,13 @@ package ddt.view.character
          }
          var _loc4_:Number = _layers[8].width;
          var _loc5_:Number = _layers[8].height;
+         if(_loc4_ == 0 || _loc5_ == 0)
+         {
+            // the face layers did not load (a missing game.png): blank faces of the body's size, as new
+            // BitmapData(0, 0) throws #2015 and the character never completes (the battle loading stops below 100)
+            _loc4_ = _loc1_;
+            _loc5_ = _loc2_;
+         }
          var _loc6_:int = 8;
          while(_loc6_ < _layers.length)
          {

@@ -159,7 +159,15 @@ package ddt.view.character
          }
          if(_loc2_)
          {
-            this.drawCharacter();
+            try
+            {
+               this.drawCharacter();
+            }
+            catch(e:Error)
+            {
+               // a layer that did not load can break the drawing: the character still completes, or the battle
+               // loading waits for it forever and the server drops the player
+            }
             this.loadComplete();
          }
       }

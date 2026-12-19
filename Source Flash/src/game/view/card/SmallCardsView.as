@@ -61,7 +61,8 @@ package game.view.card
       
       protected var _countDownView:CardCountDown;
       
-      protected var _countDownTime:int = 5;
+      // 10 s (was 5) to pick a card: too short on a phone; the fight server waits 30 s after the game
+      protected var _countDownTime:int = 10;
       
       protected var _cardCnt:int = 9;
       
