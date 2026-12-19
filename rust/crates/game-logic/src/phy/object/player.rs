@@ -352,8 +352,8 @@ impl Player {
         {
             self.init_fight_buffer(&self.player.fight_buffs());
             if self.pet().is_some() {
-                // Unreachable in Fighting: PetMgr is never initialised there, so one of the PetMgr
-                // lookups below fails and the game is not created (as in C#).
+                // C# fails here in Fighting (PetMgr never initialised: no game is created); Rust's
+                // PetMgr finds nothing, so the pet has no skills and no fight-property bonus.
                 //PetMP = 10;
                 self.set_is_pet(true);
                 let att = self.get_pet_base_att();
@@ -714,7 +714,7 @@ impl Player {
     }
     /// C#: Phy/Object/Player.cs:769
     /// Pet effect classes are not ported (Road port): every case that constructs one is a `todo!`.
-    /// Unreachable in Fighting (see `ctor_body`).
+    /// In Fighting `FindPetSkill` finds nothing (see `ctor_body`), so no effect is built.
     pub fn init_pet_skill_effect(&self) {
         let pet = self.pet().expect("null: m_pet");
         let skill_equip = pet.skill_equip.borrow().clone();

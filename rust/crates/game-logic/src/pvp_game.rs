@@ -557,7 +557,9 @@ impl BaseGame {
         let team_b = self.pvp.team_b_str.borrow().clone();
         let boss_war = self.boss_war_field.borrow().clone();
         self.on_game_over_log(self.room_id(), self.room_type(), self.game_type(), 0, self.pvp.begin_time.get(), clock::now(), self.pvp.begin_player_count.get(), self.map().info().id, &team_a, &team_b, "", win_team, &boss_war);
-        self.wait_time(20000);
+        // Rust: 30 s (C# 20 s) before the game stops: the 20 s include the result screen, and on a phone the
+        // winners had no time left to turn a card.
+        self.wait_time(30000);
         self.on_game_overred();
     }
     /// C#: PVPGame.cs:564 (private)

@@ -97,6 +97,7 @@ hang in C#; Rust already guards it), **data** (DB / SQL issue).
 
 ## Crashes / hangs (Rust already guards these)
 
+- [ ] **Fighting cannot start a game when anyone brings a pet** (Player.cs:454-461): Fighting.Server never loads PetMgr, so `GetPetBaseAtt` / `InitPetSkillEffect` / `FindFightProperty` throw for a player (or a bot copied from one) with a pet, `CreateBattleGame` fails and the room waits forever ("Create battle game error"; seen on dnd 19/12 with 3 ally bots). Rust treats the pet tables as empty: the pet comes along without skills or fight-property bonus. Fix: load PetMgr in Fighting (and port the pet effects).
 - [ ] **Chicken box / lucky star award tables with too few distinct templates**: `CreateChickenBoxAward` / `CreateLuckyStartAward` loop forever (they need 18 / 14 distinct TemplateIDs). An empty type throws (`Max()` of an empty list).
 - [ ] **START_TURN or TURN_COMPLETE before ENTER_GAME** throws NullReferenceException. START_TURN has already removed the Lucky Star item by then, so the player loses it.
 - [ ] **Chick activation GETAWARD type 12 with an index outside 1-10** throws IndexOutOfRangeException.

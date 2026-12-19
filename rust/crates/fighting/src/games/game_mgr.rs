@@ -127,6 +127,9 @@ pub fn find_game(id: i32) -> Option<Rc<BaseGame>> {
     with(|s| s.m_games.get(&id).cloned())
 }
 
+/// Rust only: the shortest turn of a battle, as a room time type (5 = 20 s, BaseGame.get_turn_wait_time_next).
+const MIN_TIME_TYPE: i32 = 5;
+
 /// C#: GameMgr.cs StartBattleGame(red, roomRed, roomRedAllies, blue, roomBlue, ...): `room_red_allies` (an AutoBot
 /// room, or None) plays on the red side; its players are in `red`. The C# overload without it passes null.
 #[allow(clippy::too_many_arguments)]
@@ -142,6 +145,9 @@ pub fn start_battle_game(red: &[Rc<dyn GamePlayer>], room_red: &Rc<ProxyRoom>, r
         let rr: Rc<dyn BattleRoom> = room_red.clone();
         let rb: Rc<dyn BattleRoom> = room_blue.clone();
         let ra: Option<Rc<dyn BattleRoom>> = room_red_allies.map(|a| a.clone() as Rc<dyn BattleRoom>);
+        // Rust only: at least 20 s a turn (time type 5): the rooms send 3 (10 s), too short on a phone. The
+        // client counts down what START_TURN sends (BaseGame.get_turn_time), so this is all it takes.
+        let time_type = time_type.max(MIN_TIME_TYPE);
         let game = new_battle_game(id, red, rr, ra, blue, rb, map, room_type, game_type, time_type);
         with(|s| {
             // Dictionary.Add throws on a duplicate key

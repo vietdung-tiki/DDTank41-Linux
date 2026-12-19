@@ -84,6 +84,8 @@ pub fn init_managers() -> anyhow::Result<()> {
     init_component(DropMgr::init(), "DropMgr Init")?;
     init_component(npc_info_mgr_init(), "NPCInfoMgr Init")?;
     init_component(WindMgr::init(), "WindMgr Init")?;
+    // Not loaded (as in C# Fighting): with the 51 pet skill effects of PetMgr::init_game_need_pet_skill in
+    // START_LOADING the phone client never finished loading a battle (19/12); kept empty until that is understood.
     let lang_path = bussiness::app_setting("LanguagePath").unwrap_or_default();
     init_component(language_setup(&lang_path), "LanguageMgr Init")?;
     // GameEventMgr.Notify(ScriptEvent.Loaded): CommandMgr / SpellMgr tables are static.
